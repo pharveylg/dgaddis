@@ -56,11 +56,11 @@ interface FlowNode {
 }
 
 // ── Geometry (user units; the whole drawing is scaled by the viewBox) ───────
-const CARD_W = 202; // wide enough to show a full Filipino name uncut
-const CARD_H = 84;
-const COUPLE_GAP = 34; // space between the two spouse cards
+const CARD_W = 208; // wide enough to show a full Filipino name uncut
+const CARD_H = 96;
+const COUPLE_GAP = 46; // space between the two spouse cards; also holds the marriage year
 const SIBLING_GAP = 32;
-const LEVEL_GAP = 150;
+const LEVEL_GAP = 168;
 const PAD = 42;
 const GUTTER = 62; // left margin reserved for the generation labels
 
@@ -368,6 +368,18 @@ export function FlowChartTree({
     const accent = getAccent(person.branch);
     const isHover = hoveredId === person.id;
     const died = Boolean((person.died || "").trim());
+    const midY = node.y + CARD_H / 2;
+    const avatarR = 21;
+    const avatarX = cardX + 32;
+    const textX = cardX + 60;
+    const nickname = (person.nickname || "").trim();
+    // Nicknames are printed for the root couple and the 1st generation, where
+    // there is room and they are how those people are actually known. Deeper
+    // generations stay compact and reveal the nickname on hover instead.
+    const showNickname = Boolean(nickname) && (node.depth <= 1 || isHover);
+    const hasPhoto = Boolean((person.photoUrl || "").trim());
+    const clipId = `avatar-clip-${node.id}-${person.id}`;
+
     return (
       <g
         key={`${node.id}-${person.id}`}
@@ -393,46 +405,95 @@ export function FlowChartTree({
           rx={1.5}
           fill={accent}
         />
-        <circle
-          cx={cardX + 40}
-          cy={node.y + CARD_H / 2}
-          r={19}
-          fill="#fcf9f5"
-          stroke={accent}
-          strokeWidth={1.6}
-        />
+
+        {/* Avatar: the person's photo when they have one, initials otherwise. */}
+        {hasPhoto ? (
+          <>
+            <defs>
+              <clipPath id={clipId}>
+                <circle cx={avatarX} cy={midY} r={avatarR} />
+              </clipPath>
+            </defs>
+            <image
+              href={person.photoUrl}
+              x={avatarX - avatarR}
+              y={midY - avatarR}
+              width={avatarR * 2}
+              height={avatarR * 2}
+              clipPath={`url(#${clipId})`}
+              preserveAspectRatio="xMidYMid slice"
+              style={{ filter: died ? "sepia(0.28) saturate(0.8)" : undefined }}
+            />
+            <circle
+              cx={avatarX}
+              cy={midY}
+              r={avatarR}
+              fill="none"
+              stroke={accent}
+              strokeWidth={1.8}
+            />
+          </>
+        ) : (
+          <>
+            <circle
+              cx={avatarX}
+              cy={midY}
+              r={avatarR}
+              fill="#fcf9f5"
+              stroke={accent}
+              strokeWidth={1.6}
+            />
+            <text
+              x={avatarX}
+              y={midY + 5}
+              textAnchor="middle"
+              fontSize={13}
+              fontWeight={700}
+              fill={accent}
+            >
+              {getInitials(person.fullName)}
+            </text>
+          </>
+        )}
+
         <text
-          x={cardX + 40}
-          y={node.y + CARD_H / 2 + 5}
-          textAnchor="middle"
-          fontSize={13}
-          fontWeight={700}
-          fill={accent}
-        >
-          {getInitials(person.fullName)}
-        </text>
-        <text
-          x={cardX + 58}
-          y={node.y + 33}
+          x={textX}
+          y={node.y + 27}
           fontSize={12}
           fontWeight={700}
           fill={died ? "#6b5b4a" : INK}
         >
-          {truncate(person.fullName, 24)}
+          {truncate(person.fullName, 22)}
         </text>
-        <text
-          x={cardX + 58}
-          y={node.y + 51}
-          fontSize={10.5}
-          fill="#7d6f60"
-        >
-          {lifeSpan(person)}
-        </text>
+
+        {showNickname ? (
+          <text
+            x={textX}
+            y={node.y + 43}
+            fontSize={10}
+            fontStyle="italic"
+            fill="#0f6b5c"
+          >
+            “{truncate(nickname, 20)}”
+          </text>
+        ) : null}
+
+        {lifeSpan(person) ? (
+          <text
+            x={textX}
+            y={node.y + (showNickname ? 59 : 45)}
+            fontSize={10}
+            fill="#7d6f60"
+          >
+            {lifeSpan(person)}
+          </text>
+        ) : null}
+
         {died ? (
           <text
-            x={cardX + 58}
-            y={node.y + 70}
-            fontSize={9}
+            x={textX}
+            y={node.y + (showNickname ? 76 : 62)}
+            fontSize={8.5}
             fontWeight={700}
             fill={MARRIAGE}
             letterSpacing={0.4}
@@ -563,6 +624,7 @@ export function FlowChartTree({
             const leftEdge = node.x - COUPLE_GAP / 2;
             const rightEdge = node.x + COUPLE_GAP / 2;
             const midY = node.y + CARD_H / 2;
+            const marriedYear = (node.union?.marriedYear || "").trim();
             return (
               <g key={`spouse-${node.id}`}>
                 <line
@@ -591,6 +653,22 @@ export function FlowChartTree({
                   stroke={MARRIAGE}
                   strokeWidth={1.3}
                 />
+                {/* Marriage year sits just above the union link. The couple gap is
+                    too narrow for four digits at this scale, so it is shown only
+                    when the union actually records a year. */}
+                {marriedYear ? (
+                  <text
+                    x={node.x}
+                    y={midY - 12}
+                    textAnchor="middle"
+                    fontSize={9}
+                    fontWeight={700}
+                    fill={MARRIAGE}
+                    letterSpacing={0.3}
+                  >
+                    {marriedYear}
+                  </text>
+                ) : null}
               </g>
             );
           })}
