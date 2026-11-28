@@ -8,11 +8,14 @@ import {
   BRANCH_ROMAN,
   BranchConfig,
   BranchSlug,
+  computeGenerationDepthMap,
   FamilyTreeConfig,
   GalleryCategory,
   GalleryPhoto,
   getDisplayNickname,
   getSampleImageLabel,
+  parseBirthYearNum,
+  sortPeopleChronologically,
   TreePerson,
 } from "@/lib/family";
 import { Avatar } from "./Avatar";
@@ -81,26 +84,35 @@ export function GalleryClient({
     text: string;
   } | null>(null);
 
+  const depthMap = useMemo(() => computeGenerationDepthMap(tree), [tree]);
+
   const sortedPeople = useMemo(() => {
-    return [...tree.people].sort((a, b) =>
-      a.fullName.localeCompare(b.fullName)
-    );
-  }, [tree.people]);
+    return sortPeopleChronologically(tree.people, depthMap);
+  }, [tree.people, depthMap]);
 
   const filteredPhotos = useMemo(() => {
-    return gallery.filter((item) => {
-      if (categoryFilter !== "all" && item.category !== categoryFilter) {
-        return false;
-      }
-      if (
-        branchFilter !== "all" &&
-        item.branch !== "all" &&
-        item.branch !== branchFilter
-      ) {
-        return false;
-      }
-      return true;
-    });
+    return gallery
+      .filter((item) => {
+        if (categoryFilter !== "all" && item.category !== categoryFilter) {
+          return false;
+        }
+        if (
+          branchFilter !== "all" &&
+          item.branch !== "all" &&
+          item.branch !== branchFilter
+        ) {
+          return false;
+        }
+        return true;
+      })
+      .map((item, idx) => ({ item, idx }))
+      .sort((a, b) => {
+        const ya = parseBirthYearNum(a.item.yearTaken);
+        const yb = parseBirthYearNum(b.item.yearTaken);
+        if (ya !== yb) return ya - yb;
+        return a.idx - b.idx;
+      })
+      .map((x) => x.item);
   }, [gallery, categoryFilter, branchFilter]);
 
   const activePhoto = useMemo(

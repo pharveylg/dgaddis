@@ -13,6 +13,8 @@ import {
   formatPersonYears,
   GalleryPhoto,
   getDisplayNickname,
+  parseBirthYearNum,
+  sortPeopleChronologically,
   TreePerson,
   TreeUnion,
 } from "@/lib/family";
@@ -161,18 +163,22 @@ export function PersonProfileModal({
   const parentUnions: TreeUnion[] = tree.unions.filter((u) =>
     u.childrenIds.includes(person.id)
   );
-  const parents: TreePerson[] = [];
+  const rawParents: TreePerson[] = [];
   for (const pu of parentUnions) {
     const pA = peopleById.get(pu.personAId);
     const pB = pu.personBId ? peopleById.get(pu.personBId) : undefined;
-    if (pA && !parents.some((x) => x.id === pA.id)) parents.push(pA);
-    if (pB && !parents.some((x) => x.id === pB.id)) parents.push(pB);
+    if (pA && !rawParents.some((x) => x.id === pA.id)) rawParents.push(pA);
+    if (pB && !rawParents.some((x) => x.id === pB.id)) rawParents.push(pB);
   }
+  const parents = sortPeopleChronologically(rawParents);
 
-  // Compute unions / spouses / children where this person is Person A or Person B
-  const ownUnions: TreeUnion[] = tree.unions.filter(
-    (u) => u.personAId === person.id || u.personBId === person.id
-  );
+  // Compute unions / spouses / children where this person is Person A or Person B (sorted chronologically)
+  const ownUnions: TreeUnion[] = tree.unions
+    .filter((u) => u.personAId === person.id || u.personBId === person.id)
+    .sort(
+      (ua, ub) =>
+        parseBirthYearNum(ua.marriedYear) - parseBirthYearNum(ub.marriedYear)
+    );
 
   async function savePatch(patch: Record<string, unknown>, successMsg: string) {
     if (!person) return;
@@ -942,9 +948,11 @@ export function PersonProfileModal({
                 const partner = partnerId
                   ? peopleById.get(partnerId)
                   : undefined;
-                const children = union.childrenIds
-                  .map((cid) => peopleById.get(cid))
-                  .filter((c): c is TreePerson => Boolean(c));
+                const children = sortPeopleChronologically(
+                  union.childrenIds
+                    .map((cid) => peopleById.get(cid))
+                    .filter((c): c is TreePerson => Boolean(c))
+                );
 
                 return (
                   <div

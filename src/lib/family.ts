@@ -999,6 +999,79 @@ export function formatPersonYears(born: string, died: string): {
 }
 
 /**
+ * Parses a birth (or marriage) year string into a numeric year for chronological sorting.
+ * Extracts the first 3–4 digit year (e.g. "1952", "c. 1952", "1952-04-12") or 2-digit year.
+ * Returns `Number.POSITIVE_INFINITY` when blank/unknown so undated entries appear cleanly at the end.
+ */
+export function parseBirthYearNum(rawYear: string | undefined | null): number {
+  const s = (rawYear || "").trim();
+  if (!s) return Number.POSITIVE_INFINITY;
+  const fourDigit = s.match(/\b(\d{3,4})\b/);
+  if (fourDigit) return parseInt(fourDigit[1], 10);
+  const twoDigit = s.match(/^\d{2}$/);
+  if (twoDigit) return 1900 + parseInt(twoDigit[0], 10);
+  const anyNum = parseInt(s, 10);
+  return Number.isFinite(anyNum) ? anyNum : Number.POSITIVE_INFINITY;
+}
+
+/**
+ * Chronological comparator for two `TreePerson` records (oldest -> youngest; undated last).
+ * Preserves relative order or alphabetical tie-break when years are equal/missing.
+ */
+export function comparePeopleByBirthYear(
+  a: TreePerson | undefined,
+  b: TreePerson | undefined
+): number {
+  if (!a && !b) return 0;
+  if (!a) return 1;
+  if (!b) return -1;
+  const ya = parseBirthYearNum(a.born);
+  const yb = parseBirthYearNum(b.born);
+  if (ya !== yb) return ya - yb;
+  return 0;
+}
+
+/**
+ * Returns a new array of child IDs sorted chronologically by birth year (oldest -> youngest),
+ * preserving existing order as a stable tie-breaker when birth years match or are both blank.
+ */
+export function sortChildIdsByBirthYear(
+  childIds: string[],
+  peopleById: Map<string, TreePerson>
+): string[] {
+  return childIds
+    .map((id, idx) => ({ id, idx, person: peopleById.get(id) }))
+    .sort((x, y) => {
+      const cmp = comparePeopleByBirthYear(x.person, y.person);
+      return cmp !== 0 ? cmp : x.idx - y.idx;
+    })
+    .map((item) => item.id);
+}
+
+/**
+ * Returns a new array of `TreePerson` records sorted chronologically by birth year (oldest -> youngest),
+ * with optional generation-depth primary sort when `depthMap` is provided.
+ */
+export function sortPeopleChronologically(
+  people: TreePerson[],
+  depthMap?: Map<string, number>
+): TreePerson[] {
+  return people
+    .map((person, idx) => ({ person, idx }))
+    .sort((x, y) => {
+      if (depthMap) {
+        const dx = depthMap.get(x.person.id) ?? 999;
+        const dy = depthMap.get(y.person.id) ?? 999;
+        if (dx !== dy) return dx - dy;
+      }
+      const cmp = comparePeopleByBirthYear(x.person, y.person);
+      if (cmp !== 0) return cmp;
+      return x.idx - y.idx;
+    })
+    .map((item) => item.person);
+}
+
+/**
  * Formats a generation depth (where 0 = Root / Progenitors, 1 = 1st Gen, 2 = 2nd Gen, 3 = 3rd Gen, etc.)
  */
 export function formatGenerationDepth(
@@ -1152,7 +1225,12 @@ export function computeDynamicBranches(
   const result: DynamicFirstGenBranch[] = [];
   let branchIdx = 0;
 
-  for (const cid of rootUnion.childrenIds) {
+  const sortedFirstGenIds = sortChildIdsByBirthYear(
+    rootUnion.childrenIds,
+    peopleById
+  );
+
+  for (const cid of sortedFirstGenIds) {
     const headPerson = peopleById.get(cid);
     if (!headPerson) continue;
     const cleanName = headPerson.fullName.trim();
@@ -1166,7 +1244,10 @@ export function computeDynamicBranches(
       : undefined;
 
     const romanLabel = `Branch ${toRomanNumeral(branchIdx + 1)}`;
-    const headUnions = unionsByParent.get(headPerson.id) || [];
+    const headUnions = [...(unionsByParent.get(headPerson.id) || [])].sort(
+      (ua, ub) =>
+        parseBirthYearNum(ua.marriedYear) - parseBirthYearNum(ub.marriedYear)
+    );
     const headUnion = headUnions[0];
     const spouseId = headUnion
       ? headUnion.personAId === headPerson.id
@@ -1186,7 +1267,11 @@ export function computeDynamicBranches(
       visitedUnions.add(u.id);
       if (u.personAId) subtreeIds.add(u.personAId);
       if (u.personBId) subtreeIds.add(u.personBId);
-      for (const subChildId of u.childrenIds) {
+      const sortedSubChildIds = sortChildIdsByBirthYear(
+        u.childrenIds,
+        peopleById
+      );
+      for (const subChildId of sortedSubChildIds) {
         subtreeIds.add(subChildId);
         for (const cu of unionsByParent.get(subChildId) || []) {
           if (!visitedUnions.has(cu.id)) {
@@ -1196,19 +1281,22 @@ export function computeDynamicBranches(
       }
     }
 
-    const descendantPeople = Array.from(subtreeIds)
-      .map((id) => peopleById.get(id))
-      .filter((p): p is TreePerson => Boolean(p));
+    const descendantPeople = sortPeopleChronologically(
+      Array.from(subtreeIds)
+        .map((id) => peopleById.get(id))
+        .filter((p): p is TreePerson => Boolean(p))
+    );
 
-    const secondGenChildren: TreePerson[] = [];
+    const rawSecondGenChildren: TreePerson[] = [];
     for (const hu of headUnions) {
       for (const scId of hu.childrenIds) {
         const sc = peopleById.get(scId);
-        if (sc && !secondGenChildren.some((x) => x.id === sc.id)) {
-          secondGenChildren.push(sc);
+        if (sc && !rawSecondGenChildren.some((x) => x.id === sc.id)) {
+          rawSecondGenChildren.push(sc);
         }
       }
     }
+    const secondGenChildren = sortPeopleChronologically(rawSecondGenChildren);
 
     const missingYearMembers = descendantPeople.filter((p) => !p.born.trim());
 
@@ -1267,26 +1355,48 @@ export function computeDynamicBranches(
  */
 export function computeUnlinkedPeople(tree: FamilyTreeConfig): TreePerson[] {
   const depthMap = computeGenerationDepthMap(tree);
-  return tree.people.filter((p) => !depthMap.has(p.id));
+  return sortPeopleChronologically(
+    tree.people.filter((p) => !depthMap.has(p.id))
+  );
 }
 
 /**
- * Automatically propagates `branch` color/tag assignments across the entire tree from the Root union
- * down through each 1st Gen child's descendants & spouses so users never have to pick a branch manually!
+ * Automatically sorts siblings chronologically by birth year inside every union, orders people
+ * chronologically (Root -> 1st Gen -> 2nd Gen -> 3rd Gen -> Unlinked, oldest to youngest within each),
+ * and propagates `branch` color/tag assignments across the entire tree!
  */
 export function autoPropagateTreeBranches(
   tree: FamilyTreeConfig
 ): FamilyTreeConfig {
+  const peopleById = new Map<string, TreePerson>();
+  for (const p of tree.people) {
+    peopleById.set(p.id, p);
+  }
+
+  // Sort every union's childrenIds chronologically by birth year (oldest -> youngest)
+  const chronologicallySortedUnions: TreeUnion[] = tree.unions.map((u) => ({
+    ...u,
+    childrenIds: sortChildIdsByBirthYear(u.childrenIds, peopleById),
+  }));
+
   const rootUnion =
-    tree.unions.find((u) => u.id === tree.rootUnionId) || tree.unions[0];
-  if (!rootUnion) return tree;
+    chronologicallySortedUnions.find((u) => u.id === tree.rootUnionId) ||
+    chronologicallySortedUnions[0];
+
+  if (!rootUnion) {
+    return {
+      ...tree,
+      people: sortPeopleChronologically(tree.people),
+      unions: chronologicallySortedUnions,
+    };
+  }
 
   const branchByPerson = new Map<string, PersonBranch>();
   if (rootUnion.personAId) branchByPerson.set(rootUnion.personAId, "root");
   if (rootUnion.personBId) branchByPerson.set(rootUnion.personBId, "root");
 
   const unionsByParent = new Map<string, TreeUnion[]>();
-  for (const u of tree.unions) {
+  for (const u of chronologicallySortedUnions) {
     if (u.id === rootUnion.id) continue;
     if (u.personAId) {
       unionsByParent.set(u.personAId, [
@@ -1329,12 +1439,51 @@ export function autoPropagateTreeBranches(
     }
   });
 
+  const updatedPeople = tree.people.map((p) => {
+    const derivedBranch = branchByPerson.get(p.id);
+    return derivedBranch ? { ...p, branch: derivedBranch } : p;
+  });
+
+  const nextTreePreSort: FamilyTreeConfig = {
+    ...tree,
+    people: updatedPeople,
+    unions: chronologicallySortedUnions,
+  };
+
+  const depthMap = computeGenerationDepthMap(nextTreePreSort);
+  const sortedPeople = sortPeopleChronologically(updatedPeople, depthMap);
+
+  // Also order unions vertically by generation depth & parents' birth/marriage year (Root union first)
+  const updatedPeopleById = new Map<string, TreePerson>();
+  for (const p of sortedPeople) updatedPeopleById.set(p.id, p);
+
+  const sortedUnions = chronologicallySortedUnions
+    .map((u, idx) => ({ u, idx }))
+    .sort((a, b) => {
+      if (a.u.id === rootUnion.id) return -1;
+      if (b.u.id === rootUnion.id) return 1;
+      const da = depthMap.get(a.u.personAId) ?? depthMap.get(a.u.personBId) ?? 999;
+      const db = depthMap.get(b.u.personAId) ?? depthMap.get(b.u.personBId) ?? 999;
+      if (da !== db) return da - db;
+      const ya = Math.min(
+        parseBirthYearNum(updatedPeopleById.get(a.u.personAId)?.born),
+        parseBirthYearNum(updatedPeopleById.get(a.u.personBId)?.born),
+        parseBirthYearNum(a.u.marriedYear)
+      );
+      const yb = Math.min(
+        parseBirthYearNum(updatedPeopleById.get(b.u.personAId)?.born),
+        parseBirthYearNum(updatedPeopleById.get(b.u.personBId)?.born),
+        parseBirthYearNum(b.u.marriedYear)
+      );
+      if (ya !== yb) return ya - yb;
+      return a.idx - b.idx;
+    })
+    .map((x) => x.u);
+
   return {
     ...tree,
-    people: tree.people.map((p) => {
-      const derivedBranch = branchByPerson.get(p.id);
-      return derivedBranch ? { ...p, branch: derivedBranch } : p;
-    }),
+    people: sortedPeople,
+    unions: sortedUnions,
   };
 }
 

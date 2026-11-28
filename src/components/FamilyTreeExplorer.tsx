@@ -11,6 +11,9 @@ import {
   formatGenerationDepth,
   formatPersonYears,
   getDisplayNickname,
+  parseBirthYearNum,
+  sortChildIdsByBirthYear,
+  sortPeopleChronologically,
   TreePerson,
   TreeUnion,
 } from "@/lib/family";
@@ -216,7 +219,12 @@ export function FamilyTreeExplorer({
     renderedPersonIds.add(personA.id);
     if (personB) renderedPersonIds.add(personB.id);
 
-    const visibleChildrenIds = union.childrenIds.filter((cid) => {
+    const sortedUnionChildrenIds = sortChildIdsByBirthYear(
+      union.childrenIds,
+      peopleById
+    );
+
+    const visibleChildrenIds = sortedUnionChildrenIds.filter((cid) => {
       if (!peopleById.has(cid)) return false;
       if (activeFilter === "all" || depth > 0) return true;
       const child = peopleById.get(cid)!;
@@ -283,9 +291,15 @@ export function FamilyTreeExplorer({
                 if (!child) return null;
                 renderedPersonIds.add(child.id);
 
-                const childUnions = (
-                  unionsByPrimaryParent.get(child.id) || []
-                ).filter((cu) => !renderedUnionIds.has(cu.id));
+                const childUnions = [
+                  ...(unionsByPrimaryParent.get(child.id) || []),
+                ]
+                  .filter((cu) => !renderedUnionIds.has(cu.id))
+                  .sort(
+                    (ua, ub) =>
+                      parseBirthYearNum(ua.marriedYear) -
+                      parseBirthYearNum(ub.marriedYear)
+                  );
 
                 if (childUnions.length > 0) {
                   return (
@@ -318,10 +332,12 @@ export function FamilyTreeExplorer({
 
   const treeContent = rootUnion ? renderUnionTree(rootUnion, 0) : null;
 
-  const unattachedPeople = tree.people.filter(
-    (p) =>
-      !renderedPersonIds.has(p.id) &&
-      (activeFilter === "all" || p.branch === activeFilter)
+  const unattachedPeople = sortPeopleChronologically(
+    tree.people.filter(
+      (p) =>
+        !renderedPersonIds.has(p.id) &&
+        (activeFilter === "all" || p.branch === activeFilter)
+    )
   );
 
   return (

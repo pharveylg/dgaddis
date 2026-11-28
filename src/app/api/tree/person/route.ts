@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { getSiteConfig, updateSiteConfigSection } from "@/lib/db";
+import { autoPropagateTreeBranches } from "@/lib/family";
 import { requireWritePasscode } from "@/lib/passcode";
 import { validateImageUrl, validateYearField } from "@/lib/validation";
 
@@ -109,11 +110,13 @@ export async function PATCH(req: NextRequest) {
     const updatedPeople = [...tree.people];
     updatedPeople[idx] = current;
 
+    const sortedAndPropagatedTree = autoPropagateTreeBranches({
+      ...tree,
+      people: updatedPeople,
+    });
+
     const updatedConfig = await updateSiteConfigSection({
-      tree: {
-        ...tree,
-        people: updatedPeople,
-      },
+      tree: sortedAndPropagatedTree,
     });
 
     revalidatePath("/", "layout");

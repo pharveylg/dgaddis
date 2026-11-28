@@ -24,6 +24,7 @@ import {
   isBranchSlug,
   LODGING_OPTIONS,
   SiteConfig,
+  sortPeopleChronologically,
   TreePerson,
 } from "@/lib/family";
 import { RelativeRecord } from "@/lib/seed";
@@ -89,11 +90,8 @@ export function RegisterFormClient({
     return m;
   }, [config.tree.people]);
   const sortedPeople = useMemo(
-    () =>
-      [...config.tree.people].sort((a, b) =>
-        a.fullName.localeCompare(b.fullName)
-      ),
-    [config.tree.people]
+    () => sortPeopleChronologically(config.tree.people, depthMap),
+    [config.tree.people, depthMap]
   );
 
   function handleSelectExistingTreeMember(pid: string) {

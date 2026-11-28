@@ -10,6 +10,7 @@ import {
   formatUnionLabel,
   GalleryPhoto,
   getDisplayNickname,
+  sortPeopleChronologically,
   TreePerson,
   TreeUnion,
 } from "@/lib/family";
@@ -90,10 +91,8 @@ export function SmartRelativeModal({
   const depthMap = useMemo(() => computeGenerationDepthMap(tree), [tree]);
 
   const sortedPeople = useMemo(() => {
-    return [...tree.people].sort((a, b) =>
-      a.fullName.localeCompare(b.fullName)
-    );
-  }, [tree.people]);
+    return sortPeopleChronologically(tree.people, depthMap);
+  }, [tree.people, depthMap]);
 
   // Duplicate check matches when typing a new name (and not editing an existing ID)
   const potentialDuplicates = useMemo(() => {

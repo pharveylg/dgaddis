@@ -11,6 +11,8 @@ import {
   FamilyTreeConfig,
   getDisplayNickname,
   GalleryPhoto,
+  parseBirthYearNum,
+  sortChildIdsByBirthYear,
   TreePerson,
   TreeUnion,
 } from "@/lib/family";
@@ -146,8 +148,9 @@ export function BotanicalTreeView({
         : undefined;
 
       const childNodes: LayoutNode[] = [];
+      const sortedIds = sortChildIdsByBirthYear(union.childrenIds, peopleById);
 
-      for (const cid of union.childrenIds) {
+      for (const cid of sortedIds) {
         const child = peopleById.get(cid);
         if (!child) continue;
 
@@ -155,9 +158,13 @@ export function BotanicalTreeView({
           if (child.id !== branchHeadFilter) continue;
         }
 
-        const childUnions = (unionsByParent.get(cid) || []).filter(
-          (cu) => !visitedUnions.has(cu.id)
-        );
+        const childUnions = [...(unionsByParent.get(cid) || [])]
+          .filter((cu) => !visitedUnions.has(cu.id))
+          .sort(
+            (ua, ub) =>
+              parseBirthYearNum(ua.marriedYear) -
+              parseBirthYearNum(ub.marriedYear)
+          );
 
         if (childUnions.length > 0) {
           for (const cu of childUnions) {

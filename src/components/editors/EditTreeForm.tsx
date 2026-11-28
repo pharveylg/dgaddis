@@ -10,6 +10,7 @@ import {
   FamilyTreeConfig,
   formatGenerationDepth,
   GalleryPhoto,
+  sortPeopleChronologically,
   TreePerson,
   TreeUnion,
 } from "@/lib/family";
@@ -641,8 +642,10 @@ export function EditTreeForm({
               ? tree.people.find((p) => p.id === union.personBId)
               : undefined;
 
-            const candidateChildren = tree.people.filter(
-              (p) => p.id !== union.personAId && p.id !== union.personBId
+            const candidateChildren = sortPeopleChronologically(
+              tree.people.filter(
+                (p) => p.id !== union.personAId && p.id !== union.personBId
+              )
             );
 
             return (
@@ -771,7 +774,10 @@ export function EditTreeForm({
                             }
                             className="rounded text-forest-700 focus:ring-gold-500"
                           />
-                          <span className="truncate">{person.fullName}</span>
+                          <span className="truncate">
+                            {person.fullName}
+                            {person.born ? ` (${person.born})` : ""}
+                          </span>
                         </label>
                       );
                     })}
