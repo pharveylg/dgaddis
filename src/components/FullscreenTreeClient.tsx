@@ -11,6 +11,7 @@ import {
   normalizeClanSurname,
 } from "@/lib/family";
 import { BotanicalTreeView } from "./BotanicalTreeView";
+import { RadialTreeChart } from "./RadialTreeChart";
 
 interface FullscreenTreeClientProps {
   initialTree: FamilyTreeConfig;
@@ -66,6 +67,12 @@ export function FullscreenTreeClient({
   const [orientationLocked, setOrientationLocked] = useState(false);
   const [statusNote, setStatusNote] = useState<string>("");
   const [fitKey, setFitKey] = useState(1);
+  // Which presentation fills the full-screen area. The radial ring view suits a
+  // wide, short landscape area far better than the top-down tree, which had to
+  // shrink to ~15% to fit vertically. Both stay available.
+  const [viewMode, setViewMode] = useState<"radial" | "tree">("radial");
+  // Which 1st-Gen branch is isolated in the ring view (null = whole clan).
+  const [activeBranchId, setActiveBranchId] = useState<string | null>(null);
 
   useEffect(() => {
     setLiveTree(initialTree);
@@ -124,25 +131,36 @@ export function FullscreenTreeClient({
       }
     }
 
-    // 2. Ask for a landscape lock now that we are (hopefully) fullscreen
+    // 2. Ask for a landscape lock now that we are (hopefully) fullscreen.
+    //    NOTE: a resolved lock() promise is NOT proof of rotation — outside a real
+    //    user-gesture fullscreen, Chromium resolves the promise yet leaves the
+    //    viewport in portrait. So confirm against the reported orientation type
+    //    instead of trusting the promise.
     const orientation = getOrientation() as
       | (ScreenOrientation & { lock?: (o: string) => Promise<void> })
       | undefined;
+    let lockThrew = false;
     if (orientation?.lock) {
       try {
         await orientation.lock("landscape");
-        setOrientationLocked(true);
-        setStatusNote("");
-        return;
       } catch {
-        // Refused (iOS Safari, desktop, or non-fullscreen) — fall through to CSS rotation
+        lockThrew = true;
       }
     }
-    setOrientationLocked(false);
-    if (!canLockOrientation()) {
+
+    // Give the browser a frame to actually rotate, then read the real result.
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    const nowLandscape = /^landscape/.test(getOrientation()?.type || "");
+    setOrientationLocked(nowLandscape);
+
+    if (!nowLandscape) {
       setStatusNote(
-        "This browser can't lock rotation — the tree is shown sideways. Turn your device to read it."
+        lockThrew || !canLockOrientation()
+          ? "This browser can't lock rotation — the tree is shown sideways. Turn your device to read it."
+          : "Rotation isn't locked yet — the tree is shown sideways. Turn your device to read it."
       );
+    } else {
+      setStatusNote("");
     }
   }, []);
 
@@ -192,7 +210,11 @@ export function FullscreenTreeClient({
     void enterFullscreen();
   }, [enterFullscreen]);
 
-  const useCssRotation = isPortrait && !orientationLocked;
+  // Drive this purely off the observed viewport. If a native lock truly rotated the
+  // device, `isPortrait` flips to false on its own via the matchMedia listener, so no
+  // extra term is needed here — and adding one is what let a no-op lock() suppress
+  // the fallback and leave the tree stuck in portrait.
+  const useCssRotation = isPortrait;
 
   return (
     <div
@@ -223,6 +245,27 @@ export function FullscreenTreeClient({
               Go Full Screen
             </button>
           )}
+          <div className="inline-flex items-center rounded-full border border-white/25 bg-white/10 p-0.5">
+            {(["radial", "tree"] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setViewMode(mode)}
+                aria-pressed={viewMode === mode}
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                  viewMode === mode
+                    ? "bg-[#ffddae] text-[#00251c]"
+                    : "text-white/80 hover:text-white"
+                }`}
+              >
+                <span className="material-symbols-outlined text-[14px]">
+                  {mode === "radial" ? "donut_large" : "account_tree"}
+                </span>
+                {mode === "radial" ? "Rings" : "Tree"}
+              </button>
+            ))}
+          </div>
+
           <Link
             href="/tree"
             onClick={() => {
@@ -242,17 +285,34 @@ export function FullscreenTreeClient({
         </p>
       ) : null}
 
-      {/* Tree fills every remaining pixel and is scaled to fit both axes */}
-      <main ref={mainRef} className="min-h-0 flex-1 overflow-auto">
-        <BotanicalTreeView
-          initialTree={liveTree}
-          branches={branches}
-          gallery={gallery}
-          surname={surname}
-          forceFitKey={fitKey}
-          fitToHeightPx={availHeightPx || undefined}
-          onTreeChanged={(nextTree) => setLiveTree(nextTree)}
-        />
+      {/* Fills every remaining pixel. The radial ring view is the default here
+          because a wide-but-short landscape area suits concentric rings; the
+          top-down tree remains one tap away. */}
+      <main
+        ref={mainRef}
+        className={
+          viewMode === "radial"
+            ? "min-h-0 flex-1 overflow-hidden p-1"
+            : "min-h-0 flex-1 overflow-auto"
+        }
+      >
+        {viewMode === "radial" ? (
+          <RadialTreeChart
+            tree={liveTree}
+            activeBranchId={activeBranchId}
+            onSelectBranch={setActiveBranchId}
+          />
+        ) : (
+          <BotanicalTreeView
+            initialTree={liveTree}
+            branches={branches}
+            gallery={gallery}
+            surname={surname}
+            forceFitKey={fitKey}
+            fitToHeightPx={availHeightPx || undefined}
+            onTreeChanged={(nextTree) => setLiveTree(nextTree)}
+          />
+        )}
       </main>
     </div>
   );

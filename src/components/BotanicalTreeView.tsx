@@ -99,6 +99,10 @@ export function BotanicalTreeView({
   const [zoom, setZoom] = useState(1);
   const userAdjustedZoomRef = useRef(false);
   const canvasWrapRef = useRef<HTMLDivElement>(null);
+  // Height of the controls/header block above the canvas, so the full-screen fit can
+  // budget only the space the canvas can actually use.
+  const headerRef = useRef<HTMLDivElement>(null);
+  const [headerHeightPx, setHeaderHeightPx] = useState(0);
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
   const [smartModalOpen, setSmartModalOpen] = useState(false);
   const [smartModalPersonId, setSmartModalPersonId] = useState<string | null>(
@@ -295,24 +299,52 @@ export function BotanicalTreeView({
 
   const computeAutoFitZoom = (containerWidth?: number) => {
     if (!layout) return 1;
-    const avail =
-      (containerWidth ??
-        canvasWrapRef.current?.clientWidth ??
-        (typeof window !== "undefined" ? window.innerWidth - 32 : 1024)) - 20;
     let fit = 1;
-    if (avail > 0 && layout.canvasWidth > avail) {
-      // Scale down smoothly so the entire clan tree fits inside any mobile screen width without horizontal scrolling!
-      fit = avail / layout.canvasWidth;
-    }
-    if (typeof fitToHeightPx === "number") {
-      // Full-screen landscape view: fit vertically too, so the whole tree is on screen at once.
-      const availH = fitToHeightPx - 24;
-      if (availH > 0 && layout.canvasHeight > availH) {
-        fit = Math.min(fit, availH / layout.canvasHeight);
+
+    // In the full-screen view the controls header shares <main> with the canvas, so
+    // the canvas only gets whatever the header leaves behind. Budget both axes from
+    // that leftover space rather than from the raw viewport: subtracting the header
+    // from a height-only budget made the tree shrink far more than needed, because
+    // this tree is wide and short (it is width-limited, so height was never the
+    // binding constraint, but the height figure still forced it down).
+    const isFullscreenFit = typeof fitToHeightPx === "number";
+
+    if (isFullscreenFit) {
+      // Header is measured live; fall back to the viewport if it has not landed yet.
+      const header = headerHeightPx;
+      // The canvas wrapper is `py-4 px-3`, i.e. 16px top/bottom and 12px left/right.
+      const availH = fitToHeightPx - header - 32;
+      const availW =
+        (containerWidth ?? canvasWrapRef.current?.clientWidth ?? window.innerWidth) - 24;
+      if (availH > 0 && availW > 0) {
+        fit = Math.min(availW / layout.canvasWidth, availH / layout.canvasHeight);
+      }
+    } else {
+      const avail =
+        (containerWidth ??
+          canvasWrapRef.current?.clientWidth ??
+          (typeof window !== "undefined" ? window.innerWidth - 32 : 1024)) - 20;
+      if (avail > 0 && layout.canvasWidth > avail) {
+        // Scale down smoothly so the entire clan tree fits inside any mobile screen width without horizontal scrolling!
+        fit = avail / layout.canvasWidth;
       }
     }
+
     return Math.max(0.05, Math.min(1, Number(fit.toFixed(3))));
   };
+
+  // Track the controls header height. In the full-screen view it sits inside the
+  // same <main> as the canvas, so it has to be subtracted from the fit budget or
+  // the canvas is scaled for space the header already occupies.
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const measure = () => setHeaderHeightPx(el.offsetHeight);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // Screen-sensitive auto-fit: fit the botanical tree into the viewport on load, resize, or explicit "Fit to Screen" request
   useEffect(() => {
@@ -335,7 +367,7 @@ export function BotanicalTreeView({
       window.removeEventListener("resize", applyFit);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layout, forceFitKey, fitToHeightPx]);
+  }, [layout, forceFitKey, fitToHeightPx, headerHeightPx]);
 
   function renderCompactMemberMedallion(person: TreePerson, isRoot = false) {
     const nickname = getDisplayNickname(person);
@@ -412,7 +444,10 @@ export function BotanicalTreeView({
   return (
     <div className="space-y-4 w-full min-w-0 max-w-full">
       {/* Controls Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-surface-variant bg-surface-container-lowest p-3.5 sm:p-4 shadow-sm min-w-0">
+      <div
+        ref={headerRef}
+        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-surface-variant bg-surface-container-lowest p-3.5 sm:p-4 shadow-sm min-w-0"
+      >
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"

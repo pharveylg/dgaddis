@@ -82,6 +82,10 @@ export default function RootLayout({
         <div
           id="clanroots-launch-splash"
           aria-live="polite"
+          // The inline splash script below mutates this element's `style` before
+          // React hydrates, so the DOM legitimately differs from the server HTML.
+          // Without this, every page logs a hydration-mismatch error.
+          suppressHydrationWarning
           className="fixed inset-0 z-[90] flex flex-col items-center justify-center bg-[#00251c] text-white px-6 text-center transition-opacity duration-300"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}

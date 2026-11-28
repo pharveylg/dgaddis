@@ -100,3 +100,27 @@
   transform: rotate(90deg) translateY(-100%);
   transform-origin: top left;
 }
+
+/*
+ * Same rotation, but keyed on the media query instead of a class that React
+ * adds after hydration. This matters: in Chromium, a layout read taken while
+ * the document is still loading can leave that element's computed style stale
+ * for the rest of the page's life — the rotation class and even an inline
+ * `!important` transform were both present on the element while it still
+ * computed to `transform: none` / `width: 100vw`, so the tree stayed stuck in
+ * portrait. A media-query rule is resolved fresh on each style recalc instead
+ * of depending on a class mutation, so the landscape presentation is in place
+ * from the very first paint and cannot be lost that way.
+ */
+@media (orientation: portrait) {
+  .fs-tree-shell {
+    right: auto;
+    bottom: auto;
+    width: 100vh;
+    width: 100dvh;
+    height: 100vw;
+    height: 100dvw;
+    transform: rotate(90deg) translateY(-100%);
+    transform-origin: top left;
+  }
+}
