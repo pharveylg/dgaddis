@@ -9,14 +9,16 @@ import {
   computeDynamicBranches,
   computeUnlinkedPeople,
   FamilyTreeConfig,
+  formatPersonYears,
   getDisplayNickname,
   GalleryPhoto,
+  isPersonDeceased,
   parseBirthYearNum,
   sortChildIdsByBirthYear,
   TreePerson,
   TreeUnion,
 } from "@/lib/family";
-import { Avatar } from "./Avatar";
+import { Avatar, MourningRibbonSvg } from "./Avatar";
 import { PersonProfileModal } from "./PersonProfileModal";
 import { SmartRelativeModal } from "./SmartRelativeModal";
 import { UnlinkedRelativesTray } from "./UnlinkedRelativesTray";
@@ -315,6 +317,8 @@ export function BotanicalTreeView({
 
   function renderCompactMemberMedallion(person: TreePerson, isRoot = false) {
     const nickname = getDisplayNickname(person);
+    const deceased = isPersonDeceased(person);
+    const years = formatPersonYears(person.born, person.died);
     const bYear = person.born.trim();
 
     return (
@@ -322,12 +326,14 @@ export function BotanicalTreeView({
         key={person.id}
         type="button"
         onClick={() => setSelectedPersonId(person.id)}
-        title={`${person.fullName} — Tap to view profile, spouse, children & notes`}
+        title={`${person.fullName}${deceased ? " (In Memoriam)" : ""} — Tap to view profile, spouse, children & notes`}
         className="group flex flex-col items-center focus:outline-none"
       >
         <div
           className={`relative rounded-full p-1 transition duration-200 group-hover:scale-105 group-hover:shadow-lg ${
-            isRoot
+            deceased
+              ? "bg-gradient-to-b from-[#2b2521] via-[#4a3e35] to-[#1e1a18] ring-1 ring-[#D4AF37]/80 shadow-md"
+              : isRoot
               ? "bg-gradient-to-b from-bronze-burnished via-secondary-container to-secondary shadow-md"
               : "bg-surface-container-lowest ring-2 ring-branch-connector group-hover:ring-bronze-burnished shadow-sm"
           }`}
@@ -337,25 +343,45 @@ export function BotanicalTreeView({
             photoUrl={person.photoUrl}
             branch={person.branch}
             size={isRoot ? "lg" : "md"}
+            deceased={deceased}
           />
-          {/* Subtle leaf accent */}
-          <span className="pointer-events-none absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-bronze-burnished shadow-xs opacity-90 group-hover:scale-110 transition">
-            <span className="material-symbols-outlined text-[10px]">eco</span>
-          </span>
+          {/* Subtle leaf accent (living) or In Memoriam gold-trimmed top pin */}
+          {deceased ? (
+            <span
+              title="In Memoriam"
+              className="pointer-events-none absolute -top-1 -right-1 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-[#1b1817] text-[#ffddae] ring-1 ring-[#D4AF37] shadow-xs"
+            >
+              <MourningRibbonSvg className="h-3 w-3" />
+            </span>
+          ) : (
+            <span className="pointer-events-none absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-bronze-burnished shadow-xs opacity-90 group-hover:scale-110 transition">
+              <span className="material-symbols-outlined text-[10px]">eco</span>
+            </span>
+          )}
         </div>
 
         {/* Nickname Pill */}
-        <span className="mt-1.5 max-w-[104px] truncate rounded-full bg-surface-container-lowest/95 border border-branch-connector/70 px-2.5 py-0.5 font-headline-sm text-[12px] font-bold text-primary shadow-xs group-hover:border-secondary group-hover:bg-secondary-fixed/40 transition">
+        <span
+          className={`mt-1.5 max-w-[112px] truncate rounded-full border px-2.5 py-0.5 font-headline-sm text-[12px] font-bold shadow-xs transition ${
+            deceased
+              ? "bg-[#f4eee3] border-[#3d342e]/50 text-[#26201c] group-hover:border-[#D4AF37]"
+              : "bg-surface-container-lowest/95 border-branch-connector/70 text-primary group-hover:border-secondary group-hover:bg-secondary-fixed/40"
+          }`}
+        >
           {nickname}
         </span>
 
-        {/* Birth Year Only (Minimalist) */}
+        {/* Lifespan or Birth Year */}
         <span
           className={`mt-0.5 text-[10px] font-semibold leading-none ${
-            bYear ? "text-bark-muted" : "italic text-secondary/80"
+            deceased
+              ? "text-[#4a3b31] font-bold"
+              : bYear
+              ? "text-bark-muted"
+              : "italic text-secondary/80"
           }`}
         >
-          {bYear ? `b. ${bYear}` : "year TBA"}
+          {deceased ? years.text : bYear ? `b. ${bYear}` : "year TBA"}
         </span>
       </button>
     );

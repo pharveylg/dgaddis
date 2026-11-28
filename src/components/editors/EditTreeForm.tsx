@@ -11,6 +11,7 @@ import {
   FamilyTreeConfig,
   formatGenerationDepth,
   GalleryPhoto,
+  isPersonDeceased,
   parseStructuredName,
   sortPeopleChronologically,
   TreePerson,
@@ -367,6 +368,7 @@ export function EditTreeForm({
                       photoUrl={person.photoUrl}
                       branch={person.branch}
                       size="sm"
+                      deceased={isPersonDeceased(person)}
                     />
                     <label
                       title="Upload square photo (320×320)"

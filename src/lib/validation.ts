@@ -104,6 +104,9 @@ export function validateYearField(
   if (raw === undefined || raw === null) return { ok: true, value: "" };
   const str = String(raw).trim();
   if (str === "") return { ok: true, value: "" };
+  if (/death/i.test(fieldName) && /^passed$/i.test(str)) {
+    return { ok: true, value: "Passed" };
+  }
   if (!/^\d{2,4}$/.test(str)) {
     return {
       ok: false,

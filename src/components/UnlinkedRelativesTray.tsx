@@ -4,9 +4,10 @@ import React from "react";
 import {
   formatPersonYears,
   getDisplayNickname,
+  isPersonDeceased,
   TreePerson,
 } from "@/lib/family";
-import { Avatar } from "./Avatar";
+import { Avatar, MourningRibbonSvg } from "./Avatar";
 
 interface UnlinkedRelativesTrayProps {
   unlinkedPeople: TreePerson[];
@@ -59,10 +60,15 @@ export function UnlinkedRelativesTray({
       <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
         {unlinkedPeople.map((person) => {
           const years = formatPersonYears(person.born, person.died);
+          const deceased = isPersonDeceased(person);
           return (
             <div
               key={person.id}
-              className="flex items-center justify-between gap-2.5 rounded-xl border border-branch-connector/80 bg-surface-container-lowest p-3 shadow-xs"
+              className={`flex items-center justify-between gap-2.5 rounded-xl border p-3 shadow-xs ${
+                deceased
+                  ? "border-[#5a473a]/50 bg-gradient-to-r from-[#f7f2e8] to-[#efe7d8]"
+                  : "border-branch-connector/80 bg-surface-container-lowest"
+              }`}
             >
               <button
                 type="button"
@@ -74,11 +80,19 @@ export function UnlinkedRelativesTray({
                   photoUrl={person.photoUrl}
                   branch={person.branch}
                   size="sm"
+                  deceased={deceased}
                 />
                 <div className="min-w-0">
-                  <p className="truncate font-title-md text-xs font-bold text-primary">
-                    {person.fullName}
-                  </p>
+                  <div className="flex items-center gap-1.5">
+                    <p className="truncate font-title-md text-xs font-bold text-primary">
+                      {person.fullName}
+                    </p>
+                    {deceased && (
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-[#1b1817] px-1.5 py-0.2 text-[8px] font-bold text-[#ffddae] ring-1 ring-[#D4AF37]/60 shrink-0">
+                        <MourningRibbonSvg className="h-2.5 w-2.5" />
+                      </span>
+                    )}
+                  </div>
                   <p className="truncate text-[11px] text-bark-muted">
                     “{getDisplayNickname(person)}” · {years.text}
                   </p>

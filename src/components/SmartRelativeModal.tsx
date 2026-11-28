@@ -482,6 +482,7 @@ export function SmartRelativeModal({
                   photoUrl={photoUrl}
                   branch="daniel"
                   size="lg"
+                  deceased={Boolean(died.trim())}
                 />
                 <input
                   ref={fileInputRef}
@@ -583,14 +584,30 @@ export function SmartRelativeModal({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold uppercase text-bark-muted mb-1">
-                    Death Year
-                  </label>
+                  <div className="flex items-center justify-between gap-1 mb-1">
+                    <label className="block text-[11px] font-bold uppercase text-bark-muted">
+                      Passing
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDied((prev) => (prev.trim() ? "" : "Passed"))
+                      }
+                      className={`rounded-full px-1.5 py-0.2 text-[9px] font-bold transition ${
+                        died.trim()
+                          ? "bg-[#1b1817] text-[#ffddae] ring-1 ring-[#D4AF37]/70"
+                          : "bg-surface-container text-bark-muted hover:text-primary"
+                      }`}
+                      title="Toggle In Memoriam ribbon"
+                    >
+                      {died.trim() ? "✝ In Memoriam" : "Mark Deceased"}
+                    </button>
+                  </div>
                   <input
                     type="text"
                     value={died}
                     onChange={(e) => setDied(e.target.value)}
-                    placeholder="Living"
+                    placeholder="Living (or year)"
                     className="w-full rounded-xl border border-outline-variant bg-white px-2.5 py-2 text-sm focus:border-primary focus:outline-none"
                   />
                 </div>

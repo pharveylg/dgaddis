@@ -13,11 +13,12 @@ import {
   getInitials,
   getMonogram,
   getSampleImageLabel,
+  isPersonDeceased,
   SiteConfig,
   TreePerson,
   TreeUnion,
 } from "@/lib/family";
-import { Avatar } from "./Avatar";
+import { Avatar, MourningRibbonSvg } from "./Avatar";
 import { BotanicalTreeView } from "./BotanicalTreeView";
 import { FamilyTreeExplorer } from "./FamilyTreeExplorer";
 import { PersonProfileModal } from "./PersonProfileModal";
@@ -682,6 +683,13 @@ export function HomeLineageExperience({
                   <span className="font-label-sm text-label-sm uppercase tracking-wider text-secondary">
                     Tree Root · Progenitors
                   </span>
+                  {(isPersonDeceased(rootPersonA) ||
+                    isPersonDeceased(rootPersonB)) && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#1b1817] px-2 py-0.5 text-[9px] font-bold text-[#ffddae] ring-1 ring-[#D4AF37]/70">
+                      <MourningRibbonSvg className="h-2.5 w-2.5" />
+                      In Memoriam
+                    </span>
+                  )}
                   <Link
                     href="/edit/family"
                     className="font-label-sm text-label-sm text-secondary font-bold hover:underline"
@@ -926,14 +934,24 @@ export function HomeLineageExperience({
                     onClick={() => toggleBranch(dyn.id)}
                     className="flex items-center gap-space-md min-w-0 flex-1 text-left"
                   >
-                    <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-primary-container text-on-primary-container flex items-center justify-center font-headline-sm text-headline-sm flex-shrink-0 shadow-sm relative overflow-hidden">
+                    <div
+                      className={`w-12 h-12 sm:w-14 sm:h-14 rounded-xl flex items-center justify-center font-headline-sm text-headline-sm flex-shrink-0 shadow-sm relative overflow-hidden ${
+                        isPersonDeceased(headPerson)
+                          ? "bg-[#2a231e] text-[#f5e7ca] ring-1 ring-[#D4AF37]/70"
+                          : "bg-primary-container text-on-primary-container"
+                      }`}
+                    >
                       {portraitSrc ? (
                         <>
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
                             src={portraitSrc}
                             alt={dyn.displayName}
-                            className="w-full h-full object-cover"
+                            className={`w-full h-full object-cover ${
+                              isPersonDeceased(headPerson)
+                                ? "sepia-[.24] saturate-[.78]"
+                                : ""
+                            }`}
                           />
                           <div className="absolute inset-0 bg-primary/10" />
                           {sampleBadge && (
@@ -945,6 +963,14 @@ export function HomeLineageExperience({
                       ) : (
                         <span>{getInitials(headPerson.fullName)}</span>
                       )}
+                      {isPersonDeceased(headPerson) && (
+                        <span
+                          title="In Memoriam"
+                          className="pointer-events-none absolute top-0.5 right-0.5 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-[#1b1817] text-[#ffddae] ring-1 ring-[#D4AF37]/80 shadow-xs"
+                        >
+                          <MourningRibbonSvg className="h-3 w-3" />
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex flex-col min-w-0">
@@ -955,6 +981,12 @@ export function HomeLineageExperience({
                         <span className="bg-secondary-fixed/60 text-on-secondary-fixed-variant text-[10px] font-bold px-1.5 py-0.5 rounded uppercase">
                           1st Gen · {dyn.romanLabel}
                         </span>
+                        {isPersonDeceased(headPerson) && (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-[#1b1817] px-2 py-0.5 text-[9px] font-bold text-[#ffddae] ring-1 ring-[#D4AF37]/70">
+                            <MourningRibbonSvg className="h-2.5 w-2.5" />
+                            In Memoriam
+                          </span>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-space-xs mt-0.5 flex-wrap">
@@ -1156,6 +1188,7 @@ export function HomeLineageExperience({
                                       photoUrl={child.photoUrl}
                                       branch={child.branch}
                                       size="md"
+                                      deceased={isPersonDeceased(child)}
                                     />
                                     <div className="flex flex-col min-w-0">
                                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -1165,6 +1198,12 @@ export function HomeLineageExperience({
                                         <span className="bg-primary/10 text-primary text-[10px] font-bold px-1.5 py-0.2 rounded">
                                           2nd Gen
                                         </span>
+                                        {isPersonDeceased(child) && (
+                                          <span className="inline-flex items-center gap-0.5 rounded-full bg-[#1b1817] px-1.5 py-0.2 text-[9px] font-bold text-[#ffddae] ring-1 ring-[#D4AF37]/60">
+                                            <MourningRibbonSvg className="h-2.5 w-2.5" />
+                                            In Memoriam
+                                          </span>
+                                        )}
                                       </div>
                                       <span
                                         className={`font-body-sm text-body-sm ${

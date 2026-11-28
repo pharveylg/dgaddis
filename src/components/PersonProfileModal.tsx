@@ -15,13 +15,14 @@ import {
   formatPersonYears,
   GalleryPhoto,
   getDisplayNickname,
+  isPersonDeceased,
   parseBirthYearNum,
   parseStructuredName,
   sortPeopleChronologically,
   TreePerson,
   TreeUnion,
 } from "@/lib/family";
-import { Avatar } from "./Avatar";
+import { Avatar, MourningRibbonSvg } from "./Avatar";
 import { resizeImageFile } from "./PhotoPicker";
 
 interface PersonProfileModalProps {
@@ -216,6 +217,7 @@ export function PersonProfileModal({
       : branches[person.branch]?.name || palette.label;
 
   const years = formatPersonYears(person.born, person.died);
+  const deceased = isPersonDeceased(person);
   const displayNick = person.nickname?.trim() || getDisplayNickname(person);
 
   // Compute parents (unions where this person is in childrenIds)
@@ -612,8 +614,36 @@ export function PersonProfileModal({
             </div>
           )}
 
+          {/* In Memoriam Tribute Banner (Shown when member is deceased) */}
+          {deceased && (
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#D4AF37]/60 bg-gradient-to-r from-[#1b1817] via-[#2b241f] to-[#1b1817] px-4 py-3 text-[#f9eed8] shadow-sm">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 ring-1 ring-[#D4AF37]/80 text-[#ffddae]">
+                  <MourningRibbonSvg className="h-4.5 w-4.5" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#D4AF37]">
+                    In Loving Memory · In Memoriam
+                  </p>
+                  <p className="text-xs italic text-[#e5d5b7] truncate">
+                    Forever cherished in our family’s roots and history ({years.text}).
+                  </p>
+                </div>
+              </div>
+              <span className="hidden sm:inline-block shrink-0 rounded-full border border-[#D4AF37]/40 bg-white/5 px-2.5 py-0.5 font-serif text-[11px] italic text-[#ffddae]">
+                Rest in Peace
+              </span>
+            </div>
+          )}
+
           {/* Profile Hero Header + Direct Device Upload OR Pull from Gallery */}
-          <div className="flex flex-col sm:flex-row sm:items-center gap-4 bg-parchment-surface rounded-2xl p-4 border border-branch-connector/60">
+          <div
+            className={`flex flex-col sm:flex-row sm:items-center gap-4 rounded-2xl p-4 border ${
+              deceased
+                ? "bg-gradient-to-br from-[#f6f0e4] via-[#efe7d6] to-[#e9dec9] border-[#7a624b]/50 shadow-xs"
+                : "bg-parchment-surface border-branch-connector/60"
+            }`}
+          >
             <div className="flex flex-col items-center gap-2 self-start sm:self-center shrink-0">
               <div className="relative">
                 <Avatar
@@ -621,6 +651,7 @@ export function PersonProfileModal({
                   photoUrl={photoUrl || person.photoUrl}
                   branch={person.branch}
                   size="xl"
+                  deceased={deceased}
                 />
                 <input
                   ref={fileInputRef}
@@ -937,14 +968,29 @@ export function PersonProfileModal({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold uppercase text-bark-muted mb-1">
-                    Death Year (blank if living)
-                  </label>
+                  <div className="flex items-center justify-between gap-1 mb-1">
+                    <label className="block text-[11px] font-bold uppercase text-bark-muted">
+                      Status / Passing Year
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDied((prev) => (prev.trim() ? "" : "Passed"))
+                      }
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold transition ${
+                        died.trim()
+                          ? "bg-[#1b1817] text-[#ffddae] ring-1 ring-[#D4AF37]/70"
+                          : "bg-surface-container text-bark-muted hover:text-primary"
+                      }`}
+                    >
+                      {died.trim() ? "✝ In Memoriam (Tap for Living)" : "Mark Deceased"}
+                    </button>
+                  </div>
                   <input
                     type="text"
                     value={died}
                     onChange={(e) => setDied(e.target.value)}
-                    placeholder="Living"
+                    placeholder="Blank if living, year (e.g. 2018), or Passed"
                     className="w-full rounded-xl border border-outline-variant bg-white px-3 py-2 text-sm focus:border-primary focus:outline-none"
                   />
                 </div>
@@ -1193,6 +1239,7 @@ export function PersonProfileModal({
                           photoUrl={parent.photoUrl}
                           branch={parent.branch}
                           size="sm"
+                          deceased={isPersonDeceased(parent)}
                         />
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-title-md text-sm font-bold text-primary">
@@ -1280,6 +1327,7 @@ export function PersonProfileModal({
                           photoUrl={partner.photoUrl}
                           branch={partner.branch}
                           size="md"
+                          deceased={isPersonDeceased(partner)}
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5 flex-wrap">
@@ -1464,6 +1512,7 @@ export function PersonProfileModal({
                                   photoUrl={child.photoUrl}
                                   branch={child.branch}
                                   size="sm"
+                                  deceased={isPersonDeceased(child)}
                                 />
                                 <div className="min-w-0 flex-1">
                                   <p className="truncate font-title-md text-xs font-bold text-primary">

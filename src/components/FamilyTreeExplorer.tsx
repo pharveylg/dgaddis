@@ -11,13 +11,14 @@ import {
   formatGenerationDepth,
   formatPersonYears,
   getDisplayNickname,
+  isPersonDeceased,
   parseBirthYearNum,
   sortChildIdsByBirthYear,
   sortPeopleChronologically,
   TreePerson,
   TreeUnion,
 } from "@/lib/family";
-import { Avatar } from "./Avatar";
+import { Avatar, MourningRibbonSvg } from "./Avatar";
 
 interface FamilyTreeExplorerProps {
   tree: FamilyTreeConfig;
@@ -43,6 +44,7 @@ function PersonNodeCard({
   onPersonClick?: (personId: string) => void;
 }) {
   const years = formatPersonYears(person.born, person.died);
+  const deceased = isPersonDeceased(person);
   const genLabel = formatGenerationDepth(generationDepth, true);
 
   const inner = (
@@ -52,19 +54,28 @@ function PersonNodeCard({
         photoUrl={person.photoUrl}
         branch={person.branch}
         size="sm"
+        deceased={deceased}
       />
       <div className="min-w-0 pr-4">
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 flex-wrap">
           <span
             className={`rounded px-1.5 py-0.2 text-[9px] font-bold uppercase tracking-wider ${
-              generationDepth === 0
+              deceased
+                ? "bg-[#26201c] text-[#f5e7ca]"
+                : generationDepth === 0
                 ? "bg-secondary-fixed text-on-secondary-fixed-variant"
                 : "bg-primary/10 text-primary"
             }`}
           >
             {genLabel}
           </span>
-          {person.socialHandle && (
+          {deceased && (
+            <span className="inline-flex items-center gap-0.5 rounded-full bg-[#1b1817] px-1.5 py-0.2 text-[9px] font-bold text-[#ffddae] ring-1 ring-[#D4AF37]/60">
+              <MourningRibbonSvg className="h-2.5 w-2.5" />
+              In Memoriam
+            </span>
+          )}
+          {person.socialHandle && !deceased && (
             <span
               title={person.socialHandle}
               className="text-[10px] text-secondary font-medium truncate max-w-[75px]"
@@ -73,12 +84,18 @@ function PersonNodeCard({
             </span>
           )}
         </div>
-        <p className="truncate font-headline-sm text-[14px] text-primary underline decoration-transparent group-hover:decoration-bronze-burnished underline-offset-2 transition mt-0.5">
+        <p
+          className={`truncate font-headline-sm text-[14px] underline decoration-transparent group-hover:decoration-bronze-burnished underline-offset-2 transition mt-0.5 ${
+            deceased ? "text-[#2a231e]" : "text-primary"
+          }`}
+        >
           {person.fullName}
         </p>
         <p
           className={`text-[11px] truncate ${
-            years.isMuted
+            deceased
+              ? "font-semibold text-[#5a473a]"
+              : years.isMuted
               ? "italic text-secondary font-semibold"
               : "text-bark-muted"
           }`}
@@ -97,6 +114,8 @@ function PersonNodeCard({
   const cardClassName = `group relative flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
     highlightMatch
       ? "border-bronze-burnished bg-secondary-fixed/40 ring-2 ring-bronze-burnished/40"
+      : deceased
+      ? "border-[#5a473a]/50 bg-gradient-to-r from-[#f7f2e8] to-[#efe7d8] hover:border-[#D4AF37]"
       : "border-branch-connector/80 bg-surface-container-lowest hover:border-secondary"
   }`;
 

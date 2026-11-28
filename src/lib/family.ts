@@ -1274,22 +1274,43 @@ export function getMonogram(shortA: string, shortB: string): string {
   return `${a}&${b}`;
 }
 
+export function isPersonDeceased(
+  person: { died?: string | null } | string | null | undefined
+): boolean {
+  if (!person) return false;
+  const raw =
+    typeof person === "string" ? person : String(person.died || "");
+  return raw.trim().length > 0;
+}
+
 export function formatPersonYears(born: string, died: string): {
   text: string;
   isMuted: boolean;
+  isDeceased: boolean;
 } {
   const b = (born || "").trim();
   const d = (died || "").trim();
-  if (b && d) {
-    return { text: `${b}–${d}`, isMuted: false };
+  const hasPassing = d.length > 0;
+  const cleanDeathYear = /^passed$/i.test(d) ? "" : d;
+
+  if (b && hasPassing) {
+    return {
+      text: cleanDeathYear ? `✝ ${b}–${cleanDeathYear}` : `✝ b. ${b}`,
+      isMuted: false,
+      isDeceased: true,
+    };
   }
-  if (b && !d) {
-    return { text: `b. ${b}`, isMuted: false };
+  if (b && !hasPassing) {
+    return { text: `b. ${b}`, isMuted: false, isDeceased: false };
   }
-  if (!b && d) {
-    return { text: `d. ${d}`, isMuted: false };
+  if (!b && hasPassing) {
+    return {
+      text: cleanDeathYear ? `✝ d. ${cleanDeathYear}` : "✝ In Memoriam",
+      isMuted: false,
+      isDeceased: true,
+    };
   }
-  return { text: "add years", isMuted: true };
+  return { text: "add years", isMuted: true, isDeceased: false };
 }
 
 /**
