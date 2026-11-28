@@ -16,9 +16,10 @@ import {
  * Two link styles, and they always mean different things:
  *
  *  - BLOOD line (crimson, orthogonal elbows, a dot where it meets a child):
- *    joins a parent — or a couple — down to each of their children. Every
- *    child is joined this way, biological or adopted; adoption does not change
- *    the line, because the descent itself is what the line describes.
+ *    joins a couple's union to each of their biological children. It starts at
+ *    the middle of the union link — not at the bottom of either partner's card —
+ *    so a child is always attached to the couple's marriage, and a single
+ *    parent's child is attached to that parent directly.
  *
  *  - SPOUSE link (gold, doubled, with a diamond at its midpoint): runs ONLY
  *    between the two partners in a union and stops at their cards. It never
@@ -247,8 +248,13 @@ export function FlowChartTree({
     function place(node: FlowNode, centre: number, depth: number) {
       node.x = centre;
       node.y = PAD + depth * LEVEL_GAP;
-      minX = Math.min(minX, centre - node.width / 2);
-      maxX = Math.max(maxX, centre + node.width / 2);
+      // Track the actual painted extent of the cards, not the subtree width.
+      // Using node.width here let an interior node's whole subtree count as its
+      // own card, which inflated the bounds and pushed the left-hand rail into
+      // the middle of the drawing.
+      const halfCard = node.personB ? CARD_W + COUPLE_GAP / 2 : CARD_W / 2;
+      minX = Math.min(minX, centre - halfCard);
+      maxX = Math.max(maxX, centre + halfCard);
 
       if (node.children.length === 0) return;
       const total =
@@ -262,12 +268,15 @@ export function FlowChartTree({
       }
     }
 
+    // Root starts at x=0 only as a seed; offsetX below moves the whole drawing
+    // into place, so do not reason about absolute x until after that shift.
     place(root, 0, 0);
 
+    // Nodes are laid out around x=0, so the drawing's left edge is minX. Shift it
+    // so that edge lands just past the generation rail: without this the root sat
+    // at x=0 while the rail was drawn for a left-aligned drawing, leaving the
+    // whole chart pushed right of centre and the rail stranded mid-drawing.
     const contentW = maxX - minX;
-    // Everything is placed relative to x=0, then shifted right by the gutter so
-    // the generation rail occupies its own column and can never be covered by a
-    // card. Card spans were tracked in the un-shifted space, so account for it.
     const offsetX = GUTTER + PAD - minX;
     const width = contentW + GUTTER + PAD * 2;
     const height = PAD * 2 + maxDepth * LEVEL_GAP + CARD_H;
@@ -297,6 +306,21 @@ export function FlowChartTree({
   const { all, maxDepth, width, height, offsetX } = model;
 
   // Rounded orthogonal elbow: down, across, down.
+  // A couple's blood stem: from the middle of the union link straight down to the
+  // sibling bus. Children attach to that bus, so every descent is anchored at the
+  // union — not at the bottom edge of either partner's card.
+  function unionStem(node: FlowNode, busY: number) {
+    const midY = node.y + CARD_H / 2;
+    const x = node.x;
+    return `M ${x} ${midY} L ${x} ${busY}`;
+  }
+
+  // Bus position for a node's children.
+  function childBusY(node: FlowNode) {
+    const childTop = node.y + LEVEL_GAP;
+    return node.y + CARD_H + (childTop - (node.y + CARD_H)) * 0.55;
+  }
+
   function bloodPath(fromX: number, fromY: number, toX: number, toY: number) {
     const busY = fromY + (toY - fromY) * 0.52;
     const r = Math.min(16, Math.abs(toX - fromX) / 2, Math.abs(busY - fromY));
@@ -311,6 +335,21 @@ export function FlowChartTree({
       `L ${toX - dir * r} ${busY}`,
       `Q ${toX} ${busY} ${toX} ${busY + r}`,
       `L ${toX} ${toY}`,
+    ].join(" ");
+  }
+
+  // Bus → child: down the child's centre line into the top edge of its card.
+  function busToChild(busX: number, busY: number, child: FlowNode) {
+    const r = Math.min(14, Math.abs(child.x - busX) / 2, Math.abs(child.y - busY));
+    const dir = child.x > busX ? 1 : -1;
+    if (Math.abs(child.x - busX) < 0.5) {
+      return `M ${busX} ${busY} L ${child.x} ${child.y}`;
+    }
+    return [
+      `M ${busX} ${busY}`,
+      `L ${busX + dir * r} ${busY}`,
+      `Q ${child.x} ${busY} ${child.x} ${busY + r}`,
+      `L ${child.x} ${child.y}`,
     ].join(" ");
   }
 
@@ -429,29 +468,83 @@ export function FlowChartTree({
           </marker>
         </defs>
 
+        {/* ── Generation labels ────────────────────────────────────────── */}
+        {Array.from({ length: maxDepth + 1 }).map((_, i) => (
+          <g key={`gen-${i}`}>
+            <line
+              x1={GUTTER - 18}
+              y1={PAD + i * LEVEL_GAP - 12}
+              x2={GUTTER - 18}
+              y2={PAD + i * LEVEL_GAP + CARD_H + 12}
+              stroke="#e2d8c8"
+              strokeWidth={1.5}
+              strokeDasharray="3 4"
+            />
+            <text
+              x={GUTTER - 26}
+              y={PAD + i * LEVEL_GAP + CARD_H / 2 - 4}
+              textAnchor="end"
+              fontSize={12}
+              fontWeight={700}
+              fill="#8c7c66"
+              letterSpacing={0.9}
+            >
+              {i === 0 ? "ROOT" : `GEN ${i}`}
+            </text>
+            <text
+              x={GUTTER - 26}
+              y={PAD + i * LEVEL_GAP + CARD_H / 2 + 10}
+              textAnchor="end"
+              fontSize={9.5}
+              fill="#b0a28d"
+            >
+              {i === 0 ? "progenitors" : i === 1 ? "children" : "grandchildren"}
+            </text>
+          </g>
+        ))}
         <g transform={`translate(${offsetX}, 0)`}>
-          {/* ── Blood lines: every parent → child descent ───────────────── */}
-          {all.map((node) =>
-            node.children.map((child) => {
-              const originX = node.x;
-              const originY = node.y + CARD_H;
-              const isDim =
-                false; /* dimming handled at card level via branch filter */
-              return (
+          {/* ── Blood lines: union → each biological child ──────────────────
+              A couple's line starts at the middle of their union link and drops
+              to a sibling bus; each child is picked up from that bus by its own
+              drop line. A single parent starts from the bottom of their card. */}
+          {all.map((node) => {
+            if (node.children.length === 0) return null;
+            const busY = childBusY(node);
+            const first = node.children[0];
+            const last = node.children[node.children.length - 1];
+            return (
+              <g key={`bloodset-${node.id}`}>
                 <path
-                  key={`blood-${node.id}-${child.id}`}
-                  d={bloodPath(originX, originY, child.x, child.y)}
+                  d={unionStem(node, busY)}
                   fill="none"
                   stroke={BLOOD}
                   strokeWidth={2.2}
                   strokeLinecap="round"
-                  strokeLinejoin="round"
-                  opacity={isDim ? 0.25 : 0.85}
-                  markerEnd="url(#blood-dot)"
                 />
-              );
-            })
-          )}
+                {node.children.length > 1 ? (
+                  <path
+                    d={`M ${first.x} ${busY} L ${last.x} ${busY}`}
+                    fill="none"
+                    stroke={BLOOD}
+                    strokeWidth={2.2}
+                    strokeLinecap="round"
+                  />
+                ) : null}
+                {node.children.map((child) => (
+                  <path
+                    key={`blood-${node.id}-${child.id}`}
+                    d={busToChild(child.x, busY, child)}
+                    fill="none"
+                    stroke={BLOOD}
+                    strokeWidth={2.2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    markerEnd="url(#blood-dot)"
+                  />
+                ))}
+              </g>
+            );
+          })}
 
           {/* ── Spouse links: only between the two partners ───────────────── */}
           {all.map((node) => {
@@ -508,40 +601,6 @@ export function FlowChartTree({
             );
           })}
 
-          {/* ── Generation labels ────────────────────────────────────────── */}
-          {Array.from({ length: maxDepth + 1 }).map((_, i) => (
-            <g key={`gen-${i}`}>
-              <line
-                x1={GUTTER - 22}
-                y1={PAD + i * LEVEL_GAP - 12}
-                x2={GUTTER - 22}
-                y2={PAD + i * LEVEL_GAP + CARD_H + 12}
-                stroke="#e2d8c8"
-                strokeWidth={1.5}
-                strokeDasharray="3 4"
-              />
-              <text
-                x={GUTTER - 30}
-                y={PAD + i * LEVEL_GAP + CARD_H / 2 - 4}
-                textAnchor="end"
-                fontSize={12}
-                fontWeight={700}
-                fill="#8c7c66"
-                letterSpacing={0.9}
-              >
-                {i === 0 ? "ROOT" : `GEN ${i}`}
-              </text>
-              <text
-                x={GUTTER - 30}
-                y={PAD + i * LEVEL_GAP + CARD_H / 2 + 10}
-                textAnchor="end"
-                fontSize={9.5}
-                fill="#b0a28d"
-              >
-                {i === 0 ? "progenitors" : i === 1 ? "children" : "grandchildren"}
-              </text>
-            </g>
-          ))}
         </g>
       </svg>
       </div>
