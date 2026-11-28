@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { getMonogram, SiteConfig } from "@/lib/family";
@@ -26,6 +26,26 @@ export function SiteChrome({
   const [addRelativeOpen, setAddRelativeOpen] = useState(false);
   const [clanModalOpen, setClanModalOpen] = useState(false);
   const [clanModalTab, setClanModalTab] = useState<ClanModalTab>("switch");
+  const [isStandaloneApp, setIsStandaloneApp] = useState(true);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(display-mode: standalone)");
+    const update = () => {
+      const standalone =
+        mq.matches ||
+        (window.navigator as unknown as { standalone?: boolean }).standalone ===
+          true;
+      setIsStandaloneApp(standalone);
+    };
+    update();
+    mq.addEventListener?.("change", update);
+    const onInstalled = () => setIsStandaloneApp(true);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      mq.removeEventListener?.("change", update);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, []);
   const { enabled: passcodeEnabled, unlocked, openModal, lockSession } =
     useFamilyPasscode();
   const { family, founders, reunion, clan: activeClan, crossClanMatches } = config;
@@ -193,6 +213,22 @@ export function SiteChrome({
 
           {/* Right Action Controls (Mobile Icon Targets + Desktop Quick CTA Buttons) */}
           <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
+            {!isStandaloneApp && (
+              <button
+                type="button"
+                onClick={() =>
+                  window.dispatchEvent(new CustomEvent("cr-open-install"))
+                }
+                aria-label="Install ClanRoots App"
+                title="Install ClanRoots App to Home Screen"
+                className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-primary bg-primary-fixed/60 hover:bg-primary-fixed active:scale-95 transition-all"
+              >
+                <span className="material-symbols-outlined text-[18px] sm:text-[19px]">
+                  download
+                </span>
+              </button>
+            )}
+
             <Link
               href="/#search"
               aria-label="Search Lineage"

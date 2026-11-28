@@ -8,6 +8,7 @@ export async function GET() {
   const { family } = config;
 
   const manifest = {
+    id: "/",
     name: `${family.siteTitle} · The ${family.surname} Lineage`,
     short_name: family.siteTitle,
     description: `Connected by roots, united by history. ${family.siteTitle} (${family.origin}) — ${family.generationsCount} living generations, interactive family tree, household directory and reunion updates.`,
@@ -23,13 +24,25 @@ export async function GET() {
         src: "/icons/icon-192.png?v=3",
         sizes: "192x192",
         type: "image/png",
-        purpose: "any maskable",
+        purpose: "any",
+      },
+      {
+        src: "/icons/icon-192.png?v=3",
+        sizes: "192x192",
+        type: "image/png",
+        purpose: "maskable",
       },
       {
         src: "/icons/icon-512.png?v=3",
         sizes: "512x512",
         type: "image/png",
-        purpose: "any maskable",
+        purpose: "any",
+      },
+      {
+        src: "/icons/icon-512.png?v=3",
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "maskable",
       },
     ],
     shortcuts: [
