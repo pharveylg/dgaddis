@@ -339,17 +339,27 @@ export function FlowChartTree({
   }
 
   // Bus → child: down the child's centre line into the top edge of its card.
+  // Where a child's descent terminates. A child who has a partner of their own is
+  // reached at their UNION, not at a card: the line runs down the gap between the
+  // two cards and stops at the middle of the spouse link, so every generation is
+  // entered through the couple rather than through one partner. A child with no
+  // partner has no union, so their line lands on their own card.
+  function childAttachY(child: FlowNode) {
+    return child.personB ? child.y + CARD_H / 2 : child.y;
+  }
+
   function busToChild(busX: number, busY: number, child: FlowNode) {
-    const r = Math.min(14, Math.abs(child.x - busX) / 2, Math.abs(child.y - busY));
+    const targetY = childAttachY(child);
+    const r = Math.min(14, Math.abs(child.x - busX) / 2, Math.abs(targetY - busY));
     const dir = child.x > busX ? 1 : -1;
     if (Math.abs(child.x - busX) < 0.5) {
-      return `M ${busX} ${busY} L ${child.x} ${child.y}`;
+      return `M ${busX} ${busY} L ${child.x} ${targetY}`;
     }
     return [
       `M ${busX} ${busY}`,
       `L ${busX + dir * r} ${busY}`,
       `Q ${child.x} ${busY} ${child.x} ${busY + r}`,
-      `L ${child.x} ${child.y}`,
+      `L ${child.x} ${targetY}`,
     ].join(" ");
   }
 
@@ -539,7 +549,13 @@ export function FlowChartTree({
                     strokeWidth={2.2}
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    markerEnd="url(#blood-dot)"
+                    // A child with a partner is reached at their union, and the
+                    // gold diamond already marks that junction — a second dot
+                    // there would just sit underneath it. Only childless-of-
+                    // partner descents get the dot.
+                    markerEnd={
+                      child.personB ? undefined : "url(#blood-dot)"
+                    }
                   />
                 ))}
               </g>
