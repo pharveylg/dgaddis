@@ -55,8 +55,12 @@ export function FullscreenTreeClient({
 }: FullscreenTreeClientProps) {
   const router = useRouter();
   const shellRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
 
   const [liveTree, setLiveTree] = useState<FamilyTreeConfig>(initialTree);
+  // Available height for the tree, measured from the height-constrained <main>.
+  // Must not be read from the canvas wrapper, whose height tracks the zoom.
+  const [availHeightPx, setAvailHeightPx] = useState(0);
   const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
   const [isPortrait, setIsPortrait] = useState(false);
   const [orientationLocked, setOrientationLocked] = useState(false);
@@ -159,10 +163,28 @@ export function FullscreenTreeClient({
     router.push("/tree");
   }, [router]);
 
+  // Measure the constrained <main> so the tree can be scaled to fit both axes.
+  useEffect(() => {
+    const el = mainRef.current;
+    if (!el) return;
+    const measure = () => setAvailHeightPx(el.clientHeight);
+    measure();
+    // The rotated shell swaps dimensions after layout, so re-measure on the next frame too.
+    const raf = requestAnimationFrame(measure);
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    window.addEventListener("resize", measure);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [isPortrait, isNativeFullscreen, orientationLocked]);
+
   // Re-fit the tree whenever the viewport shape changes (rotation, fullscreen toggle).
   useEffect(() => {
     setFitKey((k) => k + 1);
-  }, [isPortrait, isNativeFullscreen, orientationLocked]);
+  }, [isPortrait, isNativeFullscreen, orientationLocked, availHeightPx]);
 
   // Attempt the native lock on mount; it usually needs a gesture, so failures are expected
   // and simply leave the CSS fallback in place.
@@ -221,14 +243,14 @@ export function FullscreenTreeClient({
       ) : null}
 
       {/* Tree fills every remaining pixel and is scaled to fit both axes */}
-      <main className="min-h-0 flex-1 overflow-auto">
+      <main ref={mainRef} className="min-h-0 flex-1 overflow-auto">
         <BotanicalTreeView
           initialTree={liveTree}
           branches={branches}
           gallery={gallery}
           surname={surname}
           forceFitKey={fitKey}
-          fitToHeight
+          fitToHeightPx={availHeightPx || undefined}
           onTreeChanged={(nextTree) => setLiveTree(nextTree)}
         />
       </main>
