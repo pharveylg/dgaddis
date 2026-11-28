@@ -19,6 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
   } catch {
     // Fallback cleanly to DEFAULT_SITE_CONFIG during static error-page builds if DB is unreachable
   }
+  const iconBust = "?v=3";
   return {
     title: {
       default: `${config.family.siteTitle} · Connected by roots, united by history.`,
@@ -28,18 +29,18 @@ export async function generateMetadata(): Promise<Metadata> {
     manifest: "/manifest.webmanifest",
     icons: {
       icon: [
-        { url: "/icons/favicon-64.png", sizes: "64x64", type: "image/png" },
-        { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
-        { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+        { url: `/icons/favicon-64.png${iconBust}`, sizes: "64x64", type: "image/png" },
+        { url: `/icons/icon-192.png${iconBust}`, sizes: "192x192", type: "image/png" },
+        { url: `/icons/icon-512.png${iconBust}`, sizes: "512x512", type: "image/png" },
       ],
       apple: [
         {
-          url: "/icons/apple-touch-icon.png",
+          url: `/icons/apple-touch-icon.png${iconBust}`,
           sizes: "180x180",
           type: "image/png",
         },
       ],
-      shortcut: ["/icons/favicon-64.png"],
+      shortcut: [`/icons/favicon-64.png${iconBust}`],
     },
     appleWebApp: {
       capable: true,
@@ -72,6 +73,34 @@ export default function RootLayout({
         />
       </head>
       <body className="bg-background font-body-md text-body-md text-on-surface flex flex-col min-h-full antialiased selection:bg-secondary-fixed">
+        {/* Instant Zero-JS Launch Loading Splash when App is Tapped (fades out once hydrated) */}
+        <div
+          id="clanroots-launch-splash"
+          aria-live="polite"
+          className="fixed inset-0 z-[90] flex flex-col items-center justify-center bg-[#00251c] text-white px-6 text-center transition-opacity duration-300"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/icons/logo-128.png?v=3"
+            alt="ClanRoots"
+            className="w-24 h-24 rounded-3xl shadow-2xl ring-2 ring-[#D4AF37]/50"
+          />
+          <p className="mt-5 font-serif text-2xl font-bold tracking-tight text-[#ffddae]">
+            ClanRoots
+          </p>
+          <p className="mt-1 text-xs italic text-[#a9cfc0]">
+            Connected by roots, united by history.
+          </p>
+          <div className="mt-5 inline-flex items-center gap-2 rounded-full bg-white/10 border border-white/15 px-4 py-1.5 text-xs font-semibold tracking-wide text-white">
+            <span className="h-2 w-2 rounded-full bg-[#D4AF37] animate-ping" />
+            Loading ClanRoots…
+          </div>
+        </div>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{if(sessionStorage.getItem('cr_splash_seen')==='1'){var el=document.getElementById('clanroots-launch-splash');if(el)el.style.display='none';return;}var hide=function(){sessionStorage.setItem('cr_splash_seen','1');var el=document.getElementById('clanroots-launch-splash');if(!el)return;el.style.opacity='0';el.style.pointerEvents='none';setTimeout(function(){if(el&&el.parentNode)el.style.display='none';},320);};if(document.readyState==='complete'){setTimeout(hide,380);}else{window.addEventListener('load',function(){setTimeout(hide,380);},{once:true});setTimeout(hide,1800);}}catch(e){var el=document.getElementById('clanroots-launch-splash');if(el)el.style.display='none';}})();`,
+          }}
+        />
         <PwaProvider />
         <PasscodeProvider>{children}</PasscodeProvider>
       </body>

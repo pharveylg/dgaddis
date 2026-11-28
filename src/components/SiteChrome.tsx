@@ -94,7 +94,7 @@ export function SiteChrome({
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/icons/logo-128.png"
+                src="/icons/logo-128.png?v=3"
                 alt={monogram}
                 className="w-full h-full object-cover"
               />
