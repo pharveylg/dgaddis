@@ -1263,6 +1263,7 @@ export function HomeLineageExperience({
         tree={liveTree}
         branches={branches}
         gallery={config.gallery}
+        crossClanMatches={config.crossClanMatches}
         onClose={() => setSelectedPersonId(null)}
         onSelectPerson={(nextId) => setSelectedPersonId(nextId)}
         onTreeUpdated={(nextTree) => setLiveTree(nextTree)}

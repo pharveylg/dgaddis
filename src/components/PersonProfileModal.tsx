@@ -36,23 +36,28 @@ interface PersonProfileModalProps {
   onEditConnections?: (personId: string) => void;
 }
 
+const EMPTY_GALLERY: GalleryPhoto[] = [];
+const EMPTY_CROSS_CLAN_MATCHES: CrossClanBridgeMatch[] = [];
+
 export function PersonProfileModal({
   personId,
   tree,
   branches,
-  gallery = [],
-  crossClanMatches = [],
+  gallery,
+  crossClanMatches,
   onClose,
   onSelectPerson,
   onTreeUpdated,
   onEditConnections,
 }: PersonProfileModalProps) {
+  const safeGallery = gallery ?? EMPTY_GALLERY;
+  const safeCrossClanMatches = crossClanMatches ?? EMPTY_CROSS_CLAN_MATCHES;
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [isEditing, setIsEditing] = useState(false);
   const [showGalleryPicker, setShowGalleryPicker] = useState(false);
-  const [liveGallery, setLiveGallery] = useState<GalleryPhoto[]>(gallery);
+  const [liveGallery, setLiveGallery] = useState<GalleryPhoto[]>(safeGallery);
   const [saving, setSaving] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [feedback, setFeedback] = useState<{
@@ -77,15 +82,15 @@ export function PersonProfileModal({
   const [photoUrl, setPhotoUrl] = useState("");
   const [liveCrossClanMatches, setLiveCrossClanMatches] = useState<
     CrossClanBridgeMatch[]
-  >(crossClanMatches);
+  >(safeCrossClanMatches);
 
   useEffect(() => {
-    setLiveCrossClanMatches(crossClanMatches);
-  }, [crossClanMatches]);
+    setLiveCrossClanMatches(safeCrossClanMatches);
+  }, [safeCrossClanMatches]);
 
   // Fetch cross-clan matches on open if none were passed directly
   useEffect(() => {
-    if (!personId || crossClanMatches.length > 0) return;
+    if (!personId || safeCrossClanMatches.length > 0) return;
     fetch("/api/clans", { cache: "no-store" })
       .then((res) => res.json())
       .then((data) => {
@@ -94,11 +99,11 @@ export function PersonProfileModal({
         }
       })
       .catch(() => {});
-  }, [personId, crossClanMatches.length]);
+  }, [personId, safeCrossClanMatches.length]);
 
   useEffect(() => {
-    setLiveGallery(gallery);
-  }, [gallery]);
+    setLiveGallery(safeGallery);
+  }, [safeGallery]);
 
   // Lazily fetch latest gallery if user opens gallery picker and prop was empty
   useEffect(() => {

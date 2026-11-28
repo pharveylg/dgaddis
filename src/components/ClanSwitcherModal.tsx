@@ -27,13 +27,14 @@ interface RecentClanItem {
 }
 
 const RECENT_CLANS_STORAGE_KEY = "clanroots_recent_clans_v1";
+const EMPTY_CLAN_MATCHES: CrossClanBridgeMatch[] = [];
 
 export function ClanSwitcherModal({
   open,
   initialTab = "switch",
   onClose,
   activeClan,
-  crossClanMatches = [],
+  crossClanMatches = EMPTY_CLAN_MATCHES,
   surname,
 }: ClanSwitcherModalProps) {
   const router = useRouter();
