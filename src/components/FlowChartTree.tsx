@@ -64,8 +64,8 @@ const LEVEL_GAP = 150;
 const PAD = 42;
 const GUTTER = 62; // left margin reserved for the generation labels
 
-const BLOOD = "#9b2c2c"; // blood relation — unique, used for descent only
-const MARRIAGE = "#b8912f"; // spouse link — used for the couple only
+const BLOOD = "#a4433f"; // blood relation — the only thing drawn in this colour
+const MARRIAGE = "#c0a062"; // spouse link — the only thing drawn in this colour
 const INK = "#183b31";
 
 const DEPTH_LIMIT = 8;
@@ -470,12 +470,12 @@ export function FlowChartTree({
         <defs>
           <marker
             id="blood-dot"
-            markerWidth={7}
-            markerHeight={7}
+            markerWidth={6}
+            markerHeight={6}
             refX={3.5}
             refY={3.5}
           >
-            <circle cx={3.5} cy={3.5} r={3} fill={BLOOD} />
+            <circle cx={3.5} cy={3.5} r={2.6} fill={BLOOD} />
           </marker>
         </defs>
 
@@ -529,7 +529,7 @@ export function FlowChartTree({
                   d={unionStem(node, busY)}
                   fill="none"
                   stroke={BLOOD}
-                  strokeWidth={2.2}
+                  strokeWidth={1.7}
                   strokeLinecap="round"
                 />
                 {node.children.length > 1 ? (
@@ -537,7 +537,7 @@ export function FlowChartTree({
                     d={`M ${childAnchorX(first)} ${busY} L ${childAnchorX(last)} ${busY}`}
                     fill="none"
                     stroke={BLOOD}
-                    strokeWidth={2.2}
+                    strokeWidth={1.7}
                     strokeLinecap="round"
                   />
                 ) : null}
@@ -547,7 +547,7 @@ export function FlowChartTree({
                     d={busToChild(child.x, busY, child)}
                     fill="none"
                     stroke={BLOOD}
-                    strokeWidth={2.2}
+                    strokeWidth={1.7}
                     strokeLinecap="round"
                     strokeLinejoin="round"
                     markerEnd="url(#blood-dot)"
@@ -571,7 +571,7 @@ export function FlowChartTree({
                   x2={rightEdge}
                   y2={midY - 3.5}
                   stroke={MARRIAGE}
-                  strokeWidth={1.6}
+                  strokeWidth={1.3}
                 />
                 <line
                   x1={leftEdge}
@@ -579,7 +579,7 @@ export function FlowChartTree({
                   x2={rightEdge}
                   y2={midY + 3.5}
                   stroke={MARRIAGE}
-                  strokeWidth={1.6}
+                  strokeWidth={1.3}
                 />
                 <rect
                   x={node.x - 5}
@@ -589,7 +589,7 @@ export function FlowChartTree({
                   transform={`rotate(45 ${node.x} ${midY})`}
                   fill="#fffdf9"
                   stroke={MARRIAGE}
-                  strokeWidth={1.6}
+                  strokeWidth={1.3}
                 />
               </g>
             );
@@ -614,25 +614,6 @@ export function FlowChartTree({
 
         </g>
       </svg>
-      </div>
-
-      {/* Legend: the two link styles always mean different things. */}
-      <div className="pointer-events-none absolute left-1.5 top-1.5 flex flex-col gap-1 rounded-lg border border-[#d8cdb8] bg-[#fffdf9]/95 px-2 py-1.5 shadow-sm">
-        <span className="flex items-center gap-1.5 text-[9.5px] font-semibold text-primary">
-          <svg width="26" height="10" viewBox="0 0 26 10">
-            <path d="M2 1 v4 H24 v4" fill="none" stroke={BLOOD} strokeWidth="2" />
-            <circle cx="24" cy="9" r="2.6" fill={BLOOD} />
-          </svg>
-          Blood · parent to child
-        </span>
-        <span className="flex items-center gap-1.5 text-[9.5px] font-semibold text-primary">
-          <svg width="26" height="10" viewBox="0 0 26 10">
-            <line x1="2" y1="3" x2="24" y2="3" stroke={MARRIAGE} strokeWidth="1.5" />
-            <line x1="2" y1="7" x2="24" y2="7" stroke={MARRIAGE} strokeWidth="1.5" />
-            <rect x="10" y="2" width="6" height="6" transform="rotate(45 13 5)" fill="#fffdf9" stroke={MARRIAGE} strokeWidth="1.5" />
-          </svg>
-          Spouse · partner only
-        </span>
       </div>
 
       {/* Zoom controls: the chart fits by default, these make the names readable
