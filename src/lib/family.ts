@@ -1693,6 +1693,12 @@ export function computeDynamicBranches(
   const result: DynamicFirstGenBranch[] = [];
   let branchIdx = 0;
 
+  // `BRANCH_SLUGS` only has 4 entries but a clan can have any number of 1st Gen children, so the
+  // 5th child onward wraps back onto an already-used slug. Track which slugs an earlier branch has
+  // already claimed so a later branch never inherits the same custom name / city (which used to
+  // render two identical lineages, e.g. "Ana\u2019s Lineage" twice).
+  const claimedLegacySlugs = new Set<string>();
+
   const sortedFirstGenIds = sortChildIdsByBirthYear(
     rootUnion.childrenIds,
     peopleById
@@ -1773,7 +1779,16 @@ export function computeDynamicBranches(
       ? `${firstName}’ Lineage`
       : `${firstName}’s Lineage`;
 
-    const legacyMeta = legacySlug ? legacyBranches?.[legacySlug] : undefined;
+    const slugAlreadyClaimed =
+      legacySlug !== undefined && claimedLegacySlugs.has(legacySlug);
+    if (legacySlug) claimedLegacySlugs.add(legacySlug);
+
+    // A recycled slug must fall back to the head member's own name instead of re-using the
+    // custom label that already belongs to an earlier branch.
+    const legacyMeta =
+      legacySlug && !slugAlreadyClaimed
+        ? legacyBranches?.[legacySlug]
+        : undefined;
     const customName = legacyMeta?.name?.trim() || "";
     const displayName =
       customName && !/^not yet linked$/i.test(customName)
@@ -1812,6 +1827,26 @@ export function computeDynamicBranches(
     });
 
     branchIdx += 1;
+  }
+
+  // Final safety net: two branches must never render under the same lineage label.
+  // Disambiguate collisions by falling back to the head member's full name, then the roman label.
+  const nameCounts = new Map<string, number>();
+  for (const b of result) {
+    nameCounts.set(b.displayName, (nameCounts.get(b.displayName) || 0) + 1);
+  }
+  const usedNames = new Set<string>();
+  for (const b of result) {
+    if ((nameCounts.get(b.displayName) || 0) > 1 || usedNames.has(b.displayName)) {
+      const fromFullName = `${extractGivenFirstName(
+        b.headPerson.fullName.trim()
+      )} ${b.headPerson.lastName?.trim() || ""}`.trim();
+      const fallback = `${fromFullName}\u2019s Lineage`.replace(/\s+\u2019/, "\u2019");
+      b.displayName = usedNames.has(fallback)
+        ? `${b.displayName} (${b.romanLabel})`
+        : fallback;
+    }
+    usedNames.add(b.displayName);
   }
 
   return result;
