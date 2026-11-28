@@ -10,13 +10,22 @@ import {
   Camera,
 } from "lucide-react";
 import { getSiteConfig } from "@/lib/db";
-import { BRANCH_PALETTES, BRANCH_SLUGS } from "@/lib/family";
+import {
+  BRANCH_PALETTES,
+  computeDynamicBranches,
+  isSampleImageUrl,
+} from "@/lib/family";
 import { SiteChrome } from "@/components/SiteChrome";
+import { DemoDataManager } from "@/components/DemoDataManager";
 
 export const dynamic = "force-dynamic";
 
 export default async function EditIndexPage() {
   const config = await getSiteConfig();
+  const hasSampleData =
+    isSampleImageUrl(config.family.heroPortrait) ||
+    config.gallery.some((g) => isSampleImageUrl(g.imageUrl));
+  const dynamicBranches = computeDynamicBranches(config.tree, config.branches);
 
   const sections = [
     {
@@ -114,48 +123,65 @@ export default async function EditIndexPage() {
           })}
         </div>
 
-        {/* 1st Generation Branch Editors */}
+        {/* 1st Generation Branch Lineages (Automatic from Tree) */}
         <div className="mt-12">
-          <div className="flex items-center gap-2 mb-4">
-            <Users className="h-4 w-4 text-gold-600" />
-            <h2 className="font-serif text-2xl font-bold text-ink-900">
-              1st Generation Branch Editors
-            </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div className="flex items-center gap-2">
+              <Users className="h-4 w-4 text-gold-600" />
+              <h2 className="font-serif text-2xl font-bold text-ink-900">
+                1st Generation Lineages ({dynamicBranches.length} Auto-Derived)
+              </h2>
+            </div>
+            <span className="text-xs text-ink-500">
+              Automatically created from each child of the Root / Progenitors
+            </span>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {BRANCH_SLUGS.map((slug) => {
-              const b = config.branches[slug];
-              const pal = BRANCH_PALETTES[slug];
-              return (
-                <Link
-                  key={slug}
-                  href={`/edit/branches/${slug}`}
-                  className={`flex flex-col justify-between rounded-2xl border p-5 transition hover:shadow-md bg-white ${pal.border}`}
-                >
-                  <div>
-                    <span
-                      className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${pal.badgeBg} ${pal.badgeText}`}
-                    >
-                      /edit/branches/{slug}
+          {dynamicBranches.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-parchment-300 bg-white/80 p-6 text-xs text-ink-700">
+              <strong>0 branches right now:</strong> 1st Generation lineages are set automatically as soon as children are linked to the Progenitors on the Family Tree — no manual branch setup needed.{" "}
+              <Link
+                href="/tree"
+                className="font-semibold text-forest-700 underline"
+              >
+                Open Family Tree to add the first 1st Gen child →
+              </Link>
+            </div>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {dynamicBranches.map((db) => {
+                const pal = BRANCH_PALETTES[db.paletteSlug];
+                return (
+                  <Link
+                    key={db.id}
+                    href={`/edit/tree?person=${encodeURIComponent(db.headPerson.id)}`}
+                    className={`flex flex-col justify-between rounded-2xl border p-5 transition hover:shadow-md bg-white ${pal.border}`}
+                  >
+                    <div>
+                      <span
+                        className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${pal.badgeBg} ${pal.badgeText}`}
+                      >
+                        1st Gen · {db.romanLabel}
+                      </span>
+                      <h3 className="mt-3 font-serif text-lg font-bold text-ink-900">
+                        {db.displayName}
+                      </h3>
+                      <p className="mt-0.5 text-xs font-medium text-ink-700">
+                        {db.headCouple}
+                      </p>
+                      <p className="mt-1 text-[11px] text-ink-500">
+                        {db.descendantPeople.length} connected{" "}
+                        {db.descendantPeople.length === 1 ? "relative" : "relatives"}
+                      </p>
+                    </div>
+                    <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-forest-700">
+                      Edit founder on tree <ArrowRight className="h-3 w-3" />
                     </span>
-                    <h3 className="mt-3 font-serif text-lg font-bold text-ink-900">
-                      {b.name}
-                    </h3>
-                    <p className="mt-0.5 text-xs font-medium text-ink-700">
-                      {b.headCouple}
-                    </p>
-                    <p className="mt-1 text-[11px] text-ink-500">
-                      Elder: {b.elderName}
-                    </p>
-                  </div>
-                  <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-forest-700">
-                    Edit branch <ArrowRight className="h-3 w-3" />
-                  </span>
-                </Link>
-              );
-            })}
-          </div>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Self-service photo reminder */}
@@ -175,6 +201,9 @@ export default async function EditIndexPage() {
             Go to Directory →
           </Link>
         </div>
+
+        {/* Wipe Demo Data / Restore Demo Data */}
+        <DemoDataManager hasSampleData={hasSampleData} />
       </div>
     </SiteChrome>
   );

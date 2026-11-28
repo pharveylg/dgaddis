@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -11,14 +11,14 @@ import {
   X,
   CheckCircle2,
   AlertCircle,
-  Pencil,
   Search,
 } from "lucide-react";
 import {
   BRANCH_PALETTES,
-  BRANCH_SLUGS,
   BranchConfig,
   BranchSlug,
+  computeDynamicBranches,
+  FamilyTreeConfig,
 } from "@/lib/family";
 import { RelativeRecord } from "@/lib/seed";
 import { Avatar } from "./Avatar";
@@ -27,18 +27,25 @@ import { PhotoPicker } from "./PhotoPicker";
 interface DirectoryClientProps {
   relatives: RelativeRecord[];
   branches: Record<BranchSlug, BranchConfig>;
+  tree: FamilyTreeConfig;
   surname: string;
 }
 
 export function DirectoryClient({
   relatives,
   branches,
+  tree,
   surname,
 }: DirectoryClientProps) {
   const router = useRouter();
-  const [branchFilter, setBranchFilter] = useState<BranchSlug | "all">("all");
+  const [branchFilter, setBranchFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
+
+  const dynamicBranches = useMemo(
+    () => computeDynamicBranches(tree, branches),
+    [tree, branches]
+  );
 
   // Photo modal state
   const [email, setEmail] = useState("");
@@ -93,8 +100,38 @@ export function DirectoryClient({
     }
   }
 
-  const slugsToRender =
-    branchFilter === "all" ? BRANCH_SLUGS : ([branchFilter] as BranchSlug[]);
+  // Unique palette keys represented by dynamic 1st Gen branches
+  const activeBranches = useMemo(() => {
+    const seen = new Set<string>();
+    const list: {
+      key: BranchSlug;
+      name: string;
+      headCouple: string;
+      roman: string;
+    }[] = [];
+    for (const db of dynamicBranches) {
+      if (!seen.has(db.paletteSlug)) {
+        seen.add(db.paletteSlug);
+        list.push({
+          key: db.paletteSlug,
+          name: db.displayName,
+          headCouple: db.headCouple,
+          roman: db.romanLabel,
+        });
+      }
+    }
+    return list;
+  }, [dynamicBranches]);
+
+  const branchesToRender =
+    branchFilter === "all"
+      ? activeBranches
+      : activeBranches.filter((b) => b.key === branchFilter);
+
+  const matchedKeys = new Set(activeBranches.map((b) => b.key));
+  const ungroupedHouseholds = filtered.filter(
+    (r) => !matchedKeys.has(r.branch)
+  );
 
   return (
     <div>
@@ -110,24 +147,24 @@ export function DirectoryClient({
                 : "border border-parchment-300 bg-parchment-50 text-ink-700 hover:bg-parchment-100"
             }`}
           >
-            All branches ({relatives.length})
+            All households ({relatives.length})
           </button>
-          {BRANCH_SLUGS.map((slug) => {
-            const count = relatives.filter((r) => r.branch === slug).length;
-            const pal = BRANCH_PALETTES[slug];
-            const active = branchFilter === slug;
+          {activeBranches.map((b) => {
+            const count = relatives.filter((r) => r.branch === b.key).length;
+            const pal = BRANCH_PALETTES[b.key];
+            const active = branchFilter === b.key;
             return (
               <button
-                key={slug}
+                key={b.key}
                 type="button"
-                onClick={() => setBranchFilter(active ? "all" : slug)}
+                onClick={() => setBranchFilter(active ? "all" : b.key)}
                 className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
                   active
                     ? `${pal.badgeBg} ${pal.badgeText} ${pal.border}`
                     : "border-parchment-300 bg-white text-ink-700 hover:bg-parchment-100"
                 }`}
               >
-                {branches[slug].name} ({count})
+                {b.roman} · {b.name} ({count})
               </button>
             );
           })}
@@ -170,42 +207,56 @@ export function DirectoryClient({
 
       {/* Grouped Directory Cards */}
       <div className="mt-10 space-y-12">
-        {slugsToRender.map((slug) => {
-          const group = filtered.filter((r) => r.branch === slug);
-          const branch = branches[slug];
-          const pal = BRANCH_PALETTES[slug];
+        {activeBranches.length === 0 && ungroupedHouseholds.length === 0 && (
+          <div className="rounded-3xl border border-dashed border-parchment-300 bg-white/70 p-8 text-center">
+            <p className="font-serif text-lg font-bold text-ink-900">
+              No households registered yet
+            </p>
+            <p className="mt-1 text-xs text-ink-600 max-w-md mx-auto">
+              1st Generation branches are derived automatically as children of the Progenitors are added to the Family Tree.
+            </p>
+            <div className="mt-4 flex flex-wrap justify-center gap-2.5">
+              <Link
+                href="/register"
+                className="inline-flex items-center gap-1.5 rounded-full bg-forest-700 px-4 py-2 text-xs font-semibold text-white hover:bg-forest-800 transition"
+              >
+                <UserPlus className="h-3.5 w-3.5" />
+                Register First Household
+              </Link>
+              <Link
+                href="/tree"
+                className="inline-flex items-center gap-1.5 rounded-full border border-parchment-300 bg-white px-4 py-2 text-xs font-semibold text-ink-800 hover:bg-parchment-100 transition"
+              >
+                Open Family Tree
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {branchesToRender.map((b) => {
+          const group = filtered.filter((r) => r.branch === b.key);
+          const pal = BRANCH_PALETTES[b.key];
 
           return (
-            <section key={slug}>
+            <section key={b.key}>
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-parchment-200 pb-3 mb-5">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <span
                     className={`rounded-full px-3 py-0.5 text-xs font-semibold ${pal.badgeBg} ${pal.badgeText}`}
                   >
-                    {branch.name}
+                    {b.roman} · {b.name}
                   </span>
                   <span className="text-sm font-medium text-ink-800">
-                    {branch.headCouple}
-                  </span>
-                  <span className="text-xs text-ink-500">
-                    · Elder: {branch.elderName}
+                    {b.headCouple}
                   </span>
                 </div>
-
-                <Link
-                  href={`/edit/branches/${slug}`}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-ink-500 hover:text-gold-700"
-                >
-                  <Pencil className="h-3 w-3" />
-                  Edit branch
-                </Link>
               </div>
 
               {group.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-parchment-300 bg-white/60 p-6 text-center text-xs text-ink-500">
-                  No households matching your filter in {branch.name} yet.{" "}
+                  No households matching your filter in {b.name} yet.{" "}
                   <Link
-                    href={`/register?branch=${slug}`}
+                    href={`/register?branch=${b.key}`}
                     className="font-semibold text-forest-700 underline"
                   >
                     Be the first to register
@@ -278,6 +329,52 @@ export function DirectoryClient({
             </section>
           );
         })}
+
+        {branchFilter === "all" && ungroupedHouseholds.length > 0 && (
+          <section>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-parchment-200 pb-3 mb-5">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="rounded-full bg-amber-100 px-3 py-0.5 text-xs font-semibold text-amber-900">
+                  Awaiting 1st Gen Lineage Connection
+                </span>
+                <span className="text-xs text-ink-500">
+                  Not linked to a 1st Gen branch yet
+                </span>
+              </div>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {ungroupedHouseholds.map((rel) => (
+                <div
+                  key={rel.id}
+                  className="flex flex-col justify-between rounded-2xl border border-parchment-200 bg-white p-5 shadow-sm"
+                >
+                  <div className="flex items-start gap-3.5">
+                    <Avatar
+                      name={rel.householdName}
+                      photoUrl={rel.avatarUrl}
+                      branch={rel.branch}
+                      size="lg"
+                    />
+                    <div className="min-w-0">
+                      <h3 className="font-serif text-base font-bold text-ink-900 leading-snug">
+                        {rel.householdName}
+                      </h3>
+                      <p className="mt-0.5 text-xs text-ink-600">
+                        Contact: {rel.contactName}
+                      </p>
+                      {rel.city && (
+                        <p className="mt-1 inline-flex items-center gap-1 text-xs text-ink-500">
+                          <MapPin className="h-3 w-3 text-ink-400" />
+                          {rel.city}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
 
       {/* Self-Service Photo Modal (Section 8 of Option A Guide) */}

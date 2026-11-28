@@ -4,12 +4,13 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   BRANCH_PALETTES,
-  BRANCH_PORTRAITS,
-  BRANCH_ROMAN,
-  BRANCH_SLUGS,
   BranchSlug,
+  computeDynamicBranches,
+  computeUnlinkedPeople,
   FamilyTreeConfig,
   formatPersonYears,
+  getInitials,
+  getSampleImageLabel,
   SiteConfig,
   TreePerson,
   TreeUnion,
@@ -18,6 +19,8 @@ import { Avatar } from "./Avatar";
 import { BotanicalTreeView } from "./BotanicalTreeView";
 import { FamilyTreeExplorer } from "./FamilyTreeExplorer";
 import { PersonProfileModal } from "./PersonProfileModal";
+import { SmartRelativeModal } from "./SmartRelativeModal";
+import { UnlinkedRelativesTray } from "./UnlinkedRelativesTray";
 
 interface HomeLineageExperienceProps {
   config: SiteConfig;
@@ -41,12 +44,26 @@ export function HomeLineageExperience({
   // Selected person for the rich Profile Modal
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
 
-  const [openBranches, setOpenBranches] = useState<Record<BranchSlug, boolean>>({
-    daniel: true,
-    miriam: false,
-    caleb: false,
-    grace: false,
-  });
+  // Smart Add / Link Relative modal state
+  const [smartModalOpen, setSmartModalOpen] = useState(false);
+  const [smartModalPersonId, setSmartModalPersonId] = useState<string | null>(
+    null
+  );
+  const [smartDefaultParentUnionId, setSmartDefaultParentUnionId] = useState<
+    string | null
+  >(null);
+
+  const dynamicBranches = useMemo(
+    () => computeDynamicBranches(liveTree, branches),
+    [liveTree, branches]
+  );
+
+  const unlinkedPeople = useMemo(
+    () => computeUnlinkedPeople(liveTree),
+    [liveTree]
+  );
+
+  const [openBranches, setOpenBranches] = useState<Record<string, boolean>>({});
 
   const [searchTerm, setSearchTerm] = useState("");
   const [activeGenPill, setActiveGenPill] = useState<
@@ -96,19 +113,26 @@ export function HomeLineageExperience({
       ? peopleById.get(rootUnion.personBId)
       : undefined;
 
-  function toggleBranch(slug: BranchSlug) {
-    setOpenBranches((prev) => ({ ...prev, [slug]: !prev[slug] }));
+  function toggleBranch(branchId: string) {
+    setOpenBranches((prev) => ({
+      ...prev,
+      [branchId]: !(prev[branchId] ?? branchId === dynamicBranches[0]?.id),
+    }));
   }
 
-  const allExpanded = BRANCH_SLUGS.every((s) => openBranches[s]);
+  const allExpanded =
+    dynamicBranches.length > 0 &&
+    dynamicBranches.every(
+      (b, idx) => openBranches[b.id] ?? idx === 0
+    );
+
   function toggleAllBranches() {
     const next = !allExpanded;
-    setOpenBranches({
-      daniel: next,
-      miriam: next,
-      caleb: next,
-      grace: next,
-    });
+    const map: Record<string, boolean> = {};
+    for (const b of dynamicBranches) {
+      map[b.id] = next;
+    }
+    setOpenBranches(map);
   }
 
   function handleGenPillClick(gen: "all" | "root" | "gen1" | "gen2" | "gen3") {
@@ -118,22 +142,16 @@ export function HomeLineageExperience({
         .getElementById("roots-card")
         ?.scrollIntoView({ behavior: "smooth", block: "center" });
     } else if (gen === "gen1") {
-      setOpenBranches({
-        daniel: false,
-        miriam: false,
-        caleb: false,
-        grace: false,
-      });
+      const collapsed: Record<string, boolean> = {};
+      for (const b of dynamicBranches) collapsed[b.id] = false;
+      setOpenBranches(collapsed);
       document
         .getElementById("branchesContainer")
         ?.scrollIntoView({ behavior: "smooth", block: "start" });
     } else if (gen === "gen2") {
-      setOpenBranches({
-        daniel: true,
-        miriam: true,
-        caleb: true,
-        grace: true,
-      });
+      const expanded: Record<string, boolean> = {};
+      for (const b of dynamicBranches) expanded[b.id] = true;
+      setOpenBranches(expanded);
       document
         .getElementById("branchesContainer")
         ?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -144,8 +162,8 @@ export function HomeLineageExperience({
     }
   }
 
-  function jumpToCanvasForBranch(slug: BranchSlug) {
-    setCanvasBranchFilter(slug);
+  function jumpToCanvasForBranch(slug?: BranchSlug) {
+    if (slug) setCanvasBranchFilter(slug);
     document
       .getElementById("canvas")
       ?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -269,7 +287,9 @@ export function HomeLineageExperience({
                 { id: "root", label: "Root: Progenitors (2)" },
                 {
                   id: "gen1",
-                  label: `1st Gen: ${BRANCH_SLUGS.length} Branches`,
+                  label: `1st Gen: ${dynamicBranches.length} ${
+                    dynamicBranches.length === 1 ? "Branch" : "Branches"
+                  }`,
                 },
                 {
                   id: "gen2",
@@ -320,12 +340,25 @@ export function HomeLineageExperience({
                   title="Tap to view Progenitor profile, spouse & 1st Gen children"
                   className="block text-left"
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={family.heroPortrait}
-                    alt={`${founders.patriarch.shortName} & ${founders.matriarch.shortName}`}
-                    className="w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24 rounded-xl object-cover shadow-sm bg-surface-container ring-2 ring-white group-hover:scale-[1.02] transition"
-                  />
+                  {family.heroPortrait ? (
+                    <div className="relative overflow-hidden rounded-xl shadow-sm bg-surface-container ring-2 ring-white group-hover:scale-[1.02] transition w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={family.heroPortrait}
+                        alt={`${founders.patriarch.shortName} & ${founders.matriarch.shortName}`}
+                        className="w-full h-full object-cover"
+                      />
+                      {getSampleImageLabel(family.heroPortrait) && (
+                        <span className="pointer-events-none absolute top-1 left-1 rounded bg-black/75 px-1.5 py-0.5 text-[8px] font-bold text-[#ffddae]">
+                          {getSampleImageLabel(family.heroPortrait)}
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24 rounded-xl bg-primary-container text-bronze-burnished flex items-center justify-center font-headline-md shadow-sm ring-2 ring-white">
+                      {getInitials(founders.patriarch.shortName)}
+                    </div>
+                  )}
                 </button>
                 <span className="absolute -bottom-1.5 -right-1 bg-secondary text-on-secondary text-[9px] font-bold px-1.5 py-0.5 rounded-full uppercase tracking-tighter shadow-sm">
                   Progenitors
@@ -388,7 +421,10 @@ export function HomeLineageExperience({
                   <span className="material-symbols-outlined text-[13px] text-secondary">
                     family_restroom
                   </span>
-                  {BRANCH_SLUGS.length} 1st Gen Branches
+                  {dynamicBranches.length}{" "}
+                  {dynamicBranches.length === 1
+                    ? "1st Gen Branch"
+                    : "1st Gen Branches"}
                 </span>
                 <span className="inline-flex items-center gap-1 bg-surface-container-lowest/90 px-2.5 py-1 rounded-md shadow-xs">
                   <span className="material-symbols-outlined text-[13px] text-primary">
@@ -425,461 +461,529 @@ export function HomeLineageExperience({
       </section>
 
       {/* 1st Generation Branches Section Header */}
-      <div className="flex items-center justify-between gap-2 mt-2 mb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 mt-2 mb-3">
         <div className="flex items-center gap-2">
           <h2 className="font-headline-sm sm:text-headline-md text-primary">
             1st Generation Branch Lineages
           </h2>
           <span className="hidden sm:inline-block rounded-full bg-surface-container px-2.5 py-0.5 text-[11px] font-semibold text-bark-muted">
-            Children of the Progenitors
+            Auto-created from Children of the Progenitors
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={toggleAllBranches}
-          className="inline-flex items-center gap-1 rounded-full bg-surface-container-low hover:bg-surface-container px-3 py-1 font-label-md text-label-md text-primary transition"
-        >
-          <span className="material-symbols-outlined text-[16px] text-secondary">
-            {allExpanded ? "unfold_less" : "unfold_more"}
-          </span>
-          {allExpanded ? "Collapse all" : "Expand all branches"}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setSmartModalPersonId(null);
+              setSmartDefaultParentUnionId(rootUnion?.id || null);
+              setSmartModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1 rounded-full bg-primary px-3.5 py-1.5 font-label-md text-label-md text-on-primary shadow-xs hover:bg-primary-container transition"
+          >
+            <span className="material-symbols-outlined text-[15px] text-bronze-burnished">
+              person_add
+            </span>
+            + Add 1st Gen Child / Relative
+          </button>
+
+          {dynamicBranches.length > 0 && (
+            <button
+              type="button"
+              onClick={toggleAllBranches}
+              className="inline-flex items-center gap-1 rounded-full bg-surface-container-low hover:bg-surface-container px-3 py-1.5 font-label-md text-label-md text-primary transition"
+            >
+              <span className="material-symbols-outlined text-[16px] text-secondary">
+                {allExpanded ? "unfold_less" : "unfold_more"}
+              </span>
+              {allExpanded ? "Collapse all" : "Expand all"}
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Branches Lineage Accordion Deck */}
-      <section
-        id="branchesContainer"
-        className="grid grid-cols-1 lg:grid-cols-2 lg:items-start gap-space-sm lg:gap-space-md mb-space-xl"
-      >
-        {BRANCH_SLUGS.map((slug) => {
-          const branch = branches[slug];
-          const palette = BRANCH_PALETTES[slug];
-          const romanLabel = BRANCH_ROMAN[slug];
-          const branchPeople = liveTree.people.filter((p) => p.branch === slug);
-
-          // 1st Generation head person of this branch
-          const headPerson =
-            (rootUnion?.childrenIds
-              .map((cid) => peopleById.get(cid))
-              .find((p) => p && p.branch === slug) as TreePerson | undefined) ||
-            branchPeople[0];
-
-          const headUnion = headPerson
-            ? (unionsByParent.get(headPerson.id) || [])[0]
-            : undefined;
-
-          const spousePerson = headUnion
-            ? peopleById.get(
-                headUnion.personAId === headPerson?.id
-                  ? headUnion.personBId
-                  : headUnion.personAId
-              )
-            : undefined;
-
-          // 2nd Generation children (grandchildren of the Progenitors)
-          const secondGenChildren: TreePerson[] = headUnion
-            ? headUnion.childrenIds
-                .map((cid) => peopleById.get(cid))
-                .filter((p): p is TreePerson => Boolean(p))
-            : [];
-
-          const missingYearMembers = branchPeople.filter(
-            (p) => !p.born.trim()
-          );
-
-          if (normalizedSearch) {
-            const haystack = [
-              branch.name,
-              branch.headCouple,
-              branch.roleLine,
-              branch.homeCity,
-              branch.elderName,
-              branch.story,
-              ...branchPeople.map(
-                (p) =>
-                  `${p.fullName} ${p.nickname || ""} ${p.born} ${p.died} ${
-                    p.socialHandle || ""
-                  }`
-              ),
-            ]
-              .join(" ")
-              .toLowerCase();
-
-            if (!haystack.includes(normalizedSearch)) {
-              return null;
-            }
-          }
-
-          const isExpanded =
-            Boolean(normalizedSearch) || openBranches[slug];
-          const portraitSrc =
-            headPerson?.photoUrl || BRANCH_PORTRAITS[slug] || "";
-
-          return (
-            <article
-              key={slug}
-              className={`bg-surface-container-lowest rounded-2xl border border-surface-variant/80 overflow-hidden transition-all duration-300 ${
-                isExpanded ? "shadow-md" : "shadow-sm hover:shadow-md"
-              }`}
+      {/* Dynamic Branches Lineage Accordion Deck (Scales from 0 to N branches automatically!) */}
+      {dynamicBranches.length === 0 ? (
+        <section
+          id="branchesContainer"
+          className="mb-space-xl rounded-2xl border-2 border-dashed border-branch-connector bg-parchment-canvas p-6 sm:p-8 text-center space-y-3"
+        >
+          <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-secondary-fixed/70 text-secondary">
+            <span className="material-symbols-outlined text-[24px]">
+              account_tree
+            </span>
+          </span>
+          <h3 className="font-headline-sm text-lg font-bold text-primary">
+            No 1st Gen Branches Linked Yet
+          </h3>
+          <p className="mx-auto max-w-xl text-xs sm:text-sm text-bark-muted leading-relaxed">
+            Branches are created <strong>100% automatically</strong> — whether
+            your Progenitors had 1 child or 9 children. Click{" "}
+            <strong>+ Add Relative</strong> and set their Parents to your{" "}
+            <strong>Root Progenitors</strong> to create your first branch
+            lineage!
+          </p>
+          <div>
+            <button
+              type="button"
+              onClick={() => {
+                setSmartModalPersonId(null);
+                setSmartDefaultParentUnionId(rootUnion?.id || null);
+                setSmartModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full bg-primary px-5 py-2.5 text-xs font-bold text-on-primary shadow-sm hover:bg-primary-container transition"
             >
-              {/* Accordion Header */}
-              <div className="w-full p-space-md flex items-center justify-between gap-space-sm bg-surface-container-lowest hover:bg-surface-container-low/50 transition-colors">
-                <button
-                  type="button"
-                  aria-expanded={isExpanded}
-                  onClick={() => toggleBranch(slug)}
-                  className="flex items-center gap-space-md min-w-0 flex-1 text-left"
-                >
-                  <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-primary-container text-on-primary-container flex items-center justify-center font-headline-sm text-headline-sm flex-shrink-0 shadow-sm relative overflow-hidden">
-                    {portraitSrc ? (
-                      <>
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={portraitSrc}
-                          alt={branch.name}
-                          className="w-full h-full object-cover"
-                        />
-                        <div className="absolute inset-0 bg-primary/10" />
-                      </>
-                    ) : (
-                      <span>{branch.name.slice(0, 2).toUpperCase()}</span>
-                    )}
-                  </div>
+              <span className="material-symbols-outlined text-[17px] text-bronze-burnished">
+                person_add
+              </span>
+              + Add First 1st Gen Child
+            </button>
+          </div>
+        </section>
+      ) : (
+        <section
+          id="branchesContainer"
+          className="grid grid-cols-1 lg:grid-cols-2 lg:items-start gap-space-sm lg:gap-space-md mb-space-xl"
+        >
+          {dynamicBranches.map((dyn, idx) => {
+            const palette = BRANCH_PALETTES[dyn.paletteSlug];
+            const legacyBranch = dyn.legacySlug
+              ? branches[dyn.legacySlug]
+              : undefined;
+            const headPerson = dyn.headPerson;
+            const headUnion = dyn.headUnion;
+            const spousePerson = dyn.spousePerson;
+            const secondGenChildren = dyn.secondGenChildren;
+            const branchPeople = dyn.descendantPeople;
+            const missingYearMembers = dyn.missingYearMembers;
 
-                  <div className="flex flex-col min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-headline-sm text-headline-sm text-primary truncate">
-                        {branch.name}
-                      </span>
-                      <span className="bg-secondary-fixed/60 text-on-secondary-fixed-variant text-[10px] font-bold px-1.5 py-0.5 rounded uppercase">
-                        1st Gen · {romanLabel}
-                      </span>
-                    </div>
+            if (normalizedSearch) {
+              const haystack = [
+                dyn.displayName,
+                dyn.headCouple,
+                dyn.roleLine,
+                dyn.homeCity,
+                legacyBranch?.elderName || "",
+                legacyBranch?.story || "",
+                ...branchPeople.map(
+                  (p) =>
+                    `${p.fullName} ${p.nickname || ""} ${p.born} ${p.died} ${
+                      p.socialHandle || ""
+                    }`
+                ),
+              ]
+                .join(" ")
+                .toLowerCase();
 
-                    <div className="flex items-center gap-space-xs mt-0.5 flex-wrap">
-                      <span className="font-label-sm text-label-sm text-secondary font-bold">
-                        {branchPeople.length} Kin ·{" "}
-                        {branchHouseholdCounts[slug] || 0}{" "}
-                        {branchHouseholdCounts[slug] === 1
-                          ? "Household"
-                          : "Households"}
-                      </span>
-                      <span className="text-bark-muted text-[10px]">•</span>
+              if (!haystack.includes(normalizedSearch)) {
+                return null;
+              }
+            }
 
-                      {missingYearMembers.length > 0 ? (
-                        <span className="inline-flex items-center gap-0.5 text-secondary text-[11px] font-semibold bg-secondary-fixed/40 px-1.5 py-0.2 rounded">
-                          <span className="material-symbols-outlined text-[13px]">
-                            history_edu
-                          </span>
-                          Needs Review
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-0.5 text-primary text-[11px] font-semibold">
-                          <span className="material-symbols-outlined text-[14px]">
-                            check_circle
-                          </span>
-                          {branch.homeCity}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </button>
+            const isExpanded =
+              Boolean(normalizedSearch) ||
+              (openBranches[dyn.id] ?? idx === 0);
+            const portraitSrc = headPerson.photoUrl || "";
+            const sampleBadge = getSampleImageLabel(portraitSrc);
+            const hhCount = dyn.legacySlug
+              ? branchHouseholdCounts[dyn.legacySlug] || 0
+              : 0;
 
-                {/* Edit Branch Pencil + Expand Toggle */}
-                <div className="flex items-center gap-1.5 flex-shrink-0">
-                  <Link
-                    href={`/edit/branches/${slug}`}
-                    title={`Edit ${branch.name} details`}
-                    className="inline-flex items-center gap-1 rounded-full bg-parchment-canvas border border-branch-connector/70 px-2.5 py-1 text-[11px] font-semibold text-primary hover:bg-secondary-fixed/50 transition"
-                  >
-                    <span className="material-symbols-outlined text-[14px] text-secondary">
-                      edit
-                    </span>
-                    <span className="hidden sm:inline">Branch</span>
-                  </Link>
-
+            return (
+              <article
+                key={dyn.id}
+                className={`bg-surface-container-lowest rounded-2xl border border-surface-variant/80 overflow-hidden transition-all duration-300 ${
+                  isExpanded ? "shadow-md" : "shadow-sm hover:shadow-md"
+                }`}
+              >
+                {/* Accordion Header */}
+                <div className="w-full p-space-md flex items-center justify-between gap-space-sm bg-surface-container-lowest hover:bg-surface-container-low/50 transition-colors">
                   <button
                     type="button"
-                    aria-label={
-                      isExpanded ? "Collapse branch" : "Expand branch"
-                    }
-                    onClick={() => toggleBranch(slug)}
-                    className={`w-8 h-8 rounded-full bg-surface-container-high flex items-center justify-center text-on-surface-variant transition-transform duration-300 ${
-                      isExpanded ? "rotate-180" : ""
-                    }`}
+                    aria-expanded={isExpanded}
+                    onClick={() => toggleBranch(dyn.id)}
+                    className="flex items-center gap-space-md min-w-0 flex-1 text-left"
                   >
-                    <span className="material-symbols-outlined text-[20px]">
-                      expand_more
-                    </span>
-                  </button>
-                </div>
-              </div>
+                    <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-primary-container text-on-primary-container flex items-center justify-center font-headline-sm text-headline-sm flex-shrink-0 shadow-sm relative overflow-hidden">
+                      {portraitSrc ? (
+                        <>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={portraitSrc}
+                            alt={dyn.displayName}
+                            className="w-full h-full object-cover"
+                          />
+                          <div className="absolute inset-0 bg-primary/10" />
+                          {sampleBadge && (
+                            <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/75 py-0.5 text-center text-[7px] font-bold text-[#ffddae]">
+                              {sampleBadge}
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <span>{getInitials(headPerson.fullName)}</span>
+                      )}
+                    </div>
 
-              {/* Accordion Collapsible Content */}
-              {isExpanded && (
-                <div className="px-space-md pb-space-md flex flex-col gap-space-md border-t border-surface-container">
-                  {missingYearMembers.length > 0 && (
-                    <div className="mt-space-sm bg-secondary-fixed/35 rounded-lg p-3 flex items-start gap-space-sm border border-secondary-container">
-                      <span className="material-symbols-outlined text-[20px] text-secondary flex-shrink-0 mt-0.5">
-                        info
-                      </span>
-                      <div className="flex flex-col">
-                        <span className="font-title-md text-title-md text-on-secondary-fixed-variant font-bold leading-tight">
-                          {missingYearMembers.length} Missing Birth Year
-                          {missingYearMembers.length > 1 ? "s" : ""} on Record
+                    <div className="flex flex-col min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-headline-sm text-headline-sm text-primary truncate">
+                          {dyn.displayName}
                         </span>
-                        <p className="font-body-sm text-body-sm text-bark-muted mt-0.5 leading-snug">
-                          {missingYearMembers
-                            .map((m) => m.fullName)
-                            .join(", ")}{" "}
-                          currently shows <em>add years</em> on the tree.
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSelectedPersonId(missingYearMembers[0].id)
-                          }
-                          className="mt-1.5 self-start font-label-md text-label-md text-primary font-bold underline"
-                        >
-                          Open {missingYearMembers[0].fullName}&apos;s Profile to
-                          Verify →
-                        </button>
+                        <span className="bg-secondary-fixed/60 text-on-secondary-fixed-variant text-[10px] font-bold px-1.5 py-0.5 rounded uppercase">
+                          1st Gen · {dyn.romanLabel}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-space-xs mt-0.5 flex-wrap">
+                        <span className="font-label-sm text-label-sm text-secondary font-bold">
+                          {branchPeople.length} Kin
+                          {hhCount > 0
+                            ? ` · ${hhCount} ${
+                                hhCount === 1 ? "Household" : "Households"
+                              }`
+                            : ""}
+                        </span>
+
+                        {missingYearMembers.length > 0 ? (
+                          <>
+                            <span className="text-bark-muted text-[10px]">
+                              •
+                            </span>
+                            <span className="inline-flex items-center gap-0.5 text-secondary text-[11px] font-semibold bg-secondary-fixed/40 px-1.5 py-0.2 rounded">
+                              <span className="material-symbols-outlined text-[13px]">
+                                history_edu
+                              </span>
+                              Needs Review
+                            </span>
+                          </>
+                        ) : dyn.homeCity ? (
+                          <>
+                            <span className="text-bark-muted text-[10px]">
+                              •
+                            </span>
+                            <span className="inline-flex items-center gap-0.5 text-primary text-[11px] font-semibold">
+                              <span className="material-symbols-outlined text-[14px]">
+                                check_circle
+                              </span>
+                              {dyn.homeCity}
+                            </span>
+                          </>
+                        ) : null}
                       </div>
                     </div>
-                  )}
+                  </button>
 
-                  {/* 1st Gen Branch Head Detail Mini-Card (Clicking opens Profile Modal!) */}
-                  <div className="mt-space-sm bg-parchment-canvas rounded-lg p-space-sm flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-space-sm min-w-0">
-                      <div
-                        className={`w-2 h-9 rounded-full ${palette.barClass}`}
-                      />
-                      <div className="flex flex-col min-w-0">
-                        {headPerson ? (
+                  {/* Edit 1st Gen Head / Link Family + Expand Toggle */}
+                  <div className="flex items-center gap-1.5 flex-shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPersonId(headPerson.id)}
+                      title={`Open ${headPerson.fullName}'s profile & edit`}
+                      className="inline-flex items-center gap-1 rounded-full bg-parchment-canvas border border-branch-connector/70 px-2.5 py-1 text-[11px] font-semibold text-primary hover:bg-secondary-fixed/50 transition"
+                    >
+                      <span className="material-symbols-outlined text-[14px] text-secondary">
+                        person
+                      </span>
+                      <span className="hidden sm:inline">Profile</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      aria-label={
+                        isExpanded ? "Collapse branch" : "Expand branch"
+                      }
+                      onClick={() => toggleBranch(dyn.id)}
+                      className={`w-8 h-8 rounded-full bg-surface-container-high flex items-center justify-center text-on-surface-variant transition-transform duration-300 ${
+                        isExpanded ? "rotate-180" : ""
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-[20px]">
+                        expand_more
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Accordion Collapsible Content */}
+                {isExpanded && (
+                  <div className="px-space-md pb-space-md flex flex-col gap-space-md border-t border-surface-container">
+                    {missingYearMembers.length > 0 && (
+                      <div className="mt-space-sm bg-secondary-fixed/35 rounded-lg p-3 flex items-start gap-space-sm border border-secondary-container">
+                        <span className="material-symbols-outlined text-[20px] text-secondary flex-shrink-0 mt-0.5">
+                          info
+                        </span>
+                        <div className="flex flex-col">
+                          <span className="font-title-md text-title-md text-on-secondary-fixed-variant font-bold leading-tight">
+                            {missingYearMembers.length} Missing Birth Year
+                            {missingYearMembers.length > 1 ? "s" : ""} on Record
+                          </span>
+                          <p className="font-body-sm text-body-sm text-bark-muted mt-0.5 leading-snug">
+                            {missingYearMembers
+                              .map((m) => m.fullName)
+                              .join(", ")}{" "}
+                            currently shows <em>add years</em> on the tree.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedPersonId(missingYearMembers[0].id)
+                            }
+                            className="mt-1.5 self-start font-label-md text-label-md text-primary font-bold underline"
+                          >
+                            Open {missingYearMembers[0].fullName}&apos;s Profile
+                            to Verify →
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 1st Gen Branch Head Detail Mini-Card */}
+                    <div className="mt-space-sm bg-parchment-canvas rounded-lg p-space-sm flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-space-sm min-w-0">
+                        <div
+                          className={`w-2 h-9 rounded-full ${palette.barClass}`}
+                        />
+                        <div className="flex flex-col min-w-0">
                           <button
                             type="button"
                             onClick={() => setSelectedPersonId(headPerson.id)}
-                            title={`View ${headPerson.fullName}'s profile, spouse, children & notes`}
                             className="font-title-md text-title-md text-primary font-bold hover:underline decoration-bronze-burnished underline-offset-2 text-left"
                           >
                             {headPerson.fullName}
                           </button>
-                        ) : (
-                          <Link
-                            href={`/edit/branches/${slug}`}
-                            className="font-title-md text-title-md text-primary font-bold hover:underline"
-                          >
-                            {branch.headCouple}
-                          </Link>
-                        )}
-                        <span className="font-body-sm text-body-sm text-bark-muted">
-                          {branch.roleLine}
-                        </span>
+                          <span className="font-body-sm text-body-sm text-bark-muted">
+                            {dyn.roleLine}
+                          </span>
+                        </div>
                       </div>
+
+                      {spousePerson ? (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPersonId(spousePerson.id)}
+                          className="flex flex-col items-end hover:opacity-80 transition text-right"
+                        >
+                          <span className="text-[10px] font-semibold text-on-surface-variant bg-surface-container px-2 py-0.5 rounded">
+                            {headUnion?.marriedYear
+                              ? `Spouse · m. ${headUnion.marriedYear}`
+                              : "Partner"}
+                          </span>
+                          <span className="font-body-sm text-body-sm text-primary font-medium mt-0.5 underline decoration-dotted">
+                            {spousePerson.fullName}
+                          </span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSmartModalPersonId(headPerson.id);
+                            setSmartDefaultParentUnionId(null);
+                            setSmartModalOpen(true);
+                          }}
+                          className="rounded-full bg-surface-container-lowest border border-outline-variant px-2.5 py-1 text-[11px] font-semibold text-primary hover:bg-surface-container"
+                        >
+                          + Link spouse / child
+                        </button>
+                      )}
                     </div>
 
-                    {spousePerson && (
-                      <button
-                        type="button"
-                        onClick={() => setSelectedPersonId(spousePerson.id)}
-                        title={`View ${spousePerson.fullName}'s profile`}
-                        className="flex flex-col items-end hover:opacity-80 transition text-right"
-                      >
-                        <span className="text-[10px] font-semibold text-on-surface-variant bg-surface-container px-2 py-0.5 rounded">
-                          {headUnion?.marriedYear
-                            ? `Spouse · m. ${headUnion.marriedYear}`
-                            : "Partner"}
-                        </span>
-                        <span className="font-body-sm text-body-sm text-primary font-medium mt-0.5 underline decoration-dotted">
-                          {spousePerson.fullName}
-                        </span>
-                      </button>
+                    {/* Optional Notes / Story */}
+                    {(headPerson.notes || legacyBranch?.story) && (
+                      <p className="font-body-sm text-body-sm text-bark-muted leading-relaxed px-1">
+                        {headPerson.notes || legacyBranch?.story}
+                      </p>
                     )}
-                  </div>
 
-                  {/* Story Blurb */}
-                  <p className="font-body-sm text-body-sm text-bark-muted leading-relaxed px-1">
-                    {branch.story}
-                  </p>
+                    {/* Nested 2nd Generation Children */}
+                    {secondGenChildren.length > 0 && (
+                      <div className="flex flex-col relative pl-4 mt-1 space-y-2.5">
+                        <div className="absolute left-1 top-2 bottom-5 w-0.5 bg-branch-connector rounded-full" />
 
-                  {/* Branch Elder Contact Bar */}
-                  <div className="flex items-center justify-between gap-2 px-space-sm py-2 bg-surface-container-low rounded-lg text-bark-muted">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="material-symbols-outlined text-[16px] text-secondary">
-                        contact_phone
-                      </span>
-                      <span className="font-label-sm text-label-sm uppercase tracking-wider truncate">
-                        Branch Elder: {branch.elderName}
-                      </span>
-                    </div>
-                    <a
-                      href={`mailto:${branch.elderEmail}`}
-                      className="text-primary font-label-md text-label-md flex items-center hover:underline shrink-0"
-                    >
-                      Connect
-                      <span className="material-symbols-outlined text-[15px]">
-                        chevron_right
-                      </span>
-                    </a>
-                  </div>
+                        {secondGenChildren.map((child) => {
+                          const childYears = formatPersonYears(
+                            child.born,
+                            child.died
+                          );
+                          const childUnion = (
+                            unionsByParent.get(child.id) || []
+                          )[0];
+                          const childSpouse = childUnion
+                            ? peopleById.get(
+                                childUnion.personAId === child.id
+                                  ? childUnion.personBId
+                                  : childUnion.personAId
+                              )
+                            : undefined;
+                          const thirdGenCount = childUnion
+                            ? childUnion.childrenIds.length
+                            : 0;
 
-                  {/* Nested 2nd Generation Children (with Connector Line) */}
-                  {secondGenChildren.length > 0 && (
-                    <div className="flex flex-col relative pl-4 mt-1 space-y-2.5">
-                      <div className="absolute left-1 top-2 bottom-5 w-0.5 bg-branch-connector rounded-full" />
-
-                      {secondGenChildren.map((child) => {
-                        const childYears = formatPersonYears(
-                          child.born,
-                          child.died
-                        );
-                        const childUnion = (
-                          unionsByParent.get(child.id) || []
-                        )[0];
-                        const childSpouse = childUnion
-                          ? peopleById.get(
-                              childUnion.personAId === child.id
-                                ? childUnion.personBId
-                                : childUnion.personAId
-                            )
-                          : undefined;
-                        const thirdGenCount = childUnion
-                          ? childUnion.childrenIds.length
-                          : 0;
-
-                        return (
-                          <div key={child.id} className="relative">
-                            <div className="absolute -left-3 top-5 w-3 h-0.5 bg-branch-connector" />
-                            <div className="bg-surface-container rounded-lg p-3 shadow-xs hover:shadow-sm transition-shadow">
-                              <div className="flex items-start justify-between gap-space-xs">
-                                <button
-                                  type="button"
-                                  onClick={() => setSelectedPersonId(child.id)}
-                                  title={`View ${child.fullName}'s profile, social handle & notes`}
-                                  className="flex items-center gap-space-sm min-w-0 group text-left"
-                                >
-                                  <Avatar
-                                    name={child.fullName}
-                                    photoUrl={child.photoUrl}
-                                    branch={child.branch}
-                                    size="md"
-                                  />
-                                  <div className="flex flex-col min-w-0">
-                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                      <span className="font-title-md text-title-md text-on-surface truncate group-hover:underline decoration-bronze-burnished">
-                                        {child.fullName}
+                          return (
+                            <div key={child.id} className="relative">
+                              <div className="absolute -left-3 top-5 w-3 h-0.5 bg-branch-connector" />
+                              <div className="bg-surface-container rounded-lg p-3 shadow-xs hover:shadow-sm transition-shadow">
+                                <div className="flex items-start justify-between gap-space-xs">
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedPersonId(child.id)}
+                                    className="flex items-center gap-space-sm min-w-0 group text-left"
+                                  >
+                                    <Avatar
+                                      name={child.fullName}
+                                      photoUrl={child.photoUrl}
+                                      branch={child.branch}
+                                      size="md"
+                                    />
+                                    <div className="flex flex-col min-w-0">
+                                      <div className="flex items-center gap-1.5 flex-wrap">
+                                        <span className="font-title-md text-title-md text-on-surface truncate group-hover:underline decoration-bronze-burnished">
+                                          {child.fullName}
+                                        </span>
+                                        <span className="bg-primary/10 text-primary text-[10px] font-bold px-1.5 py-0.2 rounded">
+                                          2nd Gen
+                                        </span>
+                                      </div>
+                                      <span
+                                        className={`font-body-sm text-body-sm ${
+                                          childYears.isMuted
+                                            ? "italic text-secondary font-medium"
+                                            : "text-bark-muted"
+                                        }`}
+                                      >
+                                        {childYears.text}
+                                        {child.roleOrOccupation
+                                          ? ` • ${child.roleOrOccupation}`
+                                          : ""}
                                       </span>
-                                      <span className="bg-primary/10 text-primary text-[10px] font-bold px-1.5 py-0.2 rounded">
-                                        2nd Gen
+                                    </div>
+                                  </button>
+
+                                  {thirdGenCount > 0 && (
+                                    <span className="text-bark-muted text-xs font-semibold bg-surface-container-high px-2 py-0.5 rounded-full flex-shrink-0">
+                                      {thirdGenCount}{" "}
+                                      {thirdGenCount === 1 ? "child" : "kids"}
+                                    </span>
+                                  )}
+                                </div>
+
+                                {(childSpouse || thirdGenCount > 0) && (
+                                  <div className="mt-2.5 bg-surface-container-lowest/75 rounded p-2 flex items-center justify-between gap-2 text-xs">
+                                    <div className="flex items-center gap-1.5 text-on-surface-variant min-w-0">
+                                      <span className="material-symbols-outlined text-[14px] text-bark-muted">
+                                        favorite
                                       </span>
-                                      {child.socialHandle && (
-                                        <span className="text-[11px] text-secondary font-medium">
-                                          {child.socialHandle}
+                                      {childSpouse ? (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setSelectedPersonId(childSpouse.id)
+                                          }
+                                          className="truncate hover:underline text-left"
+                                        >
+                                          {childUnion?.marriedYear ? (
+                                            <>
+                                              m.{" "}
+                                              <strong>
+                                                {childSpouse.fullName}
+                                              </strong>{" "}
+                                              ({childUnion.marriedYear})
+                                            </>
+                                          ) : (
+                                            <>
+                                              partner:{" "}
+                                              <strong>
+                                                {childSpouse.fullName}
+                                              </strong>
+                                            </>
+                                          )}
+                                        </button>
+                                      ) : (
+                                        <span className="italic text-bark-muted">
+                                          Single parent household
                                         </span>
                                       )}
                                     </div>
-                                    <span
-                                      className={`font-body-sm text-body-sm ${
-                                        childYears.isMuted
-                                          ? "italic text-secondary font-medium"
-                                          : "text-bark-muted"
-                                      }`}
-                                    >
-                                      {childYears.text}
-                                      {child.roleOrOccupation
-                                        ? ` • ${child.roleOrOccupation}`
-                                        : ""}
-                                    </span>
-                                  </div>
-                                </button>
 
-                                {thirdGenCount > 0 && (
-                                  <span className="text-bark-muted text-xs font-semibold bg-surface-container-high px-2 py-0.5 rounded-full flex-shrink-0">
-                                    {thirdGenCount}{" "}
-                                    {thirdGenCount === 1 ? "child" : "kids"}
-                                  </span>
-                                )}
-                              </div>
-
-                              {(childSpouse || thirdGenCount > 0) && (
-                                <div className="mt-2.5 bg-surface-container-lowest/75 rounded p-2 flex items-center justify-between gap-2 text-xs">
-                                  <div className="flex items-center gap-1.5 text-on-surface-variant min-w-0">
-                                    <span className="material-symbols-outlined text-[14px] text-bark-muted">
-                                      favorite
-                                    </span>
-                                    {childSpouse ? (
+                                    {thirdGenCount > 0 && (
                                       <button
                                         type="button"
                                         onClick={() =>
-                                          setSelectedPersonId(childSpouse.id)
+                                          jumpToCanvasForBranch(dyn.legacySlug)
                                         }
-                                        className="truncate hover:underline text-left"
+                                        className="text-secondary font-semibold hover:underline flex items-center gap-0.5 text-[11px] shrink-0"
                                       >
-                                        {childUnion?.marriedYear ? (
-                                          <>
-                                            m.{" "}
-                                            <strong>
-                                              {childSpouse.fullName}
-                                            </strong>{" "}
-                                            ({childUnion.marriedYear})
-                                          </>
-                                        ) : (
-                                          <>
-                                            partner:{" "}
-                                            <strong>
-                                              {childSpouse.fullName}
-                                            </strong>
-                                          </>
-                                        )}
+                                        View {thirdGenCount} 3rd Gen
+                                        <span className="material-symbols-outlined text-[12px]">
+                                          arrow_downward
+                                        </span>
                                       </button>
-                                    ) : (
-                                      <span className="italic text-bark-muted">
-                                        Single parent household
-                                      </span>
                                     )}
                                   </div>
-
-                                  {thirdGenCount > 0 && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        jumpToCanvasForBranch(slug)
-                                      }
-                                      className="text-secondary font-semibold hover:underline flex items-center gap-0.5 text-[11px] shrink-0"
-                                    >
-                                      View {thirdGenCount} 3rd Gen
-                                      <span className="material-symbols-outlined text-[12px]">
-                                        arrow_downward
-                                      </span>
-                                    </button>
-                                  )}
-                                </div>
-                              )}
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
+                          );
+                        })}
+                      </div>
+                    )}
 
-                  {/* Jump directly into Interactive Full Canvas for this Branch */}
-                  <button
-                    type="button"
-                    onClick={() => jumpToCanvasForBranch(slug)}
-                    className="w-full py-2.5 rounded-lg bg-surface-container-high hover:bg-surface-container-highest text-primary font-label-md text-label-md flex items-center justify-center gap-1.5 transition-all"
-                  >
-                    <span className="material-symbols-outlined text-[18px]">
-                      nature_people
-                    </span>
-                    Explore {branch.name} on Full Tree Canvas
-                  </button>
-                </div>
-              )}
-            </article>
-          );
-        })}
-      </section>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSmartModalPersonId(null);
+                          setSmartDefaultParentUnionId(
+                            headUnion?.id || null
+                          );
+                          setSmartModalOpen(true);
+                        }}
+                        className="flex-1 py-2 rounded-lg border border-outline-variant bg-surface-container-lowest hover:bg-surface-container text-primary font-label-md text-label-md flex items-center justify-center gap-1 transition"
+                      >
+                        <span className="material-symbols-outlined text-[16px] text-secondary">
+                          person_add
+                        </span>
+                        + Add Child to {dyn.displayName}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => jumpToCanvasForBranch(dyn.legacySlug)}
+                        className="flex-1 py-2 rounded-lg bg-surface-container-high hover:bg-surface-container-highest text-primary font-label-md text-label-md flex items-center justify-center gap-1.5 transition-all"
+                      >
+                        <span className="material-symbols-outlined text-[17px]">
+                          nature_people
+                        </span>
+                        View on Tree
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </section>
+      )}
+
+      {/* Home Unlinked Relatives Tray (if any exist and cards view is active, or before tree) */}
+      {canvasStyle === "cards" && unlinkedPeople.length > 0 && (
+        <section className="mb-space-lg">
+          <UnlinkedRelativesTray
+            unlinkedPeople={unlinkedPeople}
+            onInspectPerson={(id) => setSelectedPersonId(id)}
+            onLinkPerson={(id) => {
+              setSmartModalPersonId(id);
+              setSmartDefaultParentUnionId(null);
+              setSmartModalOpen(true);
+            }}
+            onAddNewPerson={() => {
+              setSmartModalPersonId(null);
+              setSmartDefaultParentUnionId(null);
+              setSmartModalOpen(true);
+            }}
+          />
+        </section>
+      )}
 
       {/* Full Interactive Lineage Tree Canvas (Botanical Tree w/ Avatars + Nicknames + Years OR Detailed Cards) */}
       <section id="canvas" className="mb-space-xl scroll-mt-20 space-y-3">
@@ -936,6 +1040,7 @@ export function HomeLineageExperience({
             branches={branches}
             gallery={config.gallery}
             surname={family.surname}
+            onTreeChanged={(nextTree) => setLiveTree(nextTree)}
           />
         ) : (
           <FamilyTreeExplorer
@@ -1037,11 +1142,11 @@ export function HomeLineageExperience({
           </div>
           <Link
             href="/edit"
-            aria-label="Open All Option A Editors"
-            title="Open Option A Editor Index"
+            aria-label="Open All Option A Editors & Wipe Demo Data"
+            title="Open Option A Editor Index & Wipe Demo Data"
             className="flex-shrink-0 ml-2 px-3 py-1 rounded-full bg-surface-container text-primary font-label-sm text-label-sm uppercase hover:bg-surface-container-high active:scale-95 transition"
           >
-            All Editors
+            All Editors / Wipe Demo
           </Link>
         </div>
       </section>
@@ -1049,15 +1154,20 @@ export function HomeLineageExperience({
       {/* Mobile & Tablet Sticky Quick Action Dock */}
       <div className="lg:hidden sticky bottom-16 z-30 -mx-margin px-margin pb-3 pt-2 bg-gradient-to-t from-background via-background/95 to-transparent">
         <div className="flex items-center gap-space-sm max-w-xl mx-auto">
-          <Link
-            href="/edit/tree"
+          <button
+            type="button"
+            onClick={() => {
+              setSmartModalPersonId(null);
+              setSmartDefaultParentUnionId(null);
+              setSmartModalOpen(true);
+            }}
             className="flex-1 h-12 rounded-full bg-primary text-on-primary font-label-lg text-label-lg flex items-center justify-center gap-2 shadow-md hover:bg-primary-container active:scale-[0.98] transition-all"
           >
             <span className="material-symbols-outlined text-[20px]">
               person_add
             </span>
             <span>+ Add Relative</span>
-          </Link>
+          </button>
           <Link
             href="/register"
             className="h-12 px-space-md rounded-full bg-surface-container-lowest border border-outline-variant text-primary shadow-md font-label-lg text-label-lg flex items-center justify-center gap-1.5 hover:bg-surface-container-low active:scale-[0.98] transition-all"
@@ -1088,6 +1198,23 @@ export function HomeLineageExperience({
         onClose={() => setSelectedPersonId(null)}
         onSelectPerson={(nextId) => setSelectedPersonId(nextId)}
         onTreeUpdated={(nextTree) => setLiveTree(nextTree)}
+        onEditConnections={(id) => {
+          setSelectedPersonId(null);
+          setSmartModalPersonId(id);
+          setSmartDefaultParentUnionId(null);
+          setSmartModalOpen(true);
+        }}
+      />
+
+      {/* Smart Add / Link Relative Modal */}
+      <SmartRelativeModal
+        open={smartModalOpen}
+        onClose={() => setSmartModalOpen(false)}
+        tree={liveTree}
+        gallery={config.gallery}
+        initialPersonId={smartModalPersonId}
+        defaultParentUnionId={smartDefaultParentUnionId}
+        onSaved={(nextTree) => setLiveTree(nextTree)}
       />
     </div>
   );

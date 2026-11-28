@@ -1,0 +1,317 @@
+import { revalidatePath } from "next/cache";
+import { NextRequest, NextResponse } from "next/server";
+import { getSiteConfig, updateSiteConfigSection } from "@/lib/db";
+import {
+  autoPropagateTreeBranches,
+  TreePerson,
+  TreeUnion,
+} from "@/lib/family";
+import { requireWritePasscode } from "@/lib/passcode";
+import { validateImageUrl, validateYearField } from "@/lib/validation";
+
+export const dynamic = "force-dynamic";
+
+function makeId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random()
+    .toString(36)
+    .slice(2, 6)}`;
+}
+
+/**
+ * POST /api/tree/member
+ * Smart, connection-driven create-or-update endpoint for adding/linking a relative:
+ * - Creates a new person OR updates an existing `personId` (avoiding duplicates!)
+ * - Links Parents:
+ *    - Either attaches to an existing `parentUnionId` (e.g. `u-root` Progenitors -> automatically creates a 1st Gen Branch!),
+ *    - Or creates/finds a parent union from `parentPersonAId` (+ optional `parentPersonBId`),
+ *    - Or leaves Parents as `"none"` (Not yet linked -> person lands in Unlinked Relatives tray until connected).
+ * - Links Spouse / Partner:
+ *    - Either links to an existing `spousePersonId`, or creates a new spouse from `newSpouseName` (+ `newSpouseBorn`),
+ *    - Or creates a single-parent union if `childrenIds` are selected with no spouse.
+ * - Links Children:
+ *    - Attaches any existing `childrenIds` and/or newly typed `newChildrenNames` to this person's union.
+ * - Runs `autoPropagateTreeBranches()` so branch colors & 1st Gen lineages update automatically!
+ */
+export async function POST(req: NextRequest) {
+  const denied = await requireWritePasscode(req);
+  if (denied) return denied;
+
+  try {
+    const body = await req.json();
+
+    const existingPersonId = String(body.personId || "").trim();
+    const fullName = String(body.fullName || "").trim();
+    if (!fullName) {
+      return NextResponse.json(
+        { ok: false, error: "Full name is required." },
+        { status: 400 }
+      );
+    }
+
+    const bCheck = validateYearField(body.born, "Birth year");
+    if (!bCheck.ok) {
+      return NextResponse.json({ ok: false, error: bCheck.error }, { status: 400 });
+    }
+    const dCheck = validateYearField(body.died, "Death year");
+    if (!dCheck.ok) {
+      return NextResponse.json({ ok: false, error: dCheck.error }, { status: 400 });
+    }
+    const mCheck = validateYearField(body.marriedYear, "Marriage year");
+    if (!mCheck.ok) {
+      return NextResponse.json({ ok: false, error: mCheck.error }, { status: 400 });
+    }
+    const imgCheck = validateImageUrl(body.photoUrl, "avatar");
+    if (!imgCheck.ok) {
+      return NextResponse.json(
+        { ok: false, error: imgCheck.error },
+        { status: 400 }
+      );
+    }
+
+    const config = await getSiteConfig();
+    const people: TreePerson[] = [...config.tree.people];
+    const unions: TreeUnion[] = config.tree.unions.map((u) => ({
+      ...u,
+      childrenIds: [...u.childrenIds],
+    }));
+
+    // 1. Upsert the primary person
+    let targetPerson: TreePerson;
+    const existingIdx = existingPersonId
+      ? people.findIndex((p) => p.id === existingPersonId)
+      : -1;
+
+    if (existingIdx >= 0) {
+      const prev = people[existingIdx];
+      targetPerson = {
+        ...prev,
+        fullName,
+        nickname:
+          body.nickname !== undefined
+            ? String(body.nickname).trim()
+            : prev.nickname,
+        born: bCheck.value || prev.born,
+        died: body.died !== undefined ? dCheck.value : prev.died,
+        photoUrl: imgCheck.value || prev.photoUrl,
+        roleOrOccupation:
+          body.roleOrOccupation !== undefined
+            ? String(body.roleOrOccupation).trim()
+            : prev.roleOrOccupation,
+        location:
+          body.location !== undefined
+            ? String(body.location).trim()
+            : prev.location,
+        socialHandle:
+          body.socialHandle !== undefined
+            ? String(body.socialHandle).trim()
+            : prev.socialHandle,
+        notes:
+          body.notes !== undefined ? String(body.notes).trim() : prev.notes,
+      };
+      people[existingIdx] = targetPerson;
+    } else {
+      targetPerson = {
+        id: makeId("p"),
+        fullName,
+        nickname: String(body.nickname || "").trim(),
+        born: bCheck.value,
+        died: dCheck.value,
+        branch: "daniel", // autoPropagateTreeBranches will compute exact branch if connected
+        photoUrl: imgCheck.value,
+        roleOrOccupation: String(body.roleOrOccupation || "").trim(),
+        location: String(body.location || "").trim(),
+        socialHandle: String(body.socialHandle || "").trim(),
+        notes: String(body.notes || "").trim(),
+      };
+      people.push(targetPerson);
+    }
+
+    // 2. Link Parents (optional — if "none" or omitted when creating, stays unlinked until later!)
+    const parentMode = String(body.parentMode || "keep").trim();
+    // parentMode: "keep" | "none" | "union" | "single_or_pair"
+    if (parentMode === "none") {
+      for (const u of unions) {
+        u.childrenIds = u.childrenIds.filter((cid) => cid !== targetPerson.id);
+      }
+    } else if (parentMode === "union") {
+      const parentUnionId = String(body.parentUnionId || "").trim();
+      if (parentUnionId) {
+        // Remove from any other parent union first so a person doesn't have duplicate parent links
+        for (const u of unions) {
+          if (u.id !== parentUnionId) {
+            u.childrenIds = u.childrenIds.filter(
+              (cid) => cid !== targetPerson.id
+            );
+          }
+        }
+        const pUnion = unions.find((u) => u.id === parentUnionId);
+        if (pUnion && !pUnion.childrenIds.includes(targetPerson.id)) {
+          pUnion.childrenIds.push(targetPerson.id);
+        }
+      }
+    } else if (parentMode === "single_or_pair") {
+      const pAId = String(body.parentPersonAId || "").trim();
+      const pBId = String(body.parentPersonBId || "").trim();
+      if (pAId && pAId !== targetPerson.id) {
+        for (const u of unions) {
+          u.childrenIds = u.childrenIds.filter(
+            (cid) => cid !== targetPerson.id
+          );
+        }
+        let matchingUnion = unions.find(
+          (u) =>
+            (u.personAId === pAId && u.personBId === pBId) ||
+            (pBId && u.personAId === pBId && u.personBId === pAId)
+        );
+        if (!matchingUnion) {
+          matchingUnion = {
+            id: makeId("u"),
+            personAId: pAId,
+            personBId: pBId && pBId !== targetPerson.id ? pBId : "",
+            marriedYear: "",
+            childrenIds: [],
+          };
+          unions.push(matchingUnion);
+        }
+        if (!matchingUnion.childrenIds.includes(targetPerson.id)) {
+          matchingUnion.childrenIds.push(targetPerson.id);
+        }
+      }
+    }
+
+    // 3. Link Spouse / Partner & Children
+    let spouseId = String(body.spousePersonId || "").trim();
+    const newSpouseName = String(body.newSpouseName || "").trim();
+    if (!spouseId && newSpouseName) {
+      const spBornCheck = validateYearField(
+        body.newSpouseBorn,
+        "Spouse birth year"
+      );
+      const createdSpouse: TreePerson = {
+        id: makeId("p"),
+        fullName: newSpouseName,
+        nickname: String(body.newSpouseNickname || "").trim(),
+        born: spBornCheck.ok ? spBornCheck.value : "",
+        died: "",
+        branch: targetPerson.branch,
+        photoUrl: "",
+      };
+      people.push(createdSpouse);
+      spouseId = createdSpouse.id;
+    }
+
+    const selectedChildIds: string[] = Array.isArray(body.childrenIds)
+      ? body.childrenIds
+          .map((x: unknown) => String(x || "").trim())
+          .filter((id: string) => id && id !== targetPerson.id && id !== spouseId)
+      : [];
+
+    const newChildrenRaw: Array<{ fullName?: string; nickname?: string; born?: string }> =
+      Array.isArray(body.newChildren) ? body.newChildren : [];
+
+    for (const nc of newChildrenRaw) {
+      const cName = String(nc?.fullName || "").trim();
+      if (!cName) continue;
+      const cBornCheck = validateYearField(nc?.born, "Child birth year");
+      const childPerson: TreePerson = {
+        id: makeId("p"),
+        fullName: cName,
+        nickname: String(nc?.nickname || "").trim(),
+        born: cBornCheck.ok ? cBornCheck.value : "",
+        died: "",
+        branch: targetPerson.branch,
+        photoUrl: "",
+      };
+      people.push(childPerson);
+      selectedChildIds.push(childPerson.id);
+    }
+
+    if (spouseId || selectedChildIds.length > 0) {
+      // Find existing union for targetPerson + spouseId (or single-parent union if no spouseId)
+      let ownUnion = unions.find((u) => {
+        if (spouseId) {
+          return (
+            (u.personAId === targetPerson.id && u.personBId === spouseId) ||
+            (u.personAId === spouseId && u.personBId === targetPerson.id)
+          );
+        }
+        return u.personAId === targetPerson.id && !u.personBId;
+      });
+
+      // Also upgrade a single-parent union of targetPerson if they just added their spouse!
+      if (!ownUnion && spouseId) {
+        const singleUnion = unions.find(
+          (u) => u.personAId === targetPerson.id && !u.personBId
+        );
+        if (singleUnion) {
+          singleUnion.personBId = spouseId;
+          ownUnion = singleUnion;
+        }
+      }
+
+      if (!ownUnion) {
+        ownUnion = {
+          id: makeId("u"),
+          personAId: targetPerson.id,
+          personBId: spouseId || "",
+          marriedYear: mCheck.value,
+          childrenIds: [],
+        };
+        unions.push(ownUnion);
+      } else if (mCheck.value) {
+        ownUnion.marriedYear = mCheck.value;
+      }
+
+      for (const cid of selectedChildIds) {
+        // Detach child from other unions if re-parenting
+        for (const u of unions) {
+          if (u.id !== ownUnion.id) {
+            u.childrenIds = u.childrenIds.filter((x) => x !== cid);
+          }
+        }
+        if (!ownUnion.childrenIds.includes(cid)) {
+          ownUnion.childrenIds.push(cid);
+        }
+      }
+    }
+
+    const propagatedTree = autoPropagateTreeBranches({
+      rootUnionId: config.tree.rootUnionId,
+      people,
+      unions,
+    });
+
+    const updatedConfig = await updateSiteConfigSection({
+      tree: propagatedTree,
+    });
+
+    revalidatePath("/", "layout");
+    revalidatePath("/");
+    revalidatePath("/tree");
+    revalidatePath("/family");
+    revalidatePath("/register");
+    revalidatePath("/edit/tree");
+
+    const savedPerson =
+      updatedConfig.tree.people.find((p) => p.id === targetPerson.id) ||
+      targetPerson;
+
+    return NextResponse.json({
+      ok: true,
+      person: savedPerson,
+      tree: updatedConfig.tree,
+      config: updatedConfig,
+    });
+  } catch (err: unknown) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error:
+          err instanceof Error
+            ? err.message
+            : "Failed to save relative & connections.",
+      },
+      { status: 500 }
+    );
+  }
+}

@@ -1,10 +1,11 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { getMonogram, SiteConfig } from "@/lib/family";
 import { useFamilyPasscode } from "@/components/PasscodeProvider";
+import { SmartRelativeModal } from "@/components/SmartRelativeModal";
 
 interface SiteChromeProps {
   config: SiteConfig;
@@ -18,6 +19,7 @@ export function SiteChrome({
   hideBottomDock = false,
 }: SiteChromeProps) {
   const pathname = usePathname();
+  const [addRelativeOpen, setAddRelativeOpen] = useState(false);
   const { enabled: passcodeEnabled, unlocked, openModal, lockSession } =
     useFamilyPasscode();
   const { family, founders, reunion } = config;
@@ -178,29 +180,30 @@ export function SiteChrome({
               Register Household
             </Link>
 
-            <Link
-              href="/edit/tree"
-              title="Add or edit people on the family tree"
+            <button
+              type="button"
+              onClick={() => setAddRelativeOpen(true)}
+              title="Add or link a relative on the family tree"
               className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-2 font-label-md text-label-md text-on-primary shadow-xs hover:bg-primary-container transition"
             >
               <span className="material-symbols-outlined text-[16px]">
                 person_add
               </span>
-              <span className="hidden xl:inline">Add Relative</span>
-              <span className="xl:hidden">Tree Editor</span>
-            </Link>
+              <span>+ Add Relative</span>
+            </button>
 
-            {/* Mobile Tree Editor Icon */}
-            <Link
-              href="/edit/tree"
-              aria-label="Open Tree Editor"
-              title="Open Tree Editor"
+            {/* Mobile Add Relative Icon */}
+            <button
+              type="button"
+              onClick={() => setAddRelativeOpen(true)}
+              aria-label="Add or link relative"
+              title="Add or link relative"
               className="sm:hidden w-10 h-10 rounded-full flex items-center justify-center text-on-surface-variant hover:text-primary hover:bg-surface-container active:scale-95 transition-all"
             >
               <span className="material-symbols-outlined text-[21px]">
-                filter_vintage
+                person_add
               </span>
-            </Link>
+            </button>
 
             <Link
               href="/edit"
@@ -348,6 +351,14 @@ export function SiteChrome({
           </div>
         </nav>
       )}
+
+      {/* Global Smart Add / Link Relative Modal */}
+      <SmartRelativeModal
+        open={addRelativeOpen}
+        onClose={() => setAddRelativeOpen(false)}
+        tree={config.tree}
+        gallery={config.gallery}
+      />
     </div>
   );
 }

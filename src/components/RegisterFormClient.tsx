@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -13,13 +13,18 @@ import {
 import {
   ATTENDANCE_OPTIONS,
   BRANCH_PALETTES,
-  BRANCH_SLUGS,
-  BranchConfig,
   BranchSlug,
+  computeDynamicBranches,
+  computeGenerationDepthMap,
   CONNECTION_OPTIONS,
+  formatGenerationDepth,
+  formatPersonYears,
+  formatUnionLabel,
+  getDisplayNickname,
   isBranchSlug,
   LODGING_OPTIONS,
   SiteConfig,
+  TreePerson,
 } from "@/lib/family";
 import { RelativeRecord } from "@/lib/seed";
 import { PhotoPicker } from "./PhotoPicker";
@@ -39,6 +44,12 @@ export function RegisterFormClient({
 
   const defaultBranch: BranchSlug =
     initialBranch && isBranchSlug(initialBranch) ? initialBranch : "daniel";
+
+  const [linkedPersonId, setLinkedPersonId] = useState<string>("");
+  const [addSelfToTree, setAddSelfToTree] = useState<boolean>(true);
+  const [parentUnionId, setParentUnionId] = useState<string>("");
+  const [birthYear, setBirthYear] = useState<string>("");
+  const [nickname, setNickname] = useState<string>("");
 
   const [householdName, setHouseholdName] = useState("");
   const [contactName, setContactName] = useState("");
@@ -64,8 +75,52 @@ export function RegisterFormClient({
     null
   );
 
-  const selectedBranch: BranchConfig = branches[branch];
-  const selectedPalette = BRANCH_PALETTES[branch];
+  const dynamicBranches = useMemo(
+    () => computeDynamicBranches(config.tree, branches),
+    [config.tree, branches]
+  );
+  const depthMap = useMemo(
+    () => computeGenerationDepthMap(config.tree),
+    [config.tree]
+  );
+  const peopleById = useMemo(() => {
+    const m = new Map<string, TreePerson>();
+    for (const p of config.tree.people) m.set(p.id, p);
+    return m;
+  }, [config.tree.people]);
+  const sortedPeople = useMemo(
+    () =>
+      [...config.tree.people].sort((a, b) =>
+        a.fullName.localeCompare(b.fullName)
+      ),
+    [config.tree.people]
+  );
+
+  function handleSelectExistingTreeMember(pid: string) {
+    setLinkedPersonId(pid);
+    if (!pid) return;
+    const person = peopleById.get(pid);
+    if (!person) return;
+
+    setContactName(person.fullName);
+    setNickname(person.nickname || "");
+    setBirthYear(person.born || "");
+    if (person.location) setCity(person.location);
+    if (person.photoUrl) setAvatarUrl(person.photoUrl);
+    if (isBranchSlug(person.branch)) setBranch(person.branch);
+
+    // Find spouse to auto-compose household name
+    const u = config.tree.unions.find(
+      (un) => un.personAId === pid || un.personBId === pid
+    );
+    const spId = u ? (u.personAId === pid ? u.personBId : u.personAId) : "";
+    const spouse = spId ? peopleById.get(spId) : undefined;
+    if (spouse) {
+      setHouseholdName(`${person.fullName} & ${spouse.fullName} Household`);
+    } else {
+      setHouseholdName(`${person.fullName} Household`);
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -73,6 +128,34 @@ export function RegisterFormClient({
     setError(null);
 
     try {
+      let effectiveBranch = branch;
+
+      // Also create or update the relative on the Family Tree so there's zero duplicate entry!
+      if (linkedPersonId || addSelfToTree) {
+        const treeRes = await fetch("/api/tree/member", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            personId: linkedPersonId || undefined,
+            fullName: contactName,
+            nickname,
+            born: birthYear,
+            photoUrl: avatarUrl,
+            location: city,
+            parentMode: linkedPersonId
+              ? "keep"
+              : parentUnionId
+              ? "union"
+              : "none",
+            parentUnionId: parentUnionId || undefined,
+          }),
+        });
+        const treeData = await treeRes.json();
+        if (treeRes.ok && treeData?.person?.branch && isBranchSlug(treeData.person.branch)) {
+          effectiveBranch = treeData.person.branch;
+        }
+      }
+
       const res = await fetch("/api/relatives", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -82,7 +165,7 @@ export function RegisterFormClient({
           email,
           phone,
           city,
-          branch,
+          branch: effectiveBranch,
           connection,
           attendance,
           partySize,
@@ -196,11 +279,103 @@ export function RegisterFormClient({
       {/* Step 1: Household & Photo */}
       <div>
         <span className="text-xs font-semibold uppercase tracking-widest text-gold-700">
-          Step 1 · Household &amp; Portrait
+          Step 1 · Link to Family Tree &amp; Household Details
         </span>
         <h2 className="mt-1 font-serif text-xl font-bold text-ink-900">
           Who is in your {family.surname} household?
         </h2>
+        <p className="mt-1 text-xs text-ink-600">
+          Select yourself if you are already on the family tree to prevent duplicate entries, or enter your details below to be added automatically.
+        </p>
+
+        {/* Duplicate-Free Existing Member Selector */}
+        <div className="mt-4 rounded-2xl border border-parchment-200 bg-parchment-50/80 p-4">
+          <label className="block text-xs font-semibold text-ink-800 mb-1.5">
+            Are you already listed on the family tree?
+          </label>
+          <select
+            value={linkedPersonId}
+            onChange={(e) => handleSelectExistingTreeMember(e.target.value)}
+            className="w-full rounded-xl border border-parchment-300 bg-white px-3.5 py-2.5 text-sm font-medium text-ink-900 focus:border-gold-500 focus:outline-none"
+          >
+            <option value="">
+              + Not listed yet — create my entry on the family tree
+            </option>
+            {sortedPeople.map((p) => {
+              const depth = depthMap.get(p.id);
+              const genText =
+                depth !== undefined
+                  ? formatGenerationDepth(depth)
+                  : "Not linked";
+              const years = formatPersonYears(p.born, p.died);
+              return (
+                <option key={p.id} value={p.id}>
+                  {p.fullName} (&ldquo;{getDisplayNickname(p)}&rdquo;) ·{" "}
+                  {genText} · {years.text}
+                </option>
+              );
+            })}
+          </select>
+
+          {!linkedPersonId && (
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-ink-800 mb-1">
+                  Parents on the Family Tree (automatically sets your 1st Gen branch!)
+                </label>
+                <select
+                  value={parentUnionId}
+                  onChange={(e) => setParentUnionId(e.target.value)}
+                  className="w-full rounded-xl border border-parchment-300 bg-white px-3.5 py-2 text-sm text-ink-900 focus:border-gold-500 focus:outline-none"
+                >
+                  <option value="">
+                    Not linked yet (place in Unlinked Relatives tray for now)
+                  </option>
+                  {config.tree.unions.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {formatUnionLabel(u, peopleById, depthMap)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-ink-800 mb-1">
+                  Nickname (shown on tree)
+                </label>
+                <input
+                  type="text"
+                  value={nickname}
+                  onChange={(e) => setNickname(e.target.value)}
+                  placeholder="e.g. Tunde"
+                  className="w-full rounded-xl border border-parchment-300 bg-white px-3 py-2 text-sm focus:border-gold-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-ink-800 mb-1">
+                  Birth year (optional)
+                </label>
+                <input
+                  type="text"
+                  value={birthYear}
+                  onChange={(e) => setBirthYear(e.target.value)}
+                  placeholder="e.g. 1990"
+                  className="w-full rounded-xl border border-parchment-300 bg-white px-3 py-2 text-sm focus:border-gold-500 focus:outline-none"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="inline-flex items-center gap-2 text-xs text-ink-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={addSelfToTree}
+                    onChange={(e) => setAddSelfToTree(e.target.checked)}
+                    className="rounded text-forest-700"
+                  />
+                  Also add/sync me onto the interactive Family Tree
+                </label>
+              </div>
+            </div>
+          )}
+        </div>
 
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
@@ -280,70 +455,67 @@ export function RegisterFormClient({
         </div>
       </div>
 
-      {/* Step 2: Branch Selection */}
+      {/* Step 2: Automatic Branch Lineage & Connection */}
       <div className="border-t border-parchment-200 pt-7">
         <span className="text-xs font-semibold uppercase tracking-widest text-gold-700">
-          Step 2 · Family Branch
+          Step 2 · 1st Generation Lineage (Automatic)
         </span>
         <h2 className="mt-1 font-serif text-xl font-bold text-ink-900">
-          Choose your 1st Generation family branch
+          Your family branch is derived from your tree connections
         </h2>
+        <p className="mt-1 text-xs text-ink-600">
+          Lineages are set automatically from the 1st Generation children of our Progenitors. If you know which existing 1st Gen branch your household belongs to, you may also select it below.
+        </p>
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          {BRANCH_SLUGS.map((slug) => {
-            const b = branches[slug];
-            const pal = BRANCH_PALETTES[slug];
-            const active = branch === slug;
-            return (
-              <label
-                key={slug}
-                className={`cursor-pointer rounded-2xl border p-4 transition ${
-                  active
-                    ? `${pal.bg} ${pal.border} ring-2 ring-gold-400`
-                    : "border-parchment-200 bg-white hover:bg-parchment-50"
-                }`}
-              >
-                <div className="flex items-start gap-3">
-                  <input
-                    type="radio"
-                    name="branch"
-                    value={slug}
-                    checked={active}
-                    onChange={() => setBranch(slug)}
-                    className="mt-1 text-forest-700 focus:ring-gold-500"
-                  />
-                  <div>
-                    <p className="font-serif text-sm font-bold text-ink-900">
-                      {b.name}
-                    </p>
-                    <p className="text-xs font-medium text-ink-700">
-                      {b.headCouple}
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-ink-500">
-                      {b.roleLine} · {b.homeCity}
-                    </p>
+        {dynamicBranches.length > 0 ? (
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {dynamicBranches.map((db) => {
+              const pal = BRANCH_PALETTES[db.paletteSlug];
+              const active = branch === db.paletteSlug;
+              return (
+                <label
+                  key={db.id}
+                  className={`cursor-pointer rounded-2xl border p-4 transition ${
+                    active
+                      ? `${pal.bg} ${pal.border} ring-2 ring-gold-400`
+                      : "border-parchment-200 bg-white hover:bg-parchment-50"
+                  }`}
+                >
+                  <div className="flex items-start gap-3">
+                    <input
+                      type="radio"
+                      name="branch"
+                      value={db.paletteSlug}
+                      checked={active}
+                      onChange={() => setBranch(db.paletteSlug)}
+                      className="mt-1 text-forest-700 focus:ring-gold-500"
+                    />
+                    <div>
+                      <p className="font-serif text-sm font-bold text-ink-900">
+                        {db.romanLabel} · {db.displayName}
+                      </p>
+                      <p className="text-xs font-medium text-ink-700">
+                        {db.headCouple}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-ink-500">
+                        {db.roleLine || "1st Generation Lineage"}
+                        {db.homeCity ? ` · ${db.homeCity}` : ""}
+                      </p>
+                    </div>
                   </div>
-                </div>
-              </label>
-            );
-          })}
-        </div>
-
-        {/* Selected Branch Elder Box */}
-        <div
-          className={`mt-4 rounded-2xl border p-4 text-xs ${selectedPalette.bg} ${selectedPalette.border}`}
-        >
-          <span className="font-semibold text-ink-900">
-            {selectedBranch.name} elder contact:{" "}
-          </span>
-          <span className="text-ink-800">
-            {selectedBranch.elderName} ({selectedBranch.elderEmail})
-          </span>
-        </div>
+                </label>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="mt-4 rounded-2xl border border-dashed border-parchment-300 bg-parchment-50 p-4 text-xs text-ink-700">
+            <strong>No 1st Generation branches yet:</strong> Once children of the Progenitors are linked on the Family Tree, 1st Generation branches appear automatically. Your household will be saved cleanly and linked automatically once connected.
+          </div>
+        )}
 
         <div className="mt-4">
           <label className="block text-xs font-semibold text-ink-800 mb-1">
-            How are you connected?
+            How is your household connected?
           </label>
           <select
             value={connection}

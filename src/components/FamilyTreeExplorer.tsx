@@ -4,8 +4,8 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   BRANCH_PALETTES,
-  BRANCH_ROMAN,
   BranchSlug,
+  computeDynamicBranches,
   computeGenerationDepthMap,
   FamilyTreeConfig,
   formatGenerationDepth,
@@ -146,6 +146,7 @@ export function FamilyTreeExplorer({
   }, [tree.people]);
 
   const depthMap = useMemo(() => computeGenerationDepthMap(tree), [tree]);
+  const dynamicBranches = useMemo(() => computeDynamicBranches(tree), [tree]);
 
   const unionsByPrimaryParent = useMemo(() => {
     const map = new Map<string, TreeUnion[]>();
@@ -388,32 +389,30 @@ export function FamilyTreeExplorer({
           >
             All Lineages ({tree.people.length})
           </button>
-          {(["daniel", "miriam", "caleb", "grace"] as BranchSlug[]).map(
-            (slug) => {
-              const active = activeFilter === slug;
-              const pal = BRANCH_PALETTES[slug];
-              return (
-                <button
-                  key={slug}
-                  type="button"
-                  onClick={() => setFilter(active ? "all" : slug)}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-label-md text-label-md transition ${
-                    active
-                      ? "bg-secondary text-on-secondary border-secondary shadow-xs"
-                      : "border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:bg-surface-container"
-                  }`}
-                >
-                  <span
-                    className="h-2 w-2 rounded-full"
-                    style={{
-                      backgroundColor: active ? "#ffddae" : pal.accentHex,
-                    }}
-                  />
-                  1st Gen · {BRANCH_ROMAN[slug]}
-                </button>
-              );
-            }
-          )}
+          {dynamicBranches.map((db) => {
+            const active = activeFilter === db.paletteSlug;
+            const pal = BRANCH_PALETTES[db.paletteSlug];
+            return (
+              <button
+                key={db.id}
+                type="button"
+                onClick={() => setFilter(active ? "all" : db.paletteSlug)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-label-md text-label-md transition ${
+                  active
+                    ? "bg-secondary text-on-secondary border-secondary shadow-xs"
+                    : "border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:bg-surface-container"
+                }`}
+              >
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{
+                    backgroundColor: active ? "#ffddae" : pal.accentHex,
+                  }}
+                />
+                1st Gen · {db.romanLabel} ({db.displayName})
+              </button>
+            );
+          })}
         </div>
 
         <div className="flex flex-wrap items-center gap-3 text-[11px] text-bark-muted">

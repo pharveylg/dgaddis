@@ -12,6 +12,7 @@ import {
   GalleryCategory,
   GalleryPhoto,
   getDisplayNickname,
+  getSampleImageLabel,
   TreePerson,
 } from "@/lib/family";
 import { Avatar } from "./Avatar";
@@ -682,6 +683,11 @@ export function GalleryClient({
                     {item.yearTaken && (
                       <span className="rounded-full bg-secondary-fixed/95 px-2.5 py-0.5 text-[10px] font-bold text-on-secondary-fixed">
                         {item.yearTaken}
+                      </span>
+                    )}
+                    {getSampleImageLabel(item.imageUrl) && (
+                      <span className="rounded-full bg-black/80 border border-bronze-burnished/60 px-2.5 py-0.5 text-[10px] font-bold text-[#ffddae]">
+                        {getSampleImageLabel(item.imageUrl)}
                       </span>
                     )}
                   </div>

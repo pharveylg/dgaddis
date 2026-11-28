@@ -40,6 +40,7 @@ export default async function FamilyDirectoryPage() {
         <DirectoryClient
           relatives={relatives}
           branches={config.branches}
+          tree={config.tree}
           surname={config.family.surname}
         />
       </div>

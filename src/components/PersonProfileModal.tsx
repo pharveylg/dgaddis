@@ -27,6 +27,7 @@ interface PersonProfileModalProps {
   onClose: () => void;
   onSelectPerson: (id: string) => void;
   onTreeUpdated?: (nextTree: FamilyTreeConfig) => void;
+  onEditConnections?: (personId: string) => void;
 }
 
 export function PersonProfileModal({
@@ -37,6 +38,7 @@ export function PersonProfileModal({
   onClose,
   onSelectPerson,
   onTreeUpdated,
+  onEditConnections,
 }: PersonProfileModalProps) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -128,11 +130,17 @@ export function PersonProfileModal({
   if (!personId || !person) return null;
 
   const genDepth = depthMap.get(person.id);
-  const genBadgeFull = formatGenerationDepth(genDepth, false);
-  const genBadgeShort = formatGenerationDepth(genDepth, true);
+  const genBadgeFull =
+    genDepth !== undefined
+      ? formatGenerationDepth(genDepth, false)
+      : "Awaiting Tree Connection (Not linked)";
+  const genBadgeShort =
+    genDepth !== undefined ? formatGenerationDepth(genDepth, true) : "Not linked";
   const palette = BRANCH_PALETTES[person.branch] || BRANCH_PALETTES.root;
   const branchLabel =
-    person.branch === "root"
+    genDepth === undefined
+      ? "Lineage: Not linked"
+      : person.branch === "root"
       ? "Root / Progenitor"
       : branches[person.branch]?.name || palette.label;
 
@@ -306,17 +314,31 @@ export function PersonProfileModal({
               {isEditing ? "Editing Profile" : "Edit"}
             </button>
 
-            {/* Full Tree Editor Deep-Link Pencil */}
-            <Link
-              href={`/edit/tree?person=${encodeURIComponent(person.id)}`}
-              title="Open in Full Tree & Relationships Editor"
-              className="inline-flex items-center gap-1 rounded-full border border-outline-variant bg-surface-container-lowest px-3 py-1.5 text-xs font-semibold text-on-surface-variant hover:text-primary hover:bg-surface-container transition"
-            >
-              <span className="material-symbols-outlined text-[15px] text-secondary">
-                conversion_path
-              </span>
-              <span className="hidden sm:inline">Tree Relations</span>
-            </Link>
+            {/* Smart Connection Linker OR Full Tree Editor Deep-Link */}
+            {onEditConnections ? (
+              <button
+                type="button"
+                onClick={() => onEditConnections(person.id)}
+                title="Link or update parents, spouse & children"
+                className="inline-flex items-center gap-1 rounded-full border border-outline-variant bg-surface-container-lowest px-3 py-1.5 text-xs font-semibold text-primary hover:bg-secondary-fixed/50 transition"
+              >
+                <span className="material-symbols-outlined text-[15px] text-secondary">
+                  hub
+                </span>
+                <span className="hidden sm:inline">Link Family</span>
+              </button>
+            ) : (
+              <Link
+                href={`/edit/tree?person=${encodeURIComponent(person.id)}`}
+                title="Open in Full Tree & Relationships Editor"
+                className="inline-flex items-center gap-1 rounded-full border border-outline-variant bg-surface-container-lowest px-3 py-1.5 text-xs font-semibold text-on-surface-variant hover:text-primary hover:bg-surface-container transition"
+              >
+                <span className="material-symbols-outlined text-[15px] text-secondary">
+                  conversion_path
+                </span>
+                <span className="hidden sm:inline">Tree Relations</span>
+              </Link>
+            )}
 
             <button
               type="button"
@@ -830,7 +852,7 @@ export function PersonProfileModal({
           {/* Family Connections: Parents, Spouse(s)/Partner(s), and Children */}
           <div className="space-y-4">
             {/* Parents */}
-            {parents.length > 0 && (
+            {parents.length > 0 ? (
               <div>
                 <h3 className="font-label-sm text-label-sm uppercase tracking-wider text-bark-muted mb-2">
                   Parents ({formatGenerationDepth((genDepth ?? 1) - 1, true)})
@@ -868,7 +890,22 @@ export function PersonProfileModal({
                   })}
                 </div>
               </div>
-            )}
+            ) : genDepth !== 0 ? (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-surface-variant bg-surface-container-lowest/60 px-3.5 py-2.5">
+                <span className="text-xs text-bark-muted">
+                  <strong>Parents:</strong> Not linked
+                </span>
+                {onEditConnections && (
+                  <button
+                    type="button"
+                    onClick={() => onEditConnections(person.id)}
+                    className="text-xs font-bold text-primary hover:underline"
+                  >
+                    + Link parents
+                  </button>
+                )}
+              </div>
+            ) : null}
 
             {/* Spouse / Partner & Children per Union */}
             {ownUnions.length > 0 ? (
@@ -1017,12 +1054,22 @@ export function PersonProfileModal({
                 <p className="text-xs text-bark-muted">
                   No spouse/partner or children linked to {person.fullName} yet.
                 </p>
-                <Link
-                  href={`/edit/tree?person=${encodeURIComponent(person.id)}`}
-                  className="shrink-0 rounded-full bg-surface-container-lowest border border-outline-variant px-3 py-1 text-xs font-semibold text-primary hover:bg-surface-container"
-                >
-                  + Link spouse / child
-                </Link>
+                {onEditConnections ? (
+                  <button
+                    type="button"
+                    onClick={() => onEditConnections(person.id)}
+                    className="shrink-0 rounded-full bg-surface-container-lowest border border-outline-variant px-3 py-1 text-xs font-semibold text-primary hover:bg-surface-container"
+                  >
+                    + Link parents / spouse / child
+                  </button>
+                ) : (
+                  <Link
+                    href={`/edit/tree?person=${encodeURIComponent(person.id)}`}
+                    className="shrink-0 rounded-full bg-surface-container-lowest border border-outline-variant px-3 py-1 text-xs font-semibold text-primary hover:bg-surface-container"
+                  >
+                    + Link spouse / child
+                  </Link>
+                )}
               </div>
             )}
           </div>

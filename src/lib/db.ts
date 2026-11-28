@@ -2,10 +2,13 @@ import fs from "fs/promises";
 import path from "path";
 import { Pool } from "pg";
 import {
+  autoPropagateTreeBranches,
   BRANCH_SLUGS,
   BranchConfig,
   BranchSlug,
+  createBlankWipedConfig,
   DEFAULT_SITE_CONFIG,
+  deriveBranchLineage,
   FamilyIdentity,
   FamilyTreeConfig,
   FoundersConfig,
@@ -53,6 +56,7 @@ interface LocalStoreShape {
 }
 
 export interface PartialSiteConfig {
+  demoWiped?: boolean;
   family?: Partial<FamilyIdentity>;
   founders?: {
     patriarch?: Partial<FoundersConfig["patriarch"]>;
@@ -262,98 +266,116 @@ function cleanGalleryConfig(
 export function mergeWithDefaults(
   override: PartialSiteConfig | null | undefined
 ): SiteConfig {
-  const base = deepClone(DEFAULT_SITE_CONFIG);
-  if (!override) return base;
+  const isWiped = Boolean(override?.demoWiped);
+  const template = isWiped ? createBlankWipedConfig() : DEFAULT_SITE_CONFIG;
+  const base = deepClone(template);
 
-  if (override.family) {
-    base.family = {
-      ...base.family,
-      ...override.family,
-      heroPortrait:
-        override.family.heroPortrait && override.family.heroPortrait.trim()
-          ? override.family.heroPortrait.trim()
-          : DEFAULT_SITE_CONFIG.family.heroPortrait,
-    };
-  }
-
-  if (override.founders) {
-    if (override.founders.patriarch) {
-      base.founders.patriarch = {
-        ...base.founders.patriarch,
-        ...override.founders.patriarch,
+  if (override) {
+    if (override.family) {
+      base.family = {
+        ...base.family,
+        ...override.family,
+        heroPortrait:
+          override.family.heroPortrait !== undefined
+            ? override.family.heroPortrait.trim()
+            : template.family.heroPortrait,
       };
     }
-    if (override.founders.matriarch) {
-      base.founders.matriarch = {
-        ...base.founders.matriarch,
-        ...override.founders.matriarch,
-      };
-    }
-  }
 
-  if (override.branches) {
-    for (const slug of BRANCH_SLUGS) {
-      const bOverride = override.branches[slug];
-      if (bOverride) {
-        base.branches[slug] = {
-          ...base.branches[slug],
-          ...bOverride,
-          slug,
+    if (override.founders) {
+      if (override.founders.patriarch) {
+        base.founders.patriarch = {
+          ...base.founders.patriarch,
+          ...override.founders.patriarch,
+        };
+      }
+      if (override.founders.matriarch) {
+        base.founders.matriarch = {
+          ...base.founders.matriarch,
+          ...override.founders.matriarch,
         };
       }
     }
-  }
 
-  if (override.tree) {
-    base.tree = cleanTreeConfig(override.tree, DEFAULT_SITE_CONFIG.tree);
-  }
-
-  if (override.reunion) {
-    const r = override.reunion;
-    const defaultRowCount = DEFAULT_SITE_CONFIG.reunion.plannedActivities.length;
-    let planned = base.reunion.plannedActivities;
-    if (Array.isArray(r.plannedActivities)) {
-      planned = Array.from({ length: defaultRowCount }, (_, idx) =>
-        typeof r.plannedActivities?.[idx] === "string"
-          ? r.plannedActivities[idx]
-          : base.reunion.plannedActivities[idx]
-      );
+    if (override.branches) {
+      for (const slug of BRANCH_SLUGS) {
+        const bOverride = override.branches[slug];
+        if (bOverride) {
+          base.branches[slug] = {
+            ...base.branches[slug],
+            ...bOverride,
+            slug,
+          };
+        }
+      }
     }
 
-    let headlines = base.reunion.headlines;
-    if (Array.isArray(r.headlines)) {
-      headlines = base.reunion.headlines.map((defCard) => {
-        const match = r.headlines?.find((h) => h && h.key === defCard.key);
-        if (!match) return defCard;
-        return {
-          key: defCard.key,
-          label:
-            typeof match.label === "string" && match.label.trim()
-              ? match.label.trim()
-              : defCard.label,
-          value: typeof match.value === "string" ? match.value : defCard.value,
-          note: typeof match.note === "string" ? match.note : defCard.note,
-        };
-      });
+    if (override.tree) {
+      base.tree = cleanTreeConfig(override.tree, template.tree);
     }
 
-    base.reunion = {
-      ...base.reunion,
-      ...r,
-      headlines,
-      plannedActivities: planned,
-      coverPhoto:
-        r.coverPhoto && r.coverPhoto.trim()
-          ? r.coverPhoto.trim()
-          : DEFAULT_SITE_CONFIG.reunion.coverPhoto,
-    };
+    if (override.reunion) {
+      const r = override.reunion;
+      const defaultRowCount = template.reunion.plannedActivities.length;
+      let planned = base.reunion.plannedActivities;
+      if (Array.isArray(r.plannedActivities)) {
+        planned = Array.from({ length: defaultRowCount }, (_, idx) =>
+          typeof r.plannedActivities?.[idx] === "string"
+            ? r.plannedActivities[idx]
+            : base.reunion.plannedActivities[idx]
+        );
+      }
+
+      let headlines = base.reunion.headlines;
+      if (Array.isArray(r.headlines)) {
+        headlines = base.reunion.headlines.map((defCard) => {
+          const match = r.headlines?.find((h) => h && h.key === defCard.key);
+          if (!match) return defCard;
+          return {
+            key: defCard.key,
+            label:
+              typeof match.label === "string" && match.label.trim()
+                ? match.label.trim()
+                : defCard.label,
+            value:
+              typeof match.value === "string" ? match.value : defCard.value,
+            note: typeof match.note === "string" ? match.note : defCard.note,
+          };
+        });
+      }
+
+      base.reunion = {
+        ...base.reunion,
+        ...r,
+        headlines,
+        plannedActivities: planned,
+        coverPhoto:
+          r.coverPhoto !== undefined
+            ? r.coverPhoto.trim()
+            : template.reunion.coverPhoto,
+      };
+    }
+
+    if (override.gallery) {
+      base.gallery = cleanGalleryConfig(override.gallery, template.gallery);
+    }
   }
 
-  if (override.gallery) {
-    base.gallery = cleanGalleryConfig(
-      override.gallery,
-      DEFAULT_SITE_CONFIG.gallery
+  // Automatically propagate branch colors/tags from the Root union down through every 1st Gen subtree
+  base.tree = autoPropagateTreeBranches(base.tree);
+
+  // Sync legacy 4 branch records for backwards-compatible Option A screens
+  for (const slug of BRANCH_SLUGS) {
+    const derived = deriveBranchLineage(
+      slug,
+      base.tree,
+      override?.branches?.[slug]
     );
+    base.branches[slug] = {
+      ...base.branches[slug],
+      name: derived.displayName,
+      headCouple: derived.headCouple,
+    };
   }
 
   return base;
@@ -364,6 +386,10 @@ export function mergePartialOverrides(
   incoming: PartialSiteConfig
 ): PartialSiteConfig {
   const next: PartialSiteConfig = deepClone(existing || {});
+
+  if (incoming.demoWiped !== undefined) {
+    next.demoWiped = incoming.demoWiped;
+  }
 
   if (incoming.family) {
     next.family = {
@@ -495,12 +521,16 @@ async function runPgSchemaInit(pool: Pool): Promise<void> {
       if (!(await isPgDuplicateCreateRace(err))) throw err;
     }
 
-    // Seed demo households on a fresh database
+    // Seed demo households only on a brand-new database where site_config has not been wiped
+    const cfgRes = await client.query(
+      "SELECT config FROM site_config WHERE id = 1 LIMIT 1"
+    );
+    const existingCfg = (cfgRes.rows[0]?.config as PartialSiteConfig) || null;
     const countRes = await client.query(
       "SELECT COUNT(*)::int AS cnt FROM relatives"
     );
     const count = countRes.rows[0]?.cnt ?? 0;
-    if (count === 0) {
+    if (count === 0 && !existingCfg?.demoWiped) {
       for (const rel of SEED_RELATIVES) {
         await client.query(
           `INSERT INTO relatives (
@@ -637,13 +667,91 @@ export async function resetSiteConfig(): Promise<SiteConfig> {
   if (pool) {
     await ensurePgSchema(pool);
     await pool.query("DELETE FROM site_config WHERE id = 1");
+    // Re-seed demo relatives if directory was wiped
+    const countRes = await pool.query(
+      "SELECT COUNT(*)::int AS cnt FROM relatives"
+    );
+    if ((countRes.rows[0]?.cnt ?? 0) === 0) {
+      for (const rel of SEED_RELATIVES) {
+        await pool.query(
+          `INSERT INTO relatives (
+            household_name, contact_name, email, phone, city, branch,
+            connection, attendance, party_size, lodging_preference,
+            dietary_notes, message, avatar_url, registered_at
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+          ON CONFLICT (email) DO NOTHING`,
+          [
+            rel.householdName,
+            rel.contactName,
+            rel.email.toLowerCase(),
+            rel.phone,
+            rel.city,
+            rel.branch,
+            rel.connection,
+            rel.attendance,
+            rel.partySize,
+            rel.lodgingPreference,
+            rel.dietaryNotes,
+            rel.message,
+            rel.avatarUrl,
+            rel.registeredAt,
+          ]
+        );
+      }
+    }
     return mergeWithDefaults(null);
   }
 
   const store = await readLocalStore();
   store.siteConfigOverride = null;
+  if (store.relatives.length === 0) {
+    store.relatives = SEED_RELATIVES.map((r, idx) => ({
+      ...r,
+      email: r.email.toLowerCase(),
+      id: idx + 1,
+    }));
+    store.nextRelativeId = SEED_RELATIVES.length + 1;
+  }
   await writeLocalStore(store);
   return mergeWithDefaults(null);
+}
+
+/**
+ * Wipes all sample/demo data (family identity, tree, sample_### photos, gallery, and demo households)
+ * so the organiser can build their real family tree from a clean slate, with all 4 branches starting as "Not yet linked".
+ */
+export async function wipeAllDemoData(): Promise<SiteConfig> {
+  const blank = createBlankWipedConfig();
+  const wipedOverride: PartialSiteConfig = {
+    demoWiped: true,
+    family: blank.family,
+    founders: blank.founders,
+    branches: blank.branches,
+    tree: blank.tree,
+    reunion: blank.reunion,
+    gallery: [],
+  };
+
+  const pool = getPool();
+  if (pool) {
+    await ensurePgSchema(pool);
+    await pool.query(
+      `INSERT INTO site_config (id, config, updated_at)
+       VALUES (1, $1::jsonb, NOW())
+       ON CONFLICT (id)
+       DO UPDATE SET config = EXCLUDED.config, updated_at = NOW()`,
+      [JSON.stringify(wipedOverride)]
+    );
+    await pool.query("DELETE FROM relatives");
+    return mergeWithDefaults(wipedOverride);
+  }
+
+  const store = await readLocalStore();
+  store.siteConfigOverride = wipedOverride;
+  store.relatives = [];
+  store.nextRelativeId = 1;
+  await writeLocalStore(store);
+  return mergeWithDefaults(wipedOverride);
 }
 
 function mapPgRowToRelative(row: Record<string, unknown>): RelativeRecord {

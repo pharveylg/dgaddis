@@ -16,11 +16,24 @@ export const BRANCH_ROMAN: Record<BranchSlug, string> = {
 };
 
 export const BRANCH_PORTRAITS: Record<BranchSlug, string> = {
-  daniel: "/images/branch-antonio.jpg",
-  miriam: "/images/branch-beatriz.jpg",
-  caleb: "/images/branch-carlos.jpg",
-  grace: "/images/branch-elena.jpg",
+  daniel: "/images/sample_002.jpg",
+  miriam: "/images/sample_003.jpg",
+  caleb: "/images/sample_004.jpg",
+  grace: "/images/sample_005.jpg",
 };
+
+export function isSampleImageUrl(url: string | undefined | null): boolean {
+  if (!url) return false;
+  return /\/images\/sample_\d+\./i.test(url.trim());
+}
+
+export function getSampleImageLabel(
+  url: string | undefined | null
+): string | null {
+  if (!url) return null;
+  const match = url.trim().match(/\/images\/(sample_\d+)\.[a-z0-9]+$/i);
+  return match ? match[1].toLowerCase() : null;
+}
 
 export function isBranchSlug(val: string): val is BranchSlug {
   return (BRANCH_SLUGS as readonly string[]).includes(val);
@@ -272,7 +285,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
     greatGrandchildrenCount: 85,
     motto:
       "Follow the sacred lineage from our Progenitors Marcelo & Engracia across every generation — one root, many branches.",
-    heroPortrait: "/images/patriarch-matriarch.jpg",
+    heroPortrait: "/images/sample_001.jpg",
   },
   founders: {
     patriarch: {
@@ -282,7 +295,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
       birthplace: "Malolos, Bulacan",
       biography:
         "Progenitor, master carpenter, town council elder and steward of the Bulacan ancestral orchard who recorded every baptism and marriage in his leather ledger.",
-      photoUrl: "/images/patriarch-matriarch.jpg",
+      photoUrl: "/images/sample_001.jpg",
     },
     matriarch: {
       fullName: "Doña Engracia Reyes Dela Cruz",
@@ -291,14 +304,14 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
       birthplace: "Baliuag, Bulacan",
       biography:
         "Progenitor matriarch, piña embroidery artisan and keeper of family novenas whose long dining table united every generation every Sunday.",
-      photoUrl: "/images/patriarch-matriarch.jpg",
+      photoUrl: "/images/sample_001.jpg",
     },
   },
   branches: {
     daniel: {
       slug: "daniel",
-      name: "Antonio’s Lineage",
-      headCouple: "Antonio S. Dela Cruz & Clara Morales",
+      name: "",
+      headCouple: "",
       roleLine: "1930 – 2014 · 1st Gen Eldest · Head of Branch I",
       homeCity: "Quezon City & Bulacan",
       establishedLabel: "1st Gen · Branch I",
@@ -309,8 +322,8 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
     },
     miriam: {
       slug: "miriam",
-      name: "Beatriz’s Lineage",
-      headCouple: "Beatriz D. Santos & Dominador Santos",
+      name: "",
+      headCouple: "",
       roleLine: "1932 – 2019 · 1st Gen Daughter · Branch II (Santos Alliance)",
       homeCity: "Cavite & California",
       establishedLabel: "1st Gen · Branch II",
@@ -321,8 +334,8 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
     },
     caleb: {
       slug: "caleb",
-      name: "Carlos’s Lineage",
-      headCouple: "Col. Carlos Dela Cruz & Teresa Villanueva",
+      name: "",
+      headCouple: "",
       roleLine: "b. 1935 · 1st Gen Son · Branch III (Cebu Sub-Branch)",
       homeCity: "Cebu & Makati",
       establishedLabel: "1st Gen · Branch III",
@@ -333,8 +346,8 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
     },
     grace: {
       slug: "grace",
-      name: "Elena’s Lineage",
-      headCouple: "Elena D. Aquino & Vicente Aquino",
+      name: "",
+      headCouple: "",
       roleLine: "b. 1937 · 1st Gen Youngest · Branch IV (Aquino Alliance)",
       homeCity: "Iloilo & Manila",
       establishedLabel: "1st Gen · Branch IV",
@@ -355,7 +368,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
         born: "1904",
         died: "1986",
         branch: "root",
-        photoUrl: "/images/patriarch-matriarch.jpg",
+        photoUrl: "/images/sample_001.jpg",
         roleOrOccupation: "Progenitor · Master Carpenter & Homestead Steward",
         location: "Malolos, Bulacan",
         socialHandle: "",
@@ -369,7 +382,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
         born: "1908",
         died: "1994",
         branch: "root",
-        photoUrl: "/images/patriarch-matriarch.jpg",
+        photoUrl: "/images/sample_001.jpg",
         roleOrOccupation: "Progenitor · Piña Embroidery Artisan",
         location: "Baliuag & Malolos, Bulacan",
         socialHandle: "",
@@ -385,7 +398,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
         born: "1930",
         died: "2014",
         branch: "daniel",
-        photoUrl: "/images/branch-antonio.jpg",
+        photoUrl: "/images/sample_002.jpg",
         roleOrOccupation: "1st Gen Eldest · Provincial Surveyor",
         location: "Malolos & Quezon City",
         socialHandle: "",
@@ -560,7 +573,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
         born: "1932",
         died: "2019",
         branch: "miriam",
-        photoUrl: "/images/branch-beatriz.jpg",
+        photoUrl: "/images/sample_003.jpg",
         roleOrOccupation: "1st Gen Daughter · Classical Pianist",
         location: "Imus, Cavite",
         socialHandle: "",
@@ -628,7 +641,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
         born: "1935",
         died: "",
         branch: "caleb",
-        photoUrl: "/images/branch-carlos.jpg",
+        photoUrl: "/images/sample_004.jpg",
         roleOrOccupation: "1st Gen Son · Retired Maritime Captain",
         location: "Cebu City",
         socialHandle: "",
@@ -683,7 +696,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
         born: "1937",
         died: "",
         branch: "grace",
-        photoUrl: "/images/branch-elena.jpg",
+        photoUrl: "/images/sample_005.jpg",
         roleOrOccupation: "1st Gen Youngest · Choral Director",
         location: "Iloilo City",
         socialHandle: "@lolaelena.aquino",
@@ -854,79 +867,79 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
     coordinatorRole: "Centennial Clan Secretary",
     coordinatorEmail: "bianca.secretary@delacruzclan.example",
     coordinatorPhone: "+63 917 555 0192",
-    coverPhoto: "/images/reunion-lodge.jpg",
+    coverPhoto: "/images/sample_006.jpg",
   },
   gallery: [
     {
       id: "gal-progenitors",
-      title: "Lolo Celo & Lola Gracia Studio Portrait",
+      title: "sample_001 · Lolo Celo & Lola Gracia Studio Portrait",
       caption:
-        "Restored 1948 studio portrait of our Progenitors Don Marcelo & Doña Engracia in formal Barong Tagalog and Filipiniana terno.",
-      imageUrl: "/images/patriarch-matriarch.jpg",
+        "Sample demo portrait (sample_001) of our Progenitors Don Marcelo & Doña Engracia in formal Barong Tagalog and Filipiniana terno.",
+      imageUrl: "/images/sample_001.jpg",
       yearTaken: "1948",
       branch: "root",
       category: "portrait",
-      uploadedBy: "Eduardo Dela Cruz",
+      uploadedBy: "Demo Sample",
       createdAt: "2026-08-10T09:00:00.000Z",
     },
     {
       id: "gal-antonio",
-      title: "Tito Tony (Antonio S. Dela Cruz)",
+      title: "sample_002 · Tito Tony (Antonio S. Dela Cruz)",
       caption:
-        "Mid-century portrait of 1st Gen eldest son Antonio in formal Barong Tagalog.",
-      imageUrl: "/images/branch-antonio.jpg",
+        "Sample demo portrait (sample_002) of 1st Gen eldest son Antonio in formal Barong Tagalog.",
+      imageUrl: "/images/sample_002.jpg",
       yearTaken: "1958",
       branch: "daniel",
       category: "portrait",
-      uploadedBy: "Eduardo Dela Cruz",
+      uploadedBy: "Demo Sample",
       createdAt: "2026-08-12T11:30:00.000Z",
     },
     {
       id: "gal-beatriz",
-      title: "Tita Betty (Beatriz D. Santos)",
+      title: "sample_003 · Tita Betty (Beatriz D. Santos)",
       caption:
-        "Archival portrait of 1st Gen eldest daughter Beatriz in classic Filipiniana attire.",
-      imageUrl: "/images/branch-beatriz.jpg",
+        "Sample demo portrait (sample_003) of 1st Gen eldest daughter Beatriz in classic Filipiniana attire.",
+      imageUrl: "/images/sample_003.jpg",
       yearTaken: "1955",
       branch: "miriam",
       category: "portrait",
-      uploadedBy: "Marisol Santos",
+      uploadedBy: "Demo Sample",
       createdAt: "2026-09-03T14:20:00.000Z",
     },
     {
       id: "gal-carlos",
-      title: "Tito Caloy (Carlos Dela Cruz)",
+      title: "sample_004 · Tito Caloy (Carlos Dela Cruz)",
       caption:
-        "Formal 1960 studio photograph of Uncle Carlos prior to his Cebu maritime assignment.",
-      imageUrl: "/images/branch-carlos.jpg",
+        "Sample demo portrait (sample_004) of Uncle Carlos prior to his Cebu maritime assignment.",
+      imageUrl: "/images/sample_004.jpg",
       yearTaken: "1960",
       branch: "caleb",
       category: "portrait",
-      uploadedBy: "Marco Dela Cruz",
+      uploadedBy: "Demo Sample",
       createdAt: "2026-09-21T17:45:00.000Z",
     },
     {
       id: "gal-elena",
-      title: "Lola Nena (Elena D. Aquino)",
+      title: "sample_005 · Lola Nena (Elena D. Aquino)",
       caption:
-        "Sunlit 1964 garden portrait of 1st Gen youngest daughter Elena in Iloilo.",
-      imageUrl: "/images/branch-elena.jpg",
+        "Sample demo portrait (sample_005) of 1st Gen youngest daughter Elena in Iloilo.",
+      imageUrl: "/images/sample_005.jpg",
       yearTaken: "1964",
       branch: "grace",
       category: "portrait",
-      uploadedBy: "Patricia Aquino",
+      uploadedBy: "Demo Sample",
       createdAt: "2026-10-08T10:05:00.000Z",
     },
     {
       id: "gal-homestead",
-      title: "Bulacan Ancestral Veranda & Pavilion",
+      title: "sample_006 · Ancestral Veranda & Pavilion",
       caption:
-        "The shaded mango-tree veranda and gathering table prepared for clan salu-salo weekends.",
-      imageUrl: "/images/reunion-lodge.jpg",
+        "Sample demo photo (sample_006) of the shaded mango-tree veranda prepared for clan salu-salo weekends.",
+      imageUrl: "/images/sample_006.jpg",
       yearTaken: "2025",
       branch: "all",
       category: "homestead",
-      uploadedBy: "Bianca Dela Cruz",
+      uploadedBy: "Demo Sample",
       createdAt: "2026-11-02T16:00:00.000Z",
     },
   ],
@@ -1063,3 +1076,534 @@ export function computeGenerationDepthMap(
 
   return depths;
 }
+
+export interface DynamicFirstGenBranch {
+  id: string; // headPerson.id (e.g. "p-antonio", "p-5th-child", etc.)
+  index: number; // 0-based order among Progenitors' children
+  romanLabel: string; // "Branch I", "Branch II", ..., "Branch IX"
+  paletteSlug: BranchSlug; // cycles cleanly through daniel | miriam | caleb | grace
+  legacySlug?: BranchSlug; // set if index < 4 or headPerson.branch is a legacy slug
+  headPerson: TreePerson;
+  headUnion?: TreeUnion;
+  spousePerson?: TreePerson;
+  secondGenChildren: TreePerson[];
+  descendantPeople: TreePerson[]; // all descendants & spouses in this 1st Gen subtree
+  missingYearMembers: TreePerson[];
+  displayName: string; // e.g. "Antonio’s Lineage"
+  headCouple: string; // e.g. "Antonio S. Dela Cruz & Clara Morales"
+  roleLine: string;
+  homeCity: string;
+}
+
+export function toRomanNumeral(num: number): string {
+  const table: [number, string][] = [
+    [10, "X"],
+    [9, "IX"],
+    [5, "V"],
+    [4, "IV"],
+    [1, "I"],
+  ];
+  let n = Math.max(1, Math.floor(num));
+  let out = "";
+  for (const [val, sym] of table) {
+    while (n >= val) {
+      out += sym;
+      n -= val;
+    }
+  }
+  return out;
+}
+
+/**
+ * Computes all dynamic 1st Gen Branch Lineages purely from the children of the Root / Progenitors union!
+ * - If the Progenitors have 0 children yet, returns `[]` (no fixed branch slots).
+ * - If the Progenitors have 1, 3, 6, or 10 children, returns that exact number of dynamic branches.
+ */
+export function computeDynamicBranches(
+  tree: FamilyTreeConfig,
+  legacyBranches?: Partial<Record<BranchSlug, Partial<BranchConfig>>>
+): DynamicFirstGenBranch[] {
+  const peopleById = new Map<string, TreePerson>();
+  for (const p of tree.people) {
+    peopleById.set(p.id, p);
+  }
+
+  const rootUnion =
+    tree.unions.find((u) => u.id === tree.rootUnionId) || tree.unions[0];
+  if (!rootUnion) return [];
+
+  const unionsByParent = new Map<string, TreeUnion[]>();
+  for (const u of tree.unions) {
+    if (u.id === rootUnion.id) continue;
+    if (u.personAId) {
+      unionsByParent.set(u.personAId, [
+        ...(unionsByParent.get(u.personAId) || []),
+        u,
+      ]);
+    }
+    if (u.personBId) {
+      unionsByParent.set(u.personBId, [
+        ...(unionsByParent.get(u.personBId) || []),
+        u,
+      ]);
+    }
+  }
+
+  const result: DynamicFirstGenBranch[] = [];
+  let branchIdx = 0;
+
+  for (const cid of rootUnion.childrenIds) {
+    const headPerson = peopleById.get(cid);
+    if (!headPerson) continue;
+    const cleanName = headPerson.fullName.trim();
+    if (!cleanName || /^new family member$/i.test(cleanName)) continue;
+
+    const paletteSlug = BRANCH_SLUGS[branchIdx % BRANCH_SLUGS.length];
+    const legacySlug: BranchSlug | undefined = isBranchSlug(headPerson.branch)
+      ? headPerson.branch
+      : branchIdx < BRANCH_SLUGS.length
+      ? BRANCH_SLUGS[branchIdx]
+      : undefined;
+
+    const romanLabel = `Branch ${toRomanNumeral(branchIdx + 1)}`;
+    const headUnions = unionsByParent.get(headPerson.id) || [];
+    const headUnion = headUnions[0];
+    const spouseId = headUnion
+      ? headUnion.personAId === headPerson.id
+        ? headUnion.personBId
+        : headUnion.personAId
+      : "";
+    const spousePerson = spouseId ? peopleById.get(spouseId) : undefined;
+
+    // Collect entire subtree under this 1st Gen child
+    const subtreeIds = new Set<string>([headPerson.id]);
+    const visitedUnions = new Set<string>();
+    const queue: TreeUnion[] = [...headUnions];
+
+    while (queue.length > 0) {
+      const u = queue.shift()!;
+      if (visitedUnions.has(u.id)) continue;
+      visitedUnions.add(u.id);
+      if (u.personAId) subtreeIds.add(u.personAId);
+      if (u.personBId) subtreeIds.add(u.personBId);
+      for (const subChildId of u.childrenIds) {
+        subtreeIds.add(subChildId);
+        for (const cu of unionsByParent.get(subChildId) || []) {
+          if (!visitedUnions.has(cu.id)) {
+            queue.push(cu);
+          }
+        }
+      }
+    }
+
+    const descendantPeople = Array.from(subtreeIds)
+      .map((id) => peopleById.get(id))
+      .filter((p): p is TreePerson => Boolean(p));
+
+    const secondGenChildren: TreePerson[] = [];
+    for (const hu of headUnions) {
+      for (const scId of hu.childrenIds) {
+        const sc = peopleById.get(scId);
+        if (sc && !secondGenChildren.some((x) => x.id === sc.id)) {
+          secondGenChildren.push(sc);
+        }
+      }
+    }
+
+    const missingYearMembers = descendantPeople.filter((p) => !p.born.trim());
+
+    const firstName = extractGivenFirstName(cleanName);
+    const autoName = firstName.endsWith("s")
+      ? `${firstName}’ Lineage`
+      : `${firstName}’s Lineage`;
+
+    const legacyMeta = legacySlug ? legacyBranches?.[legacySlug] : undefined;
+    const customName = legacyMeta?.name?.trim() || "";
+    const displayName =
+      customName && !/^not yet linked$/i.test(customName)
+        ? customName
+        : autoName;
+
+    const headCouple = spousePerson?.fullName?.trim()
+      ? `${cleanName} & ${spousePerson.fullName.trim()}`
+      : cleanName;
+
+    const yearsText = formatPersonYears(headPerson.born, headPerson.died).text;
+    const roleParts = [
+      yearsText !== "add years" ? yearsText : "",
+      headPerson.roleOrOccupation?.trim() || `1st Gen · ${romanLabel}`,
+    ].filter(Boolean);
+
+    const homeCity =
+      headPerson.location?.trim() || legacyMeta?.homeCity?.trim() || "";
+
+    result.push({
+      id: headPerson.id,
+      index: branchIdx,
+      romanLabel,
+      paletteSlug,
+      legacySlug,
+      headPerson,
+      headUnion,
+      spousePerson,
+      secondGenChildren,
+      descendantPeople,
+      missingYearMembers,
+      displayName,
+      headCouple,
+      roleLine: roleParts.join(" · "),
+      homeCity,
+    });
+
+    branchIdx += 1;
+  }
+
+  return result;
+}
+
+/**
+ * Returns every person in `tree.people` who is NOT reachable from the Root / Progenitors union
+ * (i.e. newly entered relatives whose parents/spouse haven't been linked to the main tree yet).
+ */
+export function computeUnlinkedPeople(tree: FamilyTreeConfig): TreePerson[] {
+  const depthMap = computeGenerationDepthMap(tree);
+  return tree.people.filter((p) => !depthMap.has(p.id));
+}
+
+/**
+ * Automatically propagates `branch` color/tag assignments across the entire tree from the Root union
+ * down through each 1st Gen child's descendants & spouses so users never have to pick a branch manually!
+ */
+export function autoPropagateTreeBranches(
+  tree: FamilyTreeConfig
+): FamilyTreeConfig {
+  const rootUnion =
+    tree.unions.find((u) => u.id === tree.rootUnionId) || tree.unions[0];
+  if (!rootUnion) return tree;
+
+  const branchByPerson = new Map<string, PersonBranch>();
+  if (rootUnion.personAId) branchByPerson.set(rootUnion.personAId, "root");
+  if (rootUnion.personBId) branchByPerson.set(rootUnion.personBId, "root");
+
+  const unionsByParent = new Map<string, TreeUnion[]>();
+  for (const u of tree.unions) {
+    if (u.id === rootUnion.id) continue;
+    if (u.personAId) {
+      unionsByParent.set(u.personAId, [
+        ...(unionsByParent.get(u.personAId) || []),
+        u,
+      ]);
+    }
+    if (u.personBId) {
+      unionsByParent.set(u.personBId, [
+        ...(unionsByParent.get(u.personBId) || []),
+        u,
+      ]);
+    }
+  }
+
+  rootUnion.childrenIds.forEach((cid, idx) => {
+    const assignedSlug = BRANCH_SLUGS[idx % BRANCH_SLUGS.length];
+    branchByPerson.set(cid, assignedSlug);
+
+    const visited = new Set<string>();
+    const queue = [...(unionsByParent.get(cid) || [])];
+    while (queue.length > 0) {
+      const u = queue.shift()!;
+      if (visited.has(u.id)) continue;
+      visited.add(u.id);
+      if (u.personAId && !branchByPerson.has(u.personAId)) {
+        branchByPerson.set(u.personAId, assignedSlug);
+      }
+      if (u.personBId && !branchByPerson.has(u.personBId)) {
+        branchByPerson.set(u.personBId, assignedSlug);
+      }
+      for (const subId of u.childrenIds) {
+        if (!branchByPerson.has(subId)) {
+          branchByPerson.set(subId, assignedSlug);
+        }
+        for (const cu of unionsByParent.get(subId) || []) {
+          if (!visited.has(cu.id)) queue.push(cu);
+        }
+      }
+    }
+  });
+
+  return {
+    ...tree,
+    people: tree.people.map((p) => {
+      const derivedBranch = branchByPerson.get(p.id);
+      return derivedBranch ? { ...p, branch: derivedBranch } : p;
+    }),
+  };
+}
+
+/**
+ * Formats a union as a clear human-readable couple/parent option for dropdowns, e.g.:
+ * "Marcelo S. Dela Cruz & Engracia Reyes Dela Cruz (Root · m. 1928)"
+ */
+export const UNLINKED_BRANCH_LABEL = "Not yet linked";
+
+export function formatUnionLabel(
+  union: TreeUnion,
+  peopleById: Map<string, TreePerson>,
+  depthMap: Map<string, number>
+): string {
+  const pA = peopleById.get(union.personAId);
+  const pB = union.personBId ? peopleById.get(union.personBId) : undefined;
+  const names = pB
+    ? `${pA?.fullName || "Unknown"} & ${pB.fullName}`
+    : `${pA?.fullName || "Unknown"} (Single Parent)`;
+  const depth = depthMap.get(union.personAId);
+  const genTag = depth !== undefined ? formatGenerationDepth(depth, true) : "Unlinked";
+  const mTag = union.marriedYear ? ` · m. ${union.marriedYear}` : "";
+  return `${names} (${genTag}${mTag})`;
+}
+
+
+function extractGivenFirstName(fullName: string): string {
+  const cleaned = fullName
+    .replace(
+      /^(Don|Doña|Papa|Mama|Col\.|Dr\.|Engr\.|Prof\.|Tito|Tita|Lolo|Lola|Mr\.|Mrs\.|Ms\.)\s+/i,
+      ""
+    )
+    .trim();
+  return cleaned.split(/\s+/)[0] || fullName.trim();
+}
+
+export interface DerivedBranchInfo {
+  isLinked: boolean;
+  headPerson?: TreePerson;
+  spousePerson?: TreePerson;
+  displayName: string; // e.g. "Antonio’s Lineage" or "Not yet linked"
+  headCouple: string; // e.g. "Antonio S. Dela Cruz & Clara Morales" or "Not yet linked"
+}
+
+/**
+ * Automatically derives a branch's 1st Gen head & lineage name from the tree's Root union children
+ * (or oldest/first person assigned to that branch slug). Until a 1st Gen relative is filled out for
+ * that branch, returns "Not yet linked".
+ */
+export function deriveBranchLineage(
+  slug: BranchSlug,
+  tree: FamilyTreeConfig,
+  explicitBranch?: Partial<BranchConfig>
+): DerivedBranchInfo {
+  const peopleById = new Map<string, TreePerson>();
+  for (const p of tree.people) {
+    peopleById.set(p.id, p);
+  }
+
+  const rootUnion =
+    tree.unions.find((u) => u.id === tree.rootUnionId) || tree.unions[0];
+
+  // 1. Prefer a direct child of the Root / Progenitors union assigned to this branch
+  let headPerson: TreePerson | undefined;
+  if (rootUnion) {
+    for (const cid of rootUnion.childrenIds) {
+      const candidate = peopleById.get(cid);
+      if (candidate && candidate.branch === slug) {
+        headPerson = candidate;
+        break;
+      }
+    }
+  }
+
+  // 2. Fallback: if no root child has `branch === slug` yet, check if rootUnion has an Nth child
+  // whose branch hasn't been assigned to another branch, OR fallback to first person in `tree.people` with `branch === slug`
+  if (!headPerson) {
+    headPerson = tree.people.find((p) => p.branch === slug);
+  }
+
+  const cleanHeadName = headPerson?.fullName?.trim() || "";
+  const isPlaceholder =
+    !cleanHeadName ||
+    /^new family member$/i.test(cleanHeadName) ||
+    /^progenitor\b/i.test(cleanHeadName) ||
+    /^not yet linked$/i.test(cleanHeadName);
+
+  if (!headPerson || isPlaceholder) {
+    const manualName = explicitBranch?.name?.trim() || "";
+    const hasManual =
+      manualName.length > 0 &&
+      !/^not yet linked$/i.test(manualName);
+    return {
+      isLinked: hasManual,
+      displayName: hasManual ? manualName : UNLINKED_BRANCH_LABEL,
+      headCouple:
+        explicitBranch?.headCouple?.trim() &&
+        !/^not yet linked$/i.test(explicitBranch.headCouple.trim())
+          ? explicitBranch.headCouple.trim()
+          : UNLINKED_BRANCH_LABEL,
+    };
+  }
+
+  // Find spouse/partner on headPerson's first union (where headPerson is parent)
+  const headUnion = tree.unions.find(
+    (u) =>
+      u.id !== rootUnion?.id &&
+      (u.personAId === headPerson!.id || u.personBId === headPerson!.id)
+  );
+  const partnerId = headUnion
+    ? headUnion.personAId === headPerson.id
+      ? headUnion.personBId
+      : headUnion.personAId
+    : "";
+  const spousePerson = partnerId ? peopleById.get(partnerId) : undefined;
+
+  const firstName = extractGivenFirstName(cleanHeadName);
+  const possessive = firstName.endsWith("s")
+    ? `${firstName}’ Lineage`
+    : `${firstName}’s Lineage`;
+
+  const manualName = explicitBranch?.name?.trim() || "";
+  const displayName =
+    manualName && !/^not yet linked$/i.test(manualName)
+      ? manualName
+      : possessive;
+
+  const manualCouple = explicitBranch?.headCouple?.trim() || "";
+  const autoCouple = spousePerson?.fullName?.trim()
+    ? `${cleanHeadName} & ${spousePerson.fullName.trim()}`
+    : cleanHeadName;
+
+  return {
+    isLinked: true,
+    headPerson,
+    spousePerson,
+    displayName,
+    headCouple:
+      manualCouple && !/^not yet linked$/i.test(manualCouple)
+        ? manualCouple
+        : autoCouple,
+  };
+}
+
+/**
+ * Clean empty template used when the organiser chooses "Wipe Demo Data" to start entering their real clan.
+ */
+export function createBlankWipedConfig(): SiteConfig {
+  const makeUnlinkedBranch = (
+    slug: BranchSlug,
+    roman: string
+  ): BranchConfig => ({
+    slug,
+    name: "",
+    headCouple: "",
+    roleLine: `1st Gen · ${roman} (Not yet linked)`,
+    homeCity: "",
+    establishedLabel: `1st Gen · ${roman}`,
+    elderName: "",
+    elderEmail: "",
+    story: "",
+  });
+
+  return {
+    family: {
+      siteTitle: "ClanRoots",
+      surname: "Our Family",
+      origin: "Ancestral Origin (Click Edit to Set)",
+      establishedYear: new Date().getFullYear(),
+      foundersMarriageYear: new Date().getFullYear(),
+      generationsCount: 1,
+      grandchildrenCount: 0,
+      greatGrandchildrenCount: 0,
+      motto:
+        "Click Edit to record your family motto, ancestral origin, and Progenitors.",
+      heroPortrait: "",
+    },
+    founders: {
+      patriarch: {
+        fullName: "Patriarch (Click to Edit)",
+        shortName: "Patriarch",
+        birthYear: "",
+        birthplace: "",
+        biography: "",
+        photoUrl: "",
+      },
+      matriarch: {
+        fullName: "Matriarch (Click to Edit)",
+        shortName: "Matriarch",
+        birthYear: "",
+        birthplace: "",
+        biography: "",
+        photoUrl: "",
+      },
+    },
+    branches: {
+      daniel: makeUnlinkedBranch("daniel", "Branch I"),
+      miriam: makeUnlinkedBranch("miriam", "Branch II"),
+      caleb: makeUnlinkedBranch("caleb", "Branch III"),
+      grace: makeUnlinkedBranch("grace", "Branch IV"),
+    },
+    tree: {
+      rootUnionId: "u-root",
+      people: [
+        {
+          id: "p-root-a",
+          fullName: "Progenitor A",
+          nickname: "Root A",
+          born: "",
+          died: "",
+          branch: "root",
+          photoUrl: "",
+          roleOrOccupation: "Root / Progenitor",
+          location: "",
+          socialHandle: "",
+          notes: "",
+        },
+        {
+          id: "p-root-b",
+          fullName: "Progenitor B",
+          nickname: "Root B",
+          born: "",
+          died: "",
+          branch: "root",
+          photoUrl: "",
+          roleOrOccupation: "Root / Progenitor",
+          location: "",
+          socialHandle: "",
+          notes: "",
+        },
+      ],
+      unions: [
+        {
+          id: "u-root",
+          personAId: "p-root-a",
+          personBId: "p-root-b",
+          marriedYear: "",
+          childrenIds: [],
+        },
+      ],
+    },
+    reunion: {
+      status: "tba",
+      editionLabel: "Upcoming Reunion",
+      announcement:
+        "Reunion dates and venue have not been set yet. Register your household below to receive updates.",
+      theme: "",
+      headlines: [
+        { key: "when", label: "When", value: "TBA", note: "Dates in planning" },
+        { key: "where", label: "Where", value: "TBA", note: "Venue in planning" },
+        { key: "programme", label: "Programme", value: "TBA", note: "Schedule TBA" },
+        { key: "cost", label: "Cost", value: "TBA", note: "Details TBA" },
+      ],
+      plannedActivities: ["", "", "", "", ""],
+      dates: "TBA",
+      registrationNote:
+        "Register your household to join the family directory.",
+      venueName: "TBA",
+      venueCity: "",
+      streetAddress: "",
+      hostLabel: "",
+      reunionEmail: "",
+      coordinatorName: "TBA",
+      coordinatorRole: "Reunion Coordinator",
+      coordinatorEmail: "",
+      coordinatorPhone: "",
+      coverPhoto: "",
+    },
+    gallery: [],
+  };
+}
+

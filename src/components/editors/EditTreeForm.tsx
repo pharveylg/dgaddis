@@ -1,14 +1,15 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Camera, Plus, X } from "lucide-react";
 import {
-  BRANCH_SLUGS,
   BranchConfig,
   BranchSlug,
+  computeDynamicBranches,
+  computeGenerationDepthMap,
   FamilyTreeConfig,
+  formatGenerationDepth,
   GalleryPhoto,
-  PersonBranch,
   TreePerson,
   TreeUnion,
 } from "@/lib/family";
@@ -16,6 +17,7 @@ import { Avatar } from "@/components/Avatar";
 import { resizeImageFile } from "@/components/PhotoPicker";
 import { FamilyTreeExplorer } from "@/components/FamilyTreeExplorer";
 import { StickySaveBar } from "@/components/StickySaveBar";
+import { SmartRelativeModal } from "@/components/SmartRelativeModal";
 
 interface EditTreeFormProps {
   initial: FamilyTreeConfig;
@@ -42,6 +44,16 @@ export function EditTreeForm({
     focusUnionId || null
   );
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [smartModalOpen, setSmartModalOpen] = useState(false);
+  const [smartModalPersonId, setSmartModalPersonId] = useState<string | null>(
+    null
+  );
+
+  const depthMap = useMemo(() => computeGenerationDepthMap(tree), [tree]);
+  const dynamicBranches = useMemo(
+    () => computeDynamicBranches(tree, branches),
+    [tree, branches]
+  );
 
   const personRowRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const unionRowRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -224,16 +236,34 @@ export function EditTreeForm({
     setTree(data.config.tree);
   }
 
-  const branchChoices: { value: PersonBranch; label: string }[] = [
-    { value: "root", label: "Root / Progenitor" },
-    ...BRANCH_SLUGS.map((slug) => ({
-      value: slug,
-      label: branches[slug].name,
-    })),
-  ];
-
   return (
     <div className="pb-28 space-y-10">
+      {/* Guided Smart Add / Link Banner */}
+      <div className="rounded-3xl border border-emerald-200 bg-emerald-50/70 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+            Recommended · Automatic Lineage &amp; Duplicate Prevention
+          </span>
+          <h2 className="font-serif text-lg font-bold text-ink-900 mt-0.5">
+            Guided Add / Link Relative
+          </h2>
+          <p className="text-xs text-ink-700 mt-0.5">
+            Select existing parents, spouse, or children from dropdowns — 1st Generation branches and generations propagate automatically with zero manual branch setup.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setSmartModalPersonId(null);
+            setSmartModalOpen(true);
+          }}
+          className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-forest-700 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-forest-800 transition"
+        >
+          <Plus className="h-4 w-4" />
+          Open Guided Add / Link Modal
+        </button>
+      </div>
+
       {/* Part 1: Live Interactive Preview */}
       <div>
         <div className="mb-3 flex items-center justify-between">
@@ -371,26 +401,53 @@ export function EditTreeForm({
                     </div>
                   </div>
 
-                  {/* Branch */}
+                  {/* Automatic Derived Lineage */}
                   <div className="sm:col-span-2">
                     <label className="block text-[10px] font-semibold uppercase text-ink-500 mb-0.5">
-                      Branch
+                      Lineage (Auto)
                     </label>
-                    <select
-                      value={person.branch}
-                      onChange={(e) =>
-                        updatePerson(person.id, {
-                          branch: e.target.value as PersonBranch,
-                        })
+                    {(() => {
+                      const d = depthMap.get(person.id);
+                      const db = dynamicBranches.find(
+                        (b) =>
+                          b.headPerson.id === person.id ||
+                          b.descendantPeople.some((dp) => dp.id === person.id)
+                      );
+                      if (d === undefined) {
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSmartModalPersonId(person.id);
+                              setSmartModalOpen(true);
+                            }}
+                            className="w-full truncate rounded-lg border border-dashed border-amber-400 bg-amber-50 px-2 py-1.5 text-left text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+                            title="Click to link parents/spouse/children"
+                          >
+                            Not linked · Link →
+                          </button>
+                        );
                       }
-                      className="w-full rounded-lg border border-parchment-300 bg-white px-2 py-1.5 text-xs focus:border-gold-500 focus:outline-none"
-                    >
-                      {branchChoices.map((b) => (
-                        <option key={b.value} value={b.value}>
-                          {b.label}
-                        </option>
-                      ))}
-                    </select>
+                      const label =
+                        d === 0
+                          ? "Root / Progenitor"
+                          : db
+                          ? `${formatGenerationDepth(d, true)} · ${db.romanLabel}`
+                          : formatGenerationDepth(d, true);
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSmartModalPersonId(person.id);
+                            setSmartModalOpen(true);
+                          }}
+                          className="w-full truncate rounded-lg border border-parchment-300 bg-parchment-100/70 px-2 py-1.5 text-left text-[11px] font-semibold text-ink-800 hover:bg-parchment-200/70"
+                          title="Auto-derived from connections — click to adjust links"
+                        >
+                          {label}
+                        </button>
+                      );
+                    })()}
                   </div>
 
                   {/* Photo URL + Remove */}
@@ -742,6 +799,15 @@ export function EditTreeForm({
       </section>
 
       <StickySaveBar onSave={handleSave} backHref="/#tree" />
+
+      <SmartRelativeModal
+        open={smartModalOpen}
+        onClose={() => setSmartModalOpen(false)}
+        tree={tree}
+        gallery={gallery}
+        initialPersonId={smartModalPersonId}
+        onSaved={(nextTree) => setTree(nextTree)}
+      />
     </div>
   );
 }

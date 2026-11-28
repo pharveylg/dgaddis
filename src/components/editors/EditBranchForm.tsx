@@ -76,26 +76,28 @@ export function EditBranchForm({ initial }: { initial: BranchConfig }) {
         <div className="grid gap-5 sm:grid-cols-2">
           <div>
             <label className="block text-xs font-semibold text-ink-800 mb-1">
-              Branch name
+              Branch name (leave blank to auto-derive from 1st Gen child)
             </label>
             <input
               type="text"
-              value={branch.name}
+              value={branch.name === "Not yet linked" ? "" : branch.name}
               onChange={(e) => updateField("name", e.target.value)}
-              placeholder="e.g. Daniel's Branch"
+              placeholder="Auto-derived from 1st Gen child on tree (or Not yet linked)"
               className="w-full rounded-xl border border-parchment-300 px-3.5 py-2.5 text-sm focus:border-gold-500 focus:outline-none"
             />
           </div>
 
           <div>
             <label className="block text-xs font-semibold text-ink-800 mb-1">
-              Head / couple name
+              Head / couple name (leave blank to auto-derive from 1st Gen union)
             </label>
             <input
               type="text"
-              value={branch.headCouple}
+              value={
+                branch.headCouple === "Not yet linked" ? "" : branch.headCouple
+              }
               onChange={(e) => updateField("headCouple", e.target.value)}
-              placeholder="e.g. Dr. Daniel & Funke Adebayo"
+              placeholder="Auto-derived from 1st Gen child & spouse"
               className="w-full rounded-xl border border-parchment-300 px-3.5 py-2.5 text-sm focus:border-gold-500 focus:outline-none"
             />
           </div>

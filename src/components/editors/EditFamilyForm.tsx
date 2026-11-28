@@ -176,20 +176,11 @@ export function EditFamilyForm({ initial }: { initial: FamilyIdentity }) {
         <div className="pt-2">
           <PhotoPicker
             label="Hero portrait (large arched image on home page)"
-            value={
-              form.heroPortrait === DEFAULT_SITE_CONFIG.family.heroPortrait
-                ? ""
-                : form.heroPortrait
-            }
-            defaultPreviewUrl={DEFAULT_SITE_CONFIG.family.heroPortrait}
-            onChange={(val) =>
-              updateField(
-                "heroPortrait",
-                val || DEFAULT_SITE_CONFIG.family.heroPortrait
-              )
-            }
+            value={form.heroPortrait}
+            defaultPreviewUrl=""
+            onChange={(val) => updateField("heroPortrait", val)}
             mode="banner"
-            helperText="Upload a portrait from your device, paste an https:// URL, or click Remove to restore /images/patriarch-matriarch.jpg."
+            helperText="Upload a portrait from your device, paste an https:// URL, or click Remove to clear sample_001."
           />
         </div>
       </div>

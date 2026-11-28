@@ -374,20 +374,11 @@ export function EditReunionForm({ initial }: { initial: ReunionConfig }) {
         <div className="pt-2">
           <PhotoPicker
             label="Reunion cover photo"
-            value={
-              reunion.coverPhoto === DEFAULT_SITE_CONFIG.reunion.coverPhoto
-                ? ""
-                : reunion.coverPhoto
-            }
-            defaultPreviewUrl={DEFAULT_SITE_CONFIG.reunion.coverPhoto}
-            onChange={(val) =>
-              updateField(
-                "coverPhoto",
-                val || DEFAULT_SITE_CONFIG.reunion.coverPhoto
-              )
-            }
+            value={reunion.coverPhoto}
+            defaultPreviewUrl=""
+            onChange={(val) => updateField("coverPhoto", val)}
             mode="banner"
-            helperText="Used behind the reunion hero and home page reunion strip. Click Remove to restore /images/reunion-lodge.jpg."
+            helperText="Used behind the reunion hero and home page reunion strip. Click Remove to clear sample_006."
           />
         </div>
       </section>

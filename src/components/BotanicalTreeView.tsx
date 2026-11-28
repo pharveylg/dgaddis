@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   BRANCH_PALETTES,
-  BRANCH_ROMAN,
   BranchConfig,
   BranchSlug,
+  computeDynamicBranches,
+  computeUnlinkedPeople,
   FamilyTreeConfig,
   getDisplayNickname,
   GalleryPhoto,
@@ -15,12 +16,15 @@ import {
 } from "@/lib/family";
 import { Avatar } from "./Avatar";
 import { PersonProfileModal } from "./PersonProfileModal";
+import { SmartRelativeModal } from "./SmartRelativeModal";
+import { UnlinkedRelativesTray } from "./UnlinkedRelativesTray";
 
 interface BotanicalTreeViewProps {
   initialTree: FamilyTreeConfig;
   branches: Record<BranchSlug, BranchConfig>;
   gallery: GalleryPhoto[];
   surname: string;
+  onTreeChanged?: (nextTree: FamilyTreeConfig) => void;
 }
 
 interface LayoutNode {
@@ -65,11 +69,36 @@ export function BotanicalTreeView({
   branches,
   gallery,
   surname,
+  onTreeChanged,
 }: BotanicalTreeViewProps) {
   const [liveTree, setLiveTree] = useState<FamilyTreeConfig>(initialTree);
-  const [branchFilter, setBranchFilter] = useState<BranchSlug | "all">("all");
+  useEffect(() => {
+    setLiveTree(initialTree);
+  }, [initialTree]);
+
+  // Dynamic 1st Gen headPerson.id filter (or "all")
+  const [branchHeadFilter, setBranchHeadFilter] = useState<string>("all");
   const [zoom, setZoom] = useState(1);
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
+  const [smartModalOpen, setSmartModalOpen] = useState(false);
+  const [smartModalPersonId, setSmartModalPersonId] = useState<string | null>(
+    null
+  );
+
+  const dynamicBranches = useMemo(
+    () => computeDynamicBranches(liveTree, branches),
+    [liveTree, branches]
+  );
+
+  const unlinkedPeople = useMemo(
+    () => computeUnlinkedPeople(liveTree),
+    [liveTree]
+  );
+
+  function syncTree(nextTree: FamilyTreeConfig) {
+    setLiveTree(nextTree);
+    if (onTreeChanged) onTreeChanged(nextTree);
+  }
 
   const peopleById = useMemo(() => {
     const map = new Map<string, TreePerson>();
@@ -106,26 +135,6 @@ export function BotanicalTreeView({
 
     const visitedUnions = new Set<string>();
 
-    function subtreeHasBranch(
-      u: TreeUnion,
-      target: BranchSlug,
-      seen: Set<string>
-    ): boolean {
-      if (seen.has(u.id)) return false;
-      seen.add(u.id);
-      const a = peopleById.get(u.personAId);
-      const b = u.personBId ? peopleById.get(u.personBId) : undefined;
-      if (a?.branch === target || b?.branch === target) return true;
-      for (const cid of u.childrenIds) {
-        const c = peopleById.get(cid);
-        if (c?.branch === target) return true;
-        for (const cu of unionsByParent.get(cid) || []) {
-          if (subtreeHasBranch(cu, target, seen)) return true;
-        }
-      }
-      return false;
-    }
-
     function buildUnionNode(union: TreeUnion, depth: number): LayoutNode | null {
       if (visitedUnions.has(union.id) || depth > 8) return null;
       visitedUnions.add(union.id);
@@ -142,14 +151,8 @@ export function BotanicalTreeView({
         const child = peopleById.get(cid);
         if (!child) continue;
 
-        if (branchFilter !== "all" && depth === 0) {
-          const childUnionsAll = unionsByParent.get(cid) || [];
-          const matches =
-            child.branch === branchFilter ||
-            childUnionsAll.some((cu) =>
-              subtreeHasBranch(cu, branchFilter, new Set())
-            );
-          if (!matches) continue;
+        if (branchHeadFilter !== "all" && depth === 0) {
+          if (child.id !== branchHeadFilter) continue;
         }
 
         const childUnions = (unionsByParent.get(cid) || []).filter(
@@ -264,7 +267,7 @@ export function BotanicalTreeView({
       canvasHeight,
       maxDepth,
     };
-  }, [rootUnion, peopleById, unionsByParent, branchFilter]);
+  }, [rootUnion, peopleById, unionsByParent, branchHeadFilter]);
 
   function renderCompactMemberMedallion(person: TreePerson, isRoot = false) {
     const nickname = getDisplayNickname(person);
@@ -321,41 +324,39 @@ export function BotanicalTreeView({
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setBranchFilter("all")}
+            onClick={() => setBranchHeadFilter("all")}
             className={`rounded-full px-3.5 py-1.5 font-label-md text-label-md transition ${
-              branchFilter === "all"
+              branchHeadFilter === "all"
                 ? "bg-primary text-on-primary shadow-xs"
                 : "bg-parchment-canvas text-on-surface-variant hover:bg-surface-container"
             }`}
           >
             Full Clan Tree
           </button>
-          {(["daniel", "miriam", "caleb", "grace"] as BranchSlug[]).map(
-            (slug) => {
-              const active = branchFilter === slug;
-              const pal = BRANCH_PALETTES[slug];
-              return (
-                <button
-                  key={slug}
-                  type="button"
-                  onClick={() => setBranchFilter(active ? "all" : slug)}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-label-md text-label-md transition ${
-                    active
-                      ? "bg-secondary text-on-secondary shadow-xs"
-                      : "bg-parchment-canvas text-on-surface-variant hover:bg-surface-container"
-                  }`}
-                >
-                  <span
-                    className="h-2 w-2 rounded-full"
-                    style={{
-                      backgroundColor: active ? "#ffddae" : pal.accentHex,
-                    }}
-                  />
-                  {branches[slug].name} ({BRANCH_ROMAN[slug]})
-                </button>
-              );
-            }
-          )}
+          {dynamicBranches.map((dyn) => {
+            const active = branchHeadFilter === dyn.id;
+            const pal = BRANCH_PALETTES[dyn.paletteSlug];
+            return (
+              <button
+                key={dyn.id}
+                type="button"
+                onClick={() => setBranchHeadFilter(active ? "all" : dyn.id)}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-label-md text-label-md transition ${
+                  active
+                    ? "bg-secondary text-on-secondary shadow-xs"
+                    : "bg-parchment-canvas text-on-surface-variant hover:bg-surface-container"
+                }`}
+              >
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{
+                    backgroundColor: active ? "#ffddae" : pal.accentHex,
+                  }}
+                />
+                {dyn.displayName} ({dyn.romanLabel})
+              </button>
+            );
+          })}
         </div>
 
         {/* Zoom & Quick Links */}
@@ -398,13 +399,19 @@ export function BotanicalTreeView({
             Photo Gallery
           </Link>
 
-          <Link
-            href="/edit/tree"
+          <button
+            type="button"
+            onClick={() => {
+              setSmartModalPersonId(null);
+              setSmartModalOpen(true);
+            }}
             className="inline-flex items-center gap-1 rounded-full bg-primary px-3.5 py-1.5 font-label-md text-label-md text-on-primary shadow-xs hover:bg-primary-container transition"
           >
-            <span className="material-symbols-outlined text-[15px]">edit</span>
-            Edit Tree
-          </Link>
+            <span className="material-symbols-outlined text-[15px]">
+              person_add
+            </span>
+            + Add Relative
+          </button>
         </div>
       </div>
 
@@ -620,7 +627,21 @@ export function BotanicalTreeView({
         )}
       </div>
 
-      {/* Member Profile Modal (with Gallery Avatar Picker + Edit Pencil) */}
+      {/* Unlinked Relatives Tray (Awaiting Connection) */}
+      <UnlinkedRelativesTray
+        unlinkedPeople={unlinkedPeople}
+        onInspectPerson={(id) => setSelectedPersonId(id)}
+        onLinkPerson={(id) => {
+          setSmartModalPersonId(id);
+          setSmartModalOpen(true);
+        }}
+        onAddNewPerson={() => {
+          setSmartModalPersonId(null);
+          setSmartModalOpen(true);
+        }}
+      />
+
+      {/* Member Profile Modal (with Gallery Avatar Picker + Edit Pencil + Link Family) */}
       <PersonProfileModal
         personId={selectedPersonId}
         tree={liveTree}
@@ -628,7 +649,22 @@ export function BotanicalTreeView({
         gallery={gallery}
         onClose={() => setSelectedPersonId(null)}
         onSelectPerson={(id) => setSelectedPersonId(id)}
-        onTreeUpdated={(nextTree) => setLiveTree(nextTree)}
+        onTreeUpdated={(nextTree) => syncTree(nextTree)}
+        onEditConnections={(id) => {
+          setSelectedPersonId(null);
+          setSmartModalPersonId(id);
+          setSmartModalOpen(true);
+        }}
+      />
+
+      {/* Smart Add / Link Relative Modal */}
+      <SmartRelativeModal
+        open={smartModalOpen}
+        onClose={() => setSmartModalOpen(false)}
+        tree={liveTree}
+        gallery={gallery}
+        initialPersonId={smartModalPersonId}
+        onSaved={(nextTree) => syncTree(nextTree)}
       />
     </div>
   );

@@ -1,0 +1,907 @@
+"use client";
+
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  computeGenerationDepthMap,
+  FamilyTreeConfig,
+  formatGenerationDepth,
+  formatPersonYears,
+  formatUnionLabel,
+  GalleryPhoto,
+  getDisplayNickname,
+  TreePerson,
+  TreeUnion,
+} from "@/lib/family";
+import { Avatar } from "./Avatar";
+import { resizeImageFile } from "./PhotoPicker";
+
+interface SmartRelativeModalProps {
+  open: boolean;
+  onClose: () => void;
+  tree: FamilyTreeConfig;
+  gallery?: GalleryPhoto[];
+  /** Optional existing person ID to pre-load (e.g. when linking someone from the Unlinked tray or editing connections) */
+  initialPersonId?: string | null;
+  /** Optional pre-selected parent union ID (e.g. `u-root` when clicking "+ Add 1st Gen Child") */
+  defaultParentUnionId?: string | null;
+  onSaved?: (nextTree: FamilyTreeConfig, savedPerson: TreePerson) => void;
+}
+
+export function SmartRelativeModal({
+  open,
+  onClose,
+  tree,
+  gallery = [],
+  initialPersonId = null,
+  defaultParentUnionId = null,
+  onSaved,
+}: SmartRelativeModalProps) {
+  const router = useRouter();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [selectedExistingId, setSelectedExistingId] = useState<string>("");
+  const [fullName, setFullName] = useState("");
+  const [nickname, setNickname] = useState("");
+  const [born, setBorn] = useState("");
+  const [died, setDied] = useState("");
+  const [photoUrl, setPhotoUrl] = useState("");
+  const [roleOrOccupation, setRoleOrOccupation] = useState("");
+  const [location, setLocation] = useState("");
+  const [socialHandle, setSocialHandle] = useState("");
+  const [notes, setNotes] = useState("");
+
+  // Parents state:
+  // - "none" -> Not linked yet (lands in Unlinked tray)
+  // - "union:<id>" -> Existing couple/household union (e.g. Root Progenitors!)
+  // - "person_pair" -> Pick 1 or 2 individual existing people as parents
+  const [parentSelector, setParentSelector] = useState<string>("none");
+  const [parentPersonAId, setParentPersonAId] = useState<string>("");
+  const [parentPersonBId, setParentPersonBId] = useState<string>("");
+
+  // Spouse / Partner state:
+  // - "" -> Not linked / single
+  // - "<personId>" -> Existing relative on tree
+  // - "__new__" -> Type a new spouse right here
+  const [spouseSelector, setSpouseSelector] = useState<string>("");
+  const [newSpouseName, setNewSpouseName] = useState("");
+  const [newSpouseNickname, setNewSpouseNickname] = useState("");
+  const [newSpouseBorn, setNewSpouseBorn] = useState("");
+  const [marriedYear, setMarriedYear] = useState("");
+
+  // Children state:
+  const [selectedChildIds, setSelectedChildIds] = useState<string[]>([]);
+  const [childPickDropdown, setChildPickDropdown] = useState<string>("");
+  const [newChildren, setNewChildren] = useState<
+    Array<{ fullName: string; nickname: string; born: string }>
+  >([]);
+
+  const [showGalleryDrawer, setShowGalleryDrawer] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [errorText, setErrorText] = useState<string | null>(null);
+
+  const peopleById = useMemo(() => {
+    const m = new Map<string, TreePerson>();
+    for (const p of tree.people) m.set(p.id, p);
+    return m;
+  }, [tree.people]);
+
+  const depthMap = useMemo(() => computeGenerationDepthMap(tree), [tree]);
+
+  const sortedPeople = useMemo(() => {
+    return [...tree.people].sort((a, b) =>
+      a.fullName.localeCompare(b.fullName)
+    );
+  }, [tree.people]);
+
+  // Duplicate check matches when typing a new name (and not editing an existing ID)
+  const potentialDuplicates = useMemo(() => {
+    if (selectedExistingId) return [];
+    const q = fullName.trim().toLowerCase();
+    if (q.length < 3) return [];
+    return tree.people.filter(
+      (p) =>
+        p.fullName.toLowerCase().includes(q) ||
+        (p.nickname && p.nickname.toLowerCase().includes(q))
+    );
+  }, [fullName, selectedExistingId, tree.people]);
+
+  function populateFromExisting(personId: string) {
+    const p = peopleById.get(personId);
+    if (!p) return;
+    setSelectedExistingId(p.id);
+    setFullName(p.fullName || "");
+    setNickname(p.nickname || "");
+    setBorn(p.born || "");
+    setDied(p.died || "");
+    setPhotoUrl(p.photoUrl || "");
+    setRoleOrOccupation(p.roleOrOccupation || "");
+    setLocation(p.location || "");
+    setSocialHandle(p.socialHandle || "");
+    setNotes(p.notes || "");
+
+    // Find current parent union
+    const pUnion = tree.unions.find((u) => u.childrenIds.includes(p.id));
+    if (pUnion) {
+      setParentSelector(`union:${pUnion.id}`);
+    } else {
+      setParentSelector("none");
+    }
+
+    // Find current spouse & children
+    const ownUnion = tree.unions.find(
+      (u) => u.personAId === p.id || u.personBId === p.id
+    );
+    if (ownUnion) {
+      const spId =
+        ownUnion.personAId === p.id ? ownUnion.personBId : ownUnion.personAId;
+      setSpouseSelector(spId || "");
+      setMarriedYear(ownUnion.marriedYear || "");
+      setSelectedChildIds([...ownUnion.childrenIds]);
+    } else {
+      setSpouseSelector("");
+      setMarriedYear("");
+      setSelectedChildIds([]);
+    }
+    setNewSpouseName("");
+    setNewSpouseNickname("");
+    setNewSpouseBorn("");
+    setNewChildren([]);
+  }
+
+  function resetBlankForm() {
+    setSelectedExistingId("");
+    setFullName("");
+    setNickname("");
+    setBorn("");
+    setDied("");
+    setPhotoUrl("");
+    setRoleOrOccupation("");
+    setLocation("");
+    setSocialHandle("");
+    setNotes("");
+    setParentSelector(
+      defaultParentUnionId ? `union:${defaultParentUnionId}` : "none"
+    );
+    setParentPersonAId("");
+    setParentPersonBId("");
+    setSpouseSelector("");
+    setNewSpouseName("");
+    setNewSpouseNickname("");
+    setNewSpouseBorn("");
+    setMarriedYear("");
+    setSelectedChildIds([]);
+    setChildPickDropdown("");
+    setNewChildren([]);
+    setShowGalleryDrawer(false);
+    setErrorText(null);
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    if (initialPersonId && peopleById.has(initialPersonId)) {
+      populateFromExisting(initialPersonId);
+    } else {
+      resetBlankForm();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialPersonId, defaultParentUnionId]);
+
+  if (!open) return null;
+
+  async function handleDevicePhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingPhoto(true);
+    setErrorText(null);
+    try {
+      const dataUrl = await resizeImageFile(file, "avatar");
+      setPhotoUrl(dataUrl);
+    } catch (err: unknown) {
+      setErrorText(
+        err instanceof Error ? err.message : "Could not process photo."
+      );
+    } finally {
+      setUploadingPhoto(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setErrorText(null);
+
+    try {
+      let parentMode: "none" | "union" | "single_or_pair" = "none";
+      let parentUnionId = "";
+      if (parentSelector.startsWith("union:")) {
+        parentMode = "union";
+        parentUnionId = parentSelector.slice("union:".length);
+      } else if (parentSelector === "person_pair" && parentPersonAId) {
+        parentMode = "single_or_pair";
+      }
+
+      const payload = {
+        personId: selectedExistingId || undefined,
+        fullName,
+        nickname,
+        born,
+        died,
+        photoUrl,
+        roleOrOccupation,
+        location,
+        socialHandle,
+        notes,
+        parentMode,
+        parentUnionId,
+        parentPersonAId,
+        parentPersonBId,
+        spousePersonId:
+          spouseSelector && spouseSelector !== "__new__" ? spouseSelector : "",
+        newSpouseName: spouseSelector === "__new__" ? newSpouseName : "",
+        newSpouseNickname:
+          spouseSelector === "__new__" ? newSpouseNickname : "",
+        newSpouseBorn: spouseSelector === "__new__" ? newSpouseBorn : "",
+        marriedYear,
+        childrenIds: selectedChildIds,
+        newChildren: newChildren.filter((c) => c.fullName.trim().length > 0),
+      };
+
+      const res = await fetch("/api/tree/member", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setErrorText(data.error || "Could not save relative.");
+        return;
+      }
+
+      if (onSaved && data.tree && data.person) {
+        onSaved(data.tree, data.person);
+      }
+      router.refresh();
+      onClose();
+    } catch (err: unknown) {
+      setErrorText(
+        err instanceof Error ? err.message : "Network error while saving."
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const rootUnion: TreeUnion | undefined =
+    tree.unions.find((u) => u.id === tree.rootUnionId) || tree.unions[0];
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Add or Link Family Member"
+        onClick={(e) => e.stopPropagation()}
+        className="w-full sm:max-w-2xl max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-background border border-surface-variant shadow-2xl"
+      >
+        {/* Header */}
+        <div className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-surface-variant bg-surface/95 backdrop-blur-md px-5 py-4">
+          <div>
+            <span className="font-label-sm text-[10px] font-bold uppercase tracking-widest text-secondary">
+              Automatic Lineage &amp; Duplicate-Free Entry
+            </span>
+            <h2 className="font-headline-sm text-lg font-bold text-primary leading-tight">
+              {selectedExistingId
+                ? `Update & Link ${fullName || "Relative"}`
+                : "Add or Link a Family Member"}
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="h-8 w-8 rounded-full bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-on-surface"
+          >
+            <span className="material-symbols-outlined text-[19px]">close</span>
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-5">
+          {/* Existing Person Selector (Prevents Duplicates!) */}
+          <div className="rounded-2xl border border-branch-connector/80 bg-parchment-surface p-3.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-bold text-primary flex items-center gap-1.5">
+                <span className="material-symbols-outlined text-[16px] text-secondary">
+                  person_search
+                </span>
+                Already on the tree or Unlinked list? Pick to update instead of
+                duplicating:
+              </label>
+              {selectedExistingId && (
+                <button
+                  type="button"
+                  onClick={resetBlankForm}
+                  className="text-[11px] font-bold text-secondary underline"
+                >
+                  + Switch to brand-new person
+                </button>
+              )}
+            </div>
+            <select
+              value={selectedExistingId}
+              onChange={(e) => {
+                const val = e.target.value;
+                if (!val) resetBlankForm();
+                else populateFromExisting(val);
+              }}
+              className="w-full rounded-xl border border-outline-variant bg-white px-3 py-2 text-xs font-semibold text-primary focus:border-primary focus:outline-none"
+            >
+              <option value="">
+                — Creating a new relative (not yet in the list) —
+              </option>
+              {sortedPeople.map((p) => {
+                const d = depthMap.get(p.id);
+                const genTxt =
+                  d !== undefined
+                    ? formatGenerationDepth(d, true)
+                    : "Not linked yet";
+                return (
+                  <option key={p.id} value={p.id}>
+                    {p.fullName} (“{getDisplayNickname(p)}” · {genTxt} ·{" "}
+                    {formatPersonYears(p.born, p.died).text})
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+
+          {errorText && (
+            <div className="rounded-xl border border-error/30 bg-error-container px-3.5 py-2.5 text-xs font-semibold text-on-error-container">
+              {errorText}
+            </div>
+          )}
+
+          {/* Section 1: Identity & Avatar */}
+          <div className="space-y-3.5">
+            <div className="flex items-center gap-4">
+              <div className="flex flex-col items-center gap-1.5 shrink-0">
+                <Avatar
+                  name={fullName || "New"}
+                  photoUrl={photoUrl}
+                  branch="daniel"
+                  size="lg"
+                />
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  className="hidden"
+                  onChange={handleDevicePhoto}
+                />
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={uploadingPhoto}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="rounded-full bg-primary px-2.5 py-0.5 text-[10px] font-bold text-on-primary"
+                  >
+                    {uploadingPhoto ? "…" : "Upload"}
+                  </button>
+                  {gallery.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowGalleryDrawer((v) => !v)}
+                      className="rounded-full border border-branch-connector bg-white px-2 py-0.5 text-[10px] font-bold text-primary"
+                    >
+                      Gallery
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid flex-1 gap-3 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-bold uppercase text-bark-muted mb-1">
+                    Full Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="e.g. Antonio S. Dela Cruz"
+                    className="w-full rounded-xl border border-outline-variant bg-white px-3 py-2 text-sm text-on-surface focus:border-primary focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-bark-muted mb-1">
+                    Nickname (Tree Medallion)
+                  </label>
+                  <input
+                    type="text"
+                    value={nickname}
+                    onChange={(e) => setNickname(e.target.value)}
+                    placeholder="e.g. Tito Tony, Bia"
+                    className="w-full rounded-xl border border-outline-variant bg-white px-3 py-2 text-sm focus:border-primary focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-bark-muted mb-1">
+                      Birth Year
+                    </label>
+                    <input
+                      type="text"
+                      value={born}
+                      onChange={(e) => setBorn(e.target.value)}
+                      placeholder="1960"
+                      className="w-full rounded-xl border border-outline-variant bg-white px-2.5 py-2 text-sm focus:border-primary focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-bark-muted mb-1">
+                      Death Year
+                    </label>
+                    <input
+                      type="text"
+                      value={died}
+                      onChange={(e) => setDied(e.target.value)}
+                      placeholder="Living"
+                      className="w-full rounded-xl border border-outline-variant bg-white px-2.5 py-2 text-sm focus:border-primary focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Live Duplicate Warning Banner */}
+            {potentialDuplicates.length > 0 && (
+              <div className="rounded-xl border border-secondary-container bg-secondary-fixed/45 p-3 space-y-1.5">
+                <p className="text-xs font-bold text-on-secondary-fixed-variant flex items-center gap-1">
+                  <span className="material-symbols-outlined text-[15px]">
+                    warning
+                  </span>
+                  Possible match already in the tree — click to select &amp;
+                  avoid creating a duplicate:
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {potentialDuplicates.map((dup) => (
+                    <button
+                      key={dup.id}
+                      type="button"
+                      onClick={() => populateFromExisting(dup.id)}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-white border border-secondary px-3 py-1 text-xs font-bold text-primary hover:bg-secondary-fixed"
+                    >
+                      <span>{dup.fullName}</span>
+                      <span className="text-[10px] text-bark-muted">
+                        ({formatPersonYears(dup.born, dup.died).text})
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {showGalleryDrawer && gallery.length > 0 && (
+              <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 rounded-xl border border-outline-variant bg-white p-2.5 max-h-36 overflow-y-auto">
+                {gallery.map((g) => (
+                  <button
+                    key={g.id}
+                    type="button"
+                    onClick={() => {
+                      setPhotoUrl(g.imageUrl);
+                      setShowGalleryDrawer(false);
+                    }}
+                    className={`overflow-hidden rounded-lg border ${
+                      photoUrl === g.imageUrl
+                        ? "border-secondary ring-2 ring-secondary"
+                        : "border-outline-variant"
+                    }`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={g.imageUrl}
+                      alt={g.title}
+                      className="aspect-square w-full object-cover"
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Section 2: Automatic Connections (Parents, Spouse, Children) */}
+          <div className="rounded-2xl border border-branch-connector/80 bg-parchment-canvas p-4 space-y-4">
+            <div>
+              <h3 className="font-headline-sm text-sm font-bold text-primary">
+                Family Connections (Sets Generation &amp; Branch Automatically)
+              </h3>
+              <p className="text-[11px] text-bark-muted">
+                Connect what you know now — anything unknown can stay{" "}
+                <strong>Not linked yet</strong> and be connected later. Setting
+                Parents to the <strong>Root Progenitors</strong> automatically
+                creates a <strong>1st Gen Branch Lineage</strong>!
+              </p>
+            </div>
+
+            {/* Parents Dropdown */}
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-bark-muted mb-1">
+                Parents (Select Couple / Household, or leave Not Linked)
+              </label>
+              <select
+                value={parentSelector}
+                onChange={(e) => setParentSelector(e.target.value)}
+                className="w-full rounded-xl border border-outline-variant bg-white px-3 py-2 text-xs font-semibold text-primary focus:border-primary focus:outline-none"
+              >
+                <option value="none">
+                  Not linked yet (place in Unlinked Relatives tray for now)
+                </option>
+                {rootUnion && (
+                  <option value={`union:${rootUnion.id}`}>
+                    ★{" "}
+                    {formatUnionLabel(rootUnion, peopleById, depthMap)} → Makes
+                    this person a 1st Gen Branch!
+                  </option>
+                )}
+                {tree.unions
+                  .filter((u) => u.id !== rootUnion?.id)
+                  .map((u) => (
+                    <option key={u.id} value={`union:${u.id}`}>
+                      {formatUnionLabel(u, peopleById, depthMap)}
+                    </option>
+                  ))}
+                <option value="person_pair">
+                  + Pick individual parent(s) who don&apos;t have a couple card
+                  yet…
+                </option>
+              </select>
+
+              {parentSelector === "person_pair" && (
+                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                  <select
+                    value={parentPersonAId}
+                    onChange={(e) => setParentPersonAId(e.target.value)}
+                    className="rounded-xl border border-outline-variant bg-white px-3 py-2 text-xs"
+                  >
+                    <option value="">Select Parent 1…</option>
+                    {sortedPeople
+                      .filter((p) => p.id !== selectedExistingId)
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.fullName} ({formatPersonYears(p.born, p.died).text})
+                        </option>
+                      ))}
+                  </select>
+                  <select
+                    value={parentPersonBId}
+                    onChange={(e) => setParentPersonBId(e.target.value)}
+                    className="rounded-xl border border-outline-variant bg-white px-3 py-2 text-xs"
+                  >
+                    <option value="">Optional Parent 2 / Spouse…</option>
+                    {sortedPeople
+                      .filter(
+                        (p) =>
+                          p.id !== selectedExistingId &&
+                          p.id !== parentPersonAId
+                      )
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.fullName} ({formatPersonYears(p.born, p.died).text})
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              )}
+            </div>
+
+            {/* Spouse / Partner Dropdown */}
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="sm:col-span-2">
+                <label className="block text-[11px] font-bold uppercase text-bark-muted mb-1">
+                  Spouse / Partner
+                </label>
+                <select
+                  value={spouseSelector}
+                  onChange={(e) => setSpouseSelector(e.target.value)}
+                  className="w-full rounded-xl border border-outline-variant bg-white px-3 py-2 text-xs font-semibold text-primary focus:border-primary focus:outline-none"
+                >
+                  <option value="">Not linked / Single</option>
+                  <option value="__new__">
+                    + Enter a new spouse / partner not yet in list…
+                  </option>
+                  {sortedPeople
+                    .filter((p) => p.id !== selectedExistingId)
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.fullName} (“{getDisplayNickname(p)}” ·{" "}
+                        {formatPersonYears(p.born, p.died).text})
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-bark-muted mb-1">
+                  Marriage Year (opt.)
+                </label>
+                <input
+                  type="text"
+                  value={marriedYear}
+                  onChange={(e) => setMarriedYear(e.target.value)}
+                  placeholder="e.g. 1985"
+                  className="w-full rounded-xl border border-outline-variant bg-white px-3 py-2 text-xs focus:border-primary focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {spouseSelector === "__new__" && (
+              <div className="grid gap-2.5 sm:grid-cols-3 rounded-xl border border-secondary-container bg-white p-3">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
+                    New Spouse Full Name *
+                  </label>
+                  <input
+                    type="text"
+                    value={newSpouseName}
+                    onChange={(e) => setNewSpouseName(e.target.value)}
+                    placeholder="e.g. Clara Morales"
+                    className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
+                    Spouse Nickname
+                  </label>
+                  <input
+                    type="text"
+                    value={newSpouseNickname}
+                    onChange={(e) => setNewSpouseNickname(e.target.value)}
+                    placeholder="e.g. Tita Caring"
+                    className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
+                    Spouse Birth Year
+                  </label>
+                  <input
+                    type="text"
+                    value={newSpouseBorn}
+                    onChange={(e) => setNewSpouseBorn(e.target.value)}
+                    placeholder="1933"
+                    className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Children Picker (Existing + Add New) */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="block text-[11px] font-bold uppercase text-bark-muted">
+                  Children (Link existing relatives or add new)
+                </label>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setNewChildren((prev) => [
+                      ...prev,
+                      { fullName: "", nickname: "", born: "" },
+                    ])
+                  }
+                  className="text-[11px] font-bold text-primary hover:underline"
+                >
+                  + Add new child row
+                </button>
+              </div>
+
+              {/* Selected Existing Children Chips */}
+              {selectedChildIds.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {selectedChildIds.map((cid) => {
+                    const cp = peopleById.get(cid);
+                    if (!cp) return null;
+                    return (
+                      <span
+                        key={cid}
+                        className="inline-flex items-center gap-1 rounded-full bg-white border border-branch-connector px-2.5 py-1 text-xs font-semibold text-primary"
+                      >
+                        {cp.fullName}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectedChildIds((prev) =>
+                              prev.filter((x) => x !== cid)
+                            )
+                          }
+                          className="text-bark-muted hover:text-error"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+
+              <select
+                value={childPickDropdown}
+                onChange={(e) => {
+                  const cid = e.target.value;
+                  if (cid && !selectedChildIds.includes(cid)) {
+                    setSelectedChildIds((prev) => [...prev, cid]);
+                  }
+                  setChildPickDropdown("");
+                }}
+                className="w-full rounded-xl border border-outline-variant bg-white px-3 py-2 text-xs text-primary focus:border-primary focus:outline-none"
+              >
+                <option value="">
+                  Link an existing person from the list as a child…
+                </option>
+                {sortedPeople
+                  .filter(
+                    (p) =>
+                      p.id !== selectedExistingId &&
+                      p.id !== spouseSelector &&
+                      !selectedChildIds.includes(p.id)
+                  )
+                  .map((p) => {
+                    const d = depthMap.get(p.id);
+                    const gLabel =
+                      d !== undefined
+                        ? formatGenerationDepth(d, true)
+                        : "Unlinked";
+                    return (
+                      <option key={p.id} value={p.id}>
+                        {p.fullName} ({gLabel} ·{" "}
+                        {formatPersonYears(p.born, p.died).text})
+                      </option>
+                    );
+                  })}
+              </select>
+
+              {newChildren.map((nc, idx) => (
+                <div
+                  key={idx}
+                  className="grid grid-cols-12 gap-2 items-center bg-white rounded-xl border border-outline-variant p-2"
+                >
+                  <input
+                    type="text"
+                    value={nc.fullName}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setNewChildren((prev) =>
+                        prev.map((row, i) =>
+                          i === idx ? { ...row, fullName: val } : row
+                        )
+                      );
+                    }}
+                    placeholder="Child full name"
+                    className="col-span-6 rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs"
+                  />
+                  <input
+                    type="text"
+                    value={nc.nickname}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setNewChildren((prev) =>
+                        prev.map((row, i) =>
+                          i === idx ? { ...row, nickname: val } : row
+                        )
+                      );
+                    }}
+                    placeholder="Nickname"
+                    className="col-span-3 rounded-lg border border-outline-variant px-2 py-1.5 text-xs"
+                  />
+                  <input
+                    type="text"
+                    value={nc.born}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setNewChildren((prev) =>
+                        prev.map((row, i) =>
+                          i === idx ? { ...row, born: val } : row
+                        )
+                      );
+                    }}
+                    placeholder="Born"
+                    className="col-span-2 rounded-lg border border-outline-variant px-2 py-1.5 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setNewChildren((prev) => prev.filter((_, i) => i !== idx))
+                    }
+                    className="col-span-1 text-center text-sm font-bold text-error"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Section 3: Optional Details (City, Occupation, Handle, Notes) */}
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-bark-muted mb-1">
+                City / Location
+              </label>
+              <input
+                type="text"
+                value={location}
+                onChange={(e) => setLocation(e.target.value)}
+                placeholder="e.g. Quezon City"
+                className="w-full rounded-xl border border-outline-variant bg-white px-3 py-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-bark-muted mb-1">
+                Role / Occupation
+              </label>
+              <input
+                type="text"
+                value={roleOrOccupation}
+                onChange={(e) => setRoleOrOccupation(e.target.value)}
+                placeholder="e.g. Architect"
+                className="w-full rounded-xl border border-outline-variant bg-white px-3 py-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-bark-muted mb-1">
+                Social Handle
+              </label>
+              <input
+                type="text"
+                value={socialHandle}
+                onChange={(e) => setSocialHandle(e.target.value)}
+                placeholder="@handle"
+                className="w-full rounded-xl border border-outline-variant bg-white px-3 py-2 text-xs"
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <label className="block text-[11px] font-bold uppercase text-bark-muted mb-1">
+                Family Notes / Story
+              </label>
+              <textarea
+                rows={2}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Optional notes, oral history, or connection hints if parents aren't linked yet…"
+                className="w-full rounded-xl border border-outline-variant bg-white px-3 py-2 text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-surface-variant">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-full border border-outline-variant bg-white px-4 py-2 text-xs font-semibold text-on-surface-variant"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 rounded-full bg-primary px-6 py-2 text-xs font-bold text-on-primary shadow-sm hover:bg-primary-container disabled:opacity-60"
+            >
+              <span className="material-symbols-outlined text-[16px] text-bronze-burnished">
+                hub
+              </span>
+              {saving ? "Saving & Linking…" : "Save Member & Connections"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

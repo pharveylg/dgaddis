@@ -82,5 +82,5 @@ Open `http://localhost:3000`.
 - `src/lib/family.ts` — Built-in sample family defaults, branch colour palettes, and registration option lists
 - `src/lib/seed.ts` — Initial demo households seeded on a fresh database
 - `src/lib/db.ts` — PostgreSQL (`site_config` + `relatives`) & partial-section merge logic
-- `public/images/` — Default hero portrait (`patriarch-matriarch.jpg`) and reunion cover (`reunion-lodge.jpg`)
+- `public/images/` — Built-in sample demo photos (`sample_001.jpg` through `sample_006.jpg`), clearly badged as `sample_###` and wipeable via `/edit` (**Wipe Demo Data**)
 - `GET /api/health` — Database connectivity & active storage driver check

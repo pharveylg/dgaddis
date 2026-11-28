@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { getSiteConfig } from "@/lib/db";
+import { getSampleImageLabel } from "@/lib/family";
 import { SiteChrome } from "@/components/SiteChrome";
 
 export const dynamic = "force-dynamic";
@@ -9,6 +10,7 @@ export default async function ReunionPage() {
   const config = await getSiteConfig();
   const { family, reunion } = config;
   const isConfirmed = reunion.status === "confirmed";
+  const coverSample = getSampleImageLabel(reunion.coverPhoto);
 
   return (
     <SiteChrome config={config}>
@@ -47,6 +49,11 @@ export default async function ReunionPage() {
             {reunion.editionLabel && (
               <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-primary-fixed">
                 {reunion.editionLabel}
+              </span>
+            )}
+            {coverSample && (
+              <span className="rounded-full bg-black/65 border border-bronze-burnished/60 px-2.5 py-0.5 text-[10px] font-bold text-[#ffddae]">
+                cover: {coverSample}
               </span>
             )}
           </div>

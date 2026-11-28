@@ -5,6 +5,7 @@ import {
   PartialSiteConfig,
   resetSiteConfig,
   updateSiteConfigSection,
+  wipeAllDemoData,
 } from "@/lib/db";
 import { isBranchSlug } from "@/lib/family";
 import { requireWritePasscode } from "@/lib/passcode";
@@ -255,9 +256,15 @@ export async function DELETE(req: NextRequest) {
   if (denied) return denied;
 
   try {
-    const config = await resetSiteConfig();
+    const mode = req.nextUrl.searchParams.get("mode");
+    const config =
+      mode === "wipe" ? await wipeAllDemoData() : await resetSiteConfig();
     revalidateAllPages();
-    return NextResponse.json({ ok: true, config });
+    return NextResponse.json({
+      ok: true,
+      mode: mode === "wipe" ? "wipe" : "restore_demo",
+      config,
+    });
   } catch (err: unknown) {
     return NextResponse.json(
       {
