@@ -10,7 +10,6 @@ import {
   GalleryPhoto,
   normalizeClanSurname,
 } from "@/lib/family";
-import { BotanicalTreeView } from "./BotanicalTreeView";
 import { FlowChartTree } from "./FlowChartTree";
 
 interface FullscreenTreeClientProps {

@@ -10,7 +10,7 @@ import {
   formatFamilyName,
   GalleryPhoto,
 } from "@/lib/family";
-import { BotanicalTreeView } from "./BotanicalTreeView";
+import { FamilyMapGraph } from "./FamilyMapGraph";
 import { FamilyTreeExplorer } from "./FamilyTreeExplorer";
 import { PersonProfileModal } from "./PersonProfileModal";
 import { SmartRelativeModal } from "./SmartRelativeModal";
@@ -189,13 +189,11 @@ export function TreePageInteractiveClient({
       </div>
 
       {viewMode === "botanical" ? (
-        <BotanicalTreeView
-          initialTree={liveTree}
-          branches={branches}
-          gallery={gallery}
+        <FamilyMapGraph
+          tree={liveTree}
           surname={surname}
           forceFitKey={fitTreeKey}
-          onTreeChanged={(nextTree) => setLiveTree(nextTree)}
+          onPersonClick={(id) => setSelectedPersonId(id)}
         />
       ) : (
         <FamilyTreeExplorer

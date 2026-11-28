@@ -21,7 +21,7 @@ import {
   TreeUnion,
 } from "@/lib/family";
 import { Avatar, MourningRibbonSvg } from "./Avatar";
-import { BotanicalTreeView } from "./BotanicalTreeView";
+import { FamilyMapGraph } from "./FamilyMapGraph";
 import { FamilyTreeExplorer } from "./FamilyTreeExplorer";
 import { PersonProfileModal } from "./PersonProfileModal";
 import { SmartRelativeModal } from "./SmartRelativeModal";
@@ -1647,13 +1647,11 @@ export function HomeLineageExperience({
         </div>
 
         {canvasStyle === "botanical" ? (
-          <BotanicalTreeView
-            initialTree={liveTree}
-            branches={branches}
-            gallery={config.gallery}
+          <FamilyMapGraph
+            tree={liveTree}
             surname={family.surname}
             forceFitKey={fitTreeKey}
-            onTreeChanged={(nextTree) => setLiveTree(nextTree)}
+            onPersonClick={(id) => setSelectedPersonId(id)}
           />
         ) : (
           <FamilyTreeExplorer
