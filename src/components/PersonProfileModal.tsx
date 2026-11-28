@@ -11,6 +11,7 @@ import {
   computeGenerationDepthMap,
   CrossClanBridgeMatch,
   FamilyTreeConfig,
+  formatClanName,
   formatGenerationDepth,
   formatPersonYears,
   GalleryPhoto,
@@ -1231,7 +1232,7 @@ export function PersonProfileModal({
                     >
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-bold text-primary">
-                          The {bridge.remoteClanName} Clan
+                          {formatClanName(bridge.remoteClanName, { article: true })}
                         </p>
                         <p className="text-[11px] text-bark-muted leading-snug mt-0.5">
                           {bridge.confidenceLabel} · {bridge.remoteFullName}

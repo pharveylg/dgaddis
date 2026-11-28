@@ -24,6 +24,7 @@ import {
   getDisplayNickname,
   isBranchSlug,
   LODGING_OPTIONS,
+  normalizeClanSurname,
   parseStructuredName,
   SiteConfig,
   sortPeopleChronologically,
@@ -327,7 +328,7 @@ export function RegisterFormClient({
           Step 1 · Link to Family Tree &amp; Household Details
         </span>
         <h2 className="mt-1 font-serif text-xl font-bold text-ink-900">
-          Who is in your {family.surname} household?
+          Who is in your {normalizeClanSurname(family.surname)} household?
         </h2>
         <p className="mt-1 text-xs text-ink-600">
           Select yourself if you are already on the family tree to prevent duplicate entries, or enter your details below to be added automatically.

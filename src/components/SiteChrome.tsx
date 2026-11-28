@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { getMonogram, SiteConfig } from "@/lib/family";
+import { formatClanName, getMonogram, SiteConfig } from "@/lib/family";
 import { useFamilyPasscode } from "@/components/PasscodeProvider";
 import { SmartRelativeModal } from "@/components/SmartRelativeModal";
 import {
@@ -345,7 +345,8 @@ export function SiteChrome({
                 title="Click to edit family identity"
                 className="inline-flex items-center gap-1.5 font-headline-sm text-headline-sm text-primary hover:underline decoration-bronze-burnished underline-offset-4"
               >
-                {family.siteTitle} · The {family.surname} Clan
+                {family.siteTitle} ·{" "}
+                {formatClanName(family.surname, { article: true })}
                 <span className="material-symbols-outlined text-[15px] text-secondary">
                   edit
                 </span>

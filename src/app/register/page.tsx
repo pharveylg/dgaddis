@@ -1,5 +1,6 @@
 import React from "react";
 import { getSiteConfig } from "@/lib/db";
+import { formatFamilyName } from "@/lib/family";
 import { SiteChrome } from "@/components/SiteChrome";
 import { RegisterFormClient } from "@/components/RegisterFormClient";
 
@@ -20,7 +21,7 @@ export default async function RegisterPage({
             Household Registration · No Payment Collected
           </p>
           <h1 className="mt-2 font-serif text-3xl sm:text-4xl font-bold text-ink-900">
-            Join the {config.family.surname} Family Register
+            Join the {formatFamilyName(config.family.surname)} Register
           </h1>
           <p className="mt-2.5 text-sm sm:text-base text-ink-600">
             Add your household to the directory so every branch can stay in

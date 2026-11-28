@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   ClanMetaInfo,
   CrossClanBridgeMatch,
+  formatClanName,
   normalizeClanSlug,
 } from "@/lib/family";
 import { useFamilyPasscode } from "./PasscodeProvider";
@@ -353,9 +354,7 @@ export function ClanSwitcherModal({
                 Active Space · Unlisted Shareable Clan
               </span>
               <h2 className="font-headline-sm text-headline-sm text-primary">
-                {currentName.toLowerCase().includes("clan")
-                  ? currentName
-                  : `The ${currentName} Clan`}
+                {formatClanName(currentName, { article: true })}
               </h2>
             </div>
 
@@ -458,7 +457,7 @@ export function ClanSwitcherModal({
                       >
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-bold text-primary">
-                            The {bc.name} Clan{" "}
+                            {formatClanName(bc.name, { article: true })}{" "}
                             <span className="text-xs font-normal text-bark-muted">
                               (/c/{bc.slug})
                             </span>
@@ -590,7 +589,7 @@ export function ClanSwitcherModal({
                       >
                         <div className="min-w-0">
                           <p className="truncate text-sm font-bold text-primary">
-                            The {rc.name} Clan
+                            {formatClanName(rc.name, { article: true })}
                           </p>
                           <p className="text-[11px] text-bark-muted">
                             /c/{rc.slug}
@@ -833,7 +832,8 @@ export function ClanSwitcherModal({
                 <form onSubmit={handleUpdatePasscode} className="space-y-4">
                   <div className="rounded-2xl border border-secondary-container/70 bg-parchment-surface/70 p-4 space-y-1">
                     <h3 className="text-sm font-bold text-primary">
-                      Change Passcode for The {currentName} Clan
+                      Change Passcode for{" "}
+                      {formatClanName(currentName, { article: true })}
                     </h3>
                     <p className="text-xs text-bark-muted leading-relaxed">
                       Verify your clan owner email address and current passcode

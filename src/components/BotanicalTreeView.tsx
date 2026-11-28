@@ -13,6 +13,7 @@ import {
   getDisplayNickname,
   GalleryPhoto,
   isPersonDeceased,
+  normalizeClanSurname,
   parseBirthYearNum,
   sortChildIdsByBirthYear,
   TreePerson,
@@ -521,7 +522,8 @@ export function BotanicalTreeView({
             <span className="material-symbols-outlined text-[14px] text-secondary">
               park
             </span>
-            {surname} Botanical Lineage · Avatars, Nicknames &amp; Years
+            {normalizeClanSurname(surname)} Botanical Lineage · Avatars,
+            Nicknames &amp; Years
           </span>
           <span className="hidden sm:inline-block rounded-full bg-white/80 px-3 py-1 text-[11px]">
             Tap any medallion to open full profile &amp; edit pencil

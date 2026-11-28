@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   BRANCH_PALETTES,
   BRANCH_ROMAN,
+  normalizeClanSurname,
   BranchConfig,
   BranchSlug,
   computeGenerationDepthMap,
@@ -300,7 +301,7 @@ export function GalleryClient({
               Living Family Archive &amp; Avatar Source
             </span>
             <h1 className="font-display-md text-2xl sm:text-3xl text-primary mt-0.5">
-              {surname} Photo Gallery
+              {normalizeClanSurname(surname)} Photo Gallery
             </h1>
             <p className="text-sm text-bark-muted mt-1 max-w-2xl">
               Upload family gatherings, ancestral heirlooms, homestead memories,
@@ -382,7 +383,7 @@ export function GalleryClient({
             {(["daniel", "miriam", "caleb", "grace"] as BranchSlug[]).map(
               (slug) => (
                 <option key={slug} value={slug}>
-                  Branch {BRANCH_ROMAN[slug]}: {branches[slug].name}
+                  {BRANCH_ROMAN[slug]}: {branches[slug].name}
                 </option>
               )
             )}
@@ -554,7 +555,7 @@ export function GalleryClient({
                   {(["daniel", "miriam", "caleb", "grace"] as BranchSlug[]).map(
                     (slug) => (
                       <option key={slug} value={slug}>
-                        Branch {BRANCH_ROMAN[slug]}: {branches[slug].name}
+                        {BRANCH_ROMAN[slug]}: {branches[slug].name}
                       </option>
                     )
                   )}

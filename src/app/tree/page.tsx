@@ -1,5 +1,6 @@
 import React from "react";
 import { getSiteConfig } from "@/lib/db";
+import { formatClanName } from "@/lib/family";
 import { SiteChrome } from "@/components/SiteChrome";
 import { TreePageInteractiveClient } from "@/components/TreePageInteractiveClient";
 
@@ -38,7 +39,7 @@ export default async function FullBotanicalTreePage() {
                 >
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-bold text-primary">
-                      The {bridge.remoteClanName} Clan
+                      {formatClanName(bridge.remoteClanName, { article: true })}
                     </p>
                     <p className="text-[11px] text-bark-muted leading-snug mt-0.5 line-clamp-2">
                       {bridge.localFullName} ↔ {bridge.remoteFullName} (

@@ -16,11 +16,14 @@ import {
   detectCrossClanBridges,
   FamilyIdentity,
   FamilyTreeConfig,
+  formatClanName,
+  formatFamilyName,
   FoundersConfig,
   GalleryCategory,
   GalleryPhoto,
   isBranchSlug,
   normalizeClanSlug,
+  normalizeClanSurname,
   parseStructuredName,
   PersonBranch,
   ReunionConfig,
@@ -934,7 +937,7 @@ export async function getAllClanConfigsForBridges(): Promise<
     }> = [
       {
         slug: "default",
-        name: `${defCfg.family.surname} Clan`,
+        name: formatClanName(defCfg.family.surname),
         ownerEmail: "",
         config: defCfg,
       },
@@ -944,7 +947,7 @@ export async function getAllClanConfigsForBridges(): Promise<
       const cfg = mergeWithDefaults((row.config as PartialSiteConfig) || null);
       out.push({
         slug,
-        name: String(row.name || `${cfg.family.surname} Clan`),
+        name: formatClanName(row.name || cfg.family.surname),
         ownerEmail: String(row.owner_email || ""),
         config: cfg,
       });
@@ -962,7 +965,7 @@ export async function getAllClanConfigsForBridges(): Promise<
   }> = [
     {
       slug: "default",
-      name: `${defCfg.family.surname} Clan`,
+      name: formatClanName(defCfg.family.surname),
       ownerEmail: store.defaultClanOwnerEmail || "",
       config: defCfg,
     },
@@ -972,7 +975,7 @@ export async function getAllClanConfigsForBridges(): Promise<
     const cfg = mergeWithDefaults(rec.config);
     out.push({
       slug,
-      name: rec.name || `${cfg.family.surname} Clan`,
+      name: formatClanName(rec.name || cfg.family.surname),
       ownerEmail: rec.ownerEmail || "",
       config: cfg,
     });
@@ -1088,7 +1091,9 @@ export async function createClanSpace(input: {
   matriarchMiddleName?: string;
   matriarchLastName?: string;
 }): Promise<{ clan: ClanMetaInfo; config: SiteConfig }> {
-  const surname = input.surname.trim() || "Our Family";
+  // Normalize once here so every derived label ("X Clan", "X Family Gathering", "X ClanRoots")
+  // is built from a clean stem and can never render "Clan Clan" / "Family Family".
+  const surname = normalizeClanSurname(input.surname) || "Our Family";
   const ownerEmail = input.ownerEmail.trim().toLowerCase();
   const baseSlug = normalizeClanSlug(input.slug || surname);
   if (baseSlug === "default") {
@@ -1190,14 +1195,14 @@ export async function createClanSpace(input: {
     },
     reunion: {
       ...blank.reunion,
-      theme: `${surname} Family Gathering`,
+      theme: `${formatFamilyName(surname)} Gathering`,
       coordinatorEmail: ownerEmail,
       reunionEmail: ownerEmail,
     },
     gallery: [],
   };
 
-  const clanDisplayName = `${surname} Clan`;
+  const clanDisplayName = formatClanName(surname);
   const pool = getPool();
 
   if (pool) {
@@ -1373,7 +1378,7 @@ export async function getSiteConfig(explicitClanSlug?: string): Promise<SiteConf
 
   cfg.clan = {
     slug: activeSlug,
-    name: matched.name || `${cfg.family.surname} Clan`,
+    name: formatClanName(matched.name || cfg.family.surname),
     ownerEmail: matched.ownerEmail,
     isDefault: activeSlug === "default",
   };
@@ -1406,7 +1411,7 @@ export async function updateSiteConfigSection(
           (currentRes.rows[0].config as PartialSiteConfig) || null;
         const mergedOverride = mergePartialOverrides(existing, partial);
         const nextName = mergedOverride.family?.surname
-          ? `${mergedOverride.family.surname} Clan`
+          ? formatClanName(mergedOverride.family.surname)
           : String(currentRes.rows[0].name);
         await pool.query(
           "UPDATE clan_spaces SET config = $1::jsonb, name = $2, updated_at = NOW() WHERE slug = $3",
@@ -1420,7 +1425,7 @@ export async function updateSiteConfigSection(
       if (rec) {
         rec.config = mergePartialOverrides(rec.config, partial);
         if (rec.config.family?.surname) {
-          rec.name = `${rec.config.family.surname} Clan`;
+          rec.name = formatClanName(rec.config.family.surname);
         }
         rec.updatedAt = new Date().toISOString();
         await writeLocalStore(store);

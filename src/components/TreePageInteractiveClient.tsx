@@ -7,6 +7,7 @@ import {
   BranchSlug,
   CrossClanBridgeMatch,
   FamilyTreeConfig,
+  formatFamilyName,
   GalleryPhoto,
 } from "@/lib/family";
 import { BotanicalTreeView } from "./BotanicalTreeView";
@@ -102,7 +103,7 @@ export function TreePageInteractiveClient({
             Screen-Sensitive Lineage View
           </span>
           <h1 className="font-display-md text-2xl sm:text-3xl text-primary mt-0.5">
-            The {surname} Family Tree
+            {formatFamilyName(surname, { article: true })} Tree
           </h1>
           <p className="text-sm text-bark-muted mt-1 max-w-2xl">
             Automatically defaults to Mobile Cards on phones and Botanical Tree

@@ -8,6 +8,8 @@ import {
   computeDynamicBranches,
   computeUnlinkedPeople,
   FamilyTreeConfig,
+  formatClanName,
+  formatFamilyName,
   formatPersonYears,
   getDisplayNickname,
   getInitials,
@@ -291,7 +293,7 @@ export function HomeLineageExperience({
                 />
                 <div>
                   <span className="font-label-sm text-[10px] font-bold uppercase tracking-widest text-secondary">
-                    The {family.surname} Clan
+                    {formatClanName(family.surname, { article: true })}
                   </span>
                   <h2 className="font-headline-md text-xl sm:text-2xl font-bold text-primary leading-tight">
                     What would you like to do?
@@ -416,7 +418,8 @@ export function HomeLineageExperience({
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div>
               <span className="text-[11px] font-bold uppercase tracking-widest text-secondary">
-                Quick Start · The {family.surname} Clan
+                Quick Start ·{" "}
+                {formatClanName(family.surname, { article: true })}
               </span>
               <h2 className="font-headline-sm text-base sm:text-lg font-bold text-primary">
                 What would you like to do today?
@@ -513,7 +516,8 @@ export function HomeLineageExperience({
                   park
                 </span>
                 <span className="font-label-sm text-label-sm uppercase tracking-wider text-secondary">
-                  Centennial Lineage Record · The {family.surname} Family
+                  Centennial Lineage Record ·{" "}
+                  {formatFamilyName(family.surname, { article: true })}
                 </span>
                 <span className="material-symbols-outlined text-[13px] text-secondary opacity-75 group-hover:opacity-100">
                   edit
@@ -1637,7 +1641,8 @@ export function HomeLineageExperience({
             <div className="mt-4 grid gap-6 lg:grid-cols-12 lg:items-end">
               <div className="lg:col-span-5">
                 <h2 className="font-headline-md text-headline-md text-on-primary">
-                  {reunion.theme || `${family.surname} Family Gathering`}
+                  {reunion.theme ||
+                    `${formatFamilyName(family.surname)} Gathering`}
                 </h2>
                 <Link
                   href="/edit/reunion"

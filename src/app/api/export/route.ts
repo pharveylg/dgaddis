@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { ACTIVE_CLAN_COOKIE, getSiteConfig, listRelatives } from "@/lib/db";
 import {
   computeGenerationDepthMap,
+  formatClanName,
   formatGenerationDepth,
   normalizeClanSlug,
   parseStructuredName,
@@ -52,7 +53,7 @@ export async function GET(req: NextRequest) {
       const payload = {
         exportedAt: new Date().toISOString(),
         clanSlug: activeSlug,
-        clanName: config.clan?.name || `${config.family.surname} Clan`,
+        clanName: formatClanName(config.clan?.name || config.family.surname),
         family: config.family,
         founders: config.founders,
         reunion: config.reunion,

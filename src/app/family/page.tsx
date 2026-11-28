@@ -1,5 +1,6 @@
 import React from "react";
 import { getSiteConfig, listRelatives } from "@/lib/db";
+import { normalizeClanSurname } from "@/lib/family";
 import { SiteChrome } from "@/components/SiteChrome";
 import { DirectoryClient } from "@/components/DirectoryClient";
 
@@ -25,7 +26,7 @@ export default async function FamilyDirectoryPage() {
               </span>
             </div>
             <h1 className="font-headline-lg text-headline-lg sm:text-display-hero text-primary tracking-tight">
-              The {config.family.surname} Directory
+              The {normalizeClanSurname(config.family.surname)} Directory
             </h1>
             <p className="mt-1.5 font-body-md text-body-md text-bark-muted leading-relaxed">
               Every registered household across our 1st Generation branches.

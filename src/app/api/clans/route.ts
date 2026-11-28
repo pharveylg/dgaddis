@@ -8,7 +8,7 @@ import {
   getSiteConfig,
   updateClanOwnerPasscode,
 } from "@/lib/db";
-import { normalizeClanSlug } from "@/lib/family";
+import { formatClanName, normalizeClanSlug } from "@/lib/family";
 import {
   getClanExpectedVerifier,
   getClanPasscodeCookieName,
@@ -58,7 +58,7 @@ export async function GET(req: NextRequest) {
         ok: true,
         activeClan: {
           slug: activeCfg.clan?.slug || "default",
-          name: activeCfg.clan?.name || `${activeCfg.family.surname} Clan`,
+          name: formatClanName(activeCfg.clan?.name || activeCfg.family.surname),
           maskedOwnerEmail: maskEmail(activeCfg.clan?.ownerEmail || ""),
           isDefault: Boolean(activeCfg.clan?.isDefault),
           sharePath:

@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { getSiteConfig } from "@/lib/db";
-import { getSampleImageLabel } from "@/lib/family";
+import { formatClanName, getSampleImageLabel } from "@/lib/family";
 import { SiteChrome } from "@/components/SiteChrome";
 
 export const dynamic = "force-dynamic";
@@ -59,7 +59,7 @@ export default async function ReunionPage() {
           </div>
 
           <h1 className="mt-4 font-headline-lg text-headline-lg sm:text-display-hero text-white tracking-tight">
-            {family.surname} Clan Reunion
+            {formatClanName(family.surname)} Reunion
           </h1>
 
           {reunion.theme && (

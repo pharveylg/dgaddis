@@ -12,6 +12,7 @@ import {
   formatPersonYears,
   getDisplayNickname,
   isPersonDeceased,
+  normalizeClanSurname,
   parseBirthYearNum,
   sortChildIdsByBirthYear,
   sortPeopleChronologically,
@@ -375,7 +376,7 @@ export function FamilyTreeExplorer({
             </span>
           </div>
           <h3 className="mt-0.5 font-headline-md text-headline-md text-primary">
-            The Expanded {surname} Tree
+            The Expanded {normalizeClanSurname(surname)} Tree
           </h3>
         </div>
 

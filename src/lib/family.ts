@@ -1186,6 +1186,77 @@ export function normalizeClanSlug(raw: string | undefined | null): string {
 }
 
 /**
+ * Words that, when trailing a clan name, are redundant because the UI already appends them.
+ * Stripped by `normalizeClanSurname` so `"Dela Cruz Clan"` and `"Dela Cruz"` are the same clan.
+ */
+const REDUNDANT_CLAN_SUFFIX_WORDS = ["clan", "clans", "family", "families"];
+
+/**
+ * Reduces any clan name / surname input down to its bare surname stem, so callers can safely
+ * append " Clan" exactly once and never render "Clan Clan" or "Family Family".
+ *
+ * - Strips leading articles ("The", "Ang", "Mga").
+ * - Strips trailing redundant nouns, repeated as often as they appear:
+ *   "Dela Cruz Clan Clan" -> "Dela Cruz".
+ * - Never strips a lone word (a surname that IS "Clan" is left alone).
+ */
+export function normalizeClanSurname(raw: string | undefined | null): string {
+  let val = (raw || "").trim();
+  if (!val) return "";
+
+  // Remove leading articles, repeatedly ("The Mga ..." -> "...")
+  for (;;) {
+    const next = val.replace(/^(the|ang|mga|ng)\s+/i, "");
+    if (next === val) break;
+    val = next;
+  }
+
+  // Remove trailing redundant nouns, repeatedly ("Dela Cruz Clan Clan" -> "Dela Cruz")
+  for (;;) {
+    const words = val.split(/\s+/).filter(Boolean);
+    if (words.length <= 1) break;
+    const lastWord = words[words.length - 1]
+      .toLowerCase()
+      .replace(/[^a-z]/g, "");
+    if (!REDUNDANT_CLAN_SUFFIX_WORDS.includes(lastWord)) break;
+    words.pop();
+    val = words.join(" ").trim();
+  }
+
+  return val.replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Renders a clan name for display with exactly ONE trailing "Clan".
+ * Safe to call with a raw surname ("Dela Cruz"), an already-suffixed name ("Dela Cruz Clan"),
+ * or a doubled-up legacy value ("Dela Cruz Clan Clan").
+ */
+export function formatClanName(
+  raw: string | undefined | null,
+  opts: { article?: boolean; fallback?: string } = {}
+): string {
+  const stem =
+    normalizeClanSurname(raw) || normalizeClanSurname(opts.fallback) || "Primary";
+  const display = `${stem} Clan`;
+  return opts.article ? `The ${display}` : display;
+}
+
+/**
+ * Renders a family/household label with exactly ONE trailing "Family" — same de-duplication rules
+ * as `formatClanName`, for copy like "The Dela Cruz Family" or "Dela Cruz Family Gathering".
+ */
+export function formatFamilyName(
+  raw: string | undefined | null,
+  opts: { article?: boolean; fallback?: string } = {}
+): string {
+  const stem =
+    normalizeClanSurname(raw) || normalizeClanSurname(opts.fallback) || "";
+  if (!stem) return opts.article ? "The Family" : "Family";
+  const display = `${stem} Family`;
+  return opts.article ? `The ${display}` : display;
+}
+
+/**
  * Detects cross-clan member links & intermarriage bridges between a target clan and other clans!
  * Uses separate `firstName`, `middleName` (maternal/maiden surname), and `lastName` fields:
  * 1. `exact_member`: Same person appears in both clans (matching firstName + lastName or maiden swap, with compatible birth year).
