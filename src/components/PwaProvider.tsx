@@ -82,17 +82,18 @@ export function PwaProvider() {
       {/* Subtle Install App Floating Banner (when browser offers PWA install) */}
       {deferredPrompt && !isInstalled && !dismissedInstall && (
         <div className="fixed bottom-20 lg:bottom-6 right-4 z-40 max-w-xs rounded-2xl border border-secondary-container bg-surface-container-lowest p-3.5 shadow-xl flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-primary-container text-bronze-burnished flex items-center justify-center shrink-0">
-            <span className="material-symbols-outlined text-[20px]">
-              install_mobile
-            </span>
-          </div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/icons/icon-192.png"
+            alt="ClanRoots"
+            className="w-10 h-10 rounded-xl shadow-xs shrink-0 object-cover"
+          />
           <div className="min-w-0 flex-1">
             <p className="font-title-md text-xs font-bold text-primary">
               Install ClanRoots App
             </p>
             <p className="text-[11px] text-bark-muted leading-tight">
-              Add to your home screen or desktop for offline access.
+              Connected by roots, united by history.
             </p>
           </div>
           <div className="flex items-center gap-1 shrink-0">

@@ -314,8 +314,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
     generationsCount: 3, // 3 descendant generations beneath the Root / Progenitors
     grandchildrenCount: 32,
     greatGrandchildrenCount: 85,
-    motto:
-      "Follow the sacred lineage from our Progenitors Marcelo & Engracia across every generation — one root, many branches.",
+    motto: "Connected by roots, united by history.",
     heroPortrait: "/images/sample_001.jpg",
   },
   founders: {
@@ -1952,8 +1951,7 @@ export function createBlankWipedConfig(): SiteConfig {
       generationsCount: 1,
       grandchildrenCount: 0,
       greatGrandchildrenCount: 0,
-      motto:
-        "Click Edit to record your family motto, ancestral origin, and Progenitors.",
+      motto: "Connected by roots, united by history.",
       heroPortrait: "",
     },
     founders: {

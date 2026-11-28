@@ -21,11 +21,26 @@ export async function generateMetadata(): Promise<Metadata> {
   }
   return {
     title: {
-      default: `${config.family.siteTitle} · ${config.family.surname} Lineage & Branches`,
+      default: `${config.family.siteTitle} · Connected by roots, united by history.`,
       template: `%s · ${config.family.siteTitle}`,
     },
-    description: `${config.family.siteTitle} (${config.family.origin}) — ${config.family.generationsCount} living generations, interactive family branches, household directory and reunion updates.`,
+    description: `Connected by roots, united by history. ${config.family.siteTitle} (${config.family.origin}) — ${config.family.generationsCount} living generations, interactive family branches, household directory and reunion updates.`,
     manifest: "/manifest.webmanifest",
+    icons: {
+      icon: [
+        { url: "/icons/favicon-64.png", sizes: "64x64", type: "image/png" },
+        { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+        { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+      ],
+      apple: [
+        {
+          url: "/icons/apple-touch-icon.png",
+          sizes: "180x180",
+          type: "image/png",
+        },
+      ],
+      shortcut: ["/icons/favicon-64.png"],
+    },
     appleWebApp: {
       capable: true,
       statusBarStyle: "default",

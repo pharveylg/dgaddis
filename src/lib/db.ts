@@ -1071,7 +1071,7 @@ export async function createClanSpace(input: {
       siteTitle: `${surname} ClanRoots`,
       surname,
       origin: input.origin?.trim() || "Ancestral Origin (Click Edit to Set)",
-      motto: `Preserving the ${surname} lineage across generations.`,
+      motto: "Connected by roots, united by history.",
     },
     founders: {
       patriarch: {

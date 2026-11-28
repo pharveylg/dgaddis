@@ -26,6 +26,7 @@ interface BotanicalTreeViewProps {
   branches: Record<BranchSlug, BranchConfig>;
   gallery: GalleryPhoto[];
   surname: string;
+  forceFitKey?: number;
   onTreeChanged?: (nextTree: FamilyTreeConfig) => void;
 }
 
@@ -71,6 +72,7 @@ export function BotanicalTreeView({
   branches,
   gallery,
   surname,
+  forceFitKey = 0,
   onTreeChanged,
 }: BotanicalTreeViewProps) {
   const [liveTree, setLiveTree] = useState<FamilyTreeConfig>(initialTree);
@@ -282,24 +284,34 @@ export function BotanicalTreeView({
     const avail =
       (containerWidth ??
         canvasWrapRef.current?.clientWidth ??
-        (typeof window !== "undefined" ? window.innerWidth - 40 : 1024)) - 24;
+        (typeof window !== "undefined" ? window.innerWidth - 32 : 1024)) - 20;
     if (avail <= 0 || layout.canvasWidth <= avail) return 1;
-    // Scale down smoothly to fit screen width (down to 0.42x on narrow phones)
-    return Math.max(0.42, Math.min(1, Number((avail / layout.canvasWidth).toFixed(2))));
+    // Scale down smoothly so the entire clan tree fits inside any mobile screen width without horizontal scrolling!
+    return Math.max(0.16, Math.min(1, Number((avail / layout.canvasWidth).toFixed(3))));
   };
 
-  // Screen-sensitive auto-fit: fit the botanical tree into the viewport on load & resize
+  // Screen-sensitive auto-fit: fit the botanical tree into the viewport on load, resize, or explicit "Fit to Screen" request
   useEffect(() => {
-    if (!layout || userAdjustedZoomRef.current) return;
+    if (!layout) return;
+    if (forceFitKey > 0) {
+      userAdjustedZoomRef.current = false;
+      setBranchHeadFilter("all");
+    }
+    if (userAdjustedZoomRef.current) return;
     const applyFit = () => {
       if (userAdjustedZoomRef.current) return;
       setZoom(computeAutoFitZoom());
     };
+    // Measure immediately and once more after layout frame so container clientWidth is exact
     applyFit();
+    const raf = requestAnimationFrame(applyFit);
     window.addEventListener("resize", applyFit);
-    return () => window.removeEventListener("resize", applyFit);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", applyFit);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layout]);
+  }, [layout, forceFitKey]);
 
   function renderCompactMemberMedallion(person: TreePerson, isRoot = false) {
     const nickname = getDisplayNickname(person);
@@ -399,7 +411,7 @@ export function BotanicalTreeView({
               aria-label="Zoom out"
               onClick={() => {
                 userAdjustedZoomRef.current = true;
-                setZoom((z) => Math.max(0.4, Number((z - 0.1).toFixed(2))));
+                setZoom((z) => Math.max(0.16, Number((z - 0.08).toFixed(2))));
               }}
               className="w-7 h-7 rounded-full flex items-center justify-center text-primary hover:bg-surface-container"
             >
@@ -435,14 +447,15 @@ export function BotanicalTreeView({
             type="button"
             onClick={() => {
               userAdjustedZoomRef.current = false;
-              setZoom(computeAutoFitZoom());
+              setBranchHeadFilter("all");
+              setTimeout(() => setZoom(computeAutoFitZoom()), 0);
             }}
-            className="inline-flex items-center gap-1 rounded-full border border-outline-variant bg-surface-container-lowest px-3 py-1.5 font-label-md text-label-md text-primary hover:bg-surface-container transition"
+            className="inline-flex items-center gap-1 rounded-full bg-secondary-fixed/80 border border-secondary-container px-3 py-1.5 font-label-md text-label-md text-on-secondary-fixed-variant font-bold hover:bg-secondary-fixed transition"
           >
-            <span className="material-symbols-outlined text-[15px] text-secondary">
+            <span className="material-symbols-outlined text-[15px]">
               fit_screen
             </span>
-            Fit Screen
+            Full Tree · Fit Screen
           </button>
 
           <Link

@@ -36,6 +36,7 @@ export function TreePageInteractiveClient({
   }, [initialTree]);
 
   const [viewMode, setViewMode] = useState<"botanical" | "cards">("botanical");
+  const [fitTreeKey, setFitTreeKey] = useState(0);
   const userToggledViewRef = useRef(false);
 
   // Default to mobile-fitted Cards view on phones (< 768px) unless user explicitly picks Botanical
@@ -69,41 +70,58 @@ export function TreePageInteractiveClient({
           </p>
         </div>
 
-        <div className="inline-flex self-start sm:self-auto rounded-full border border-surface-variant bg-surface-container-low p-1 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              userToggledViewRef.current = true;
-              setViewMode("cards");
-            }}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-              viewMode === "cards"
-                ? "bg-primary text-on-primary shadow-xs"
-                : "text-on-surface-variant hover:text-primary"
-            }`}
-          >
-            <span className="material-symbols-outlined text-[16px]">
-              view_agenda
-            </span>
-            Mobile / Cards
-          </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => {
               userToggledViewRef.current = true;
               setViewMode("botanical");
+              setFitTreeKey((k) => k + 1);
             }}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-              viewMode === "botanical"
-                ? "bg-primary text-on-primary shadow-xs"
-                : "text-on-surface-variant hover:text-primary"
-            }`}
+            className="inline-flex items-center gap-1.5 rounded-full bg-secondary-fixed/85 border border-secondary-container px-3.5 py-2 text-xs font-bold text-on-secondary-fixed-variant shadow-xs hover:bg-secondary-fixed transition"
           >
             <span className="material-symbols-outlined text-[16px]">
-              park
+              fit_screen
             </span>
-            Botanical Tree
+            View Full Tree (Fit to Screen)
           </button>
+
+          <div className="inline-flex rounded-full border border-surface-variant bg-surface-container-low p-1">
+            <button
+              type="button"
+              onClick={() => {
+                userToggledViewRef.current = true;
+                setViewMode("cards");
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                viewMode === "cards"
+                  ? "bg-primary text-on-primary shadow-xs"
+                  : "text-on-surface-variant hover:text-primary"
+              }`}
+            >
+              <span className="material-symbols-outlined text-[16px]">
+                view_agenda
+              </span>
+              Mobile / Cards
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                userToggledViewRef.current = true;
+                setViewMode("botanical");
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                viewMode === "botanical"
+                  ? "bg-primary text-on-primary shadow-xs"
+                  : "text-on-surface-variant hover:text-primary"
+              }`}
+            >
+              <span className="material-symbols-outlined text-[16px]">
+                park
+              </span>
+              Botanical Tree
+            </button>
+          </div>
         </div>
       </div>
 
@@ -113,6 +131,7 @@ export function TreePageInteractiveClient({
           branches={branches}
           gallery={gallery}
           surname={surname}
+          forceFitKey={fitTreeKey}
           onTreeChanged={(nextTree) => setLiveTree(nextTree)}
         />
       ) : (

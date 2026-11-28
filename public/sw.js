@@ -1,15 +1,13 @@
-const CACHE_NAME = "clanroots-pwa-v1";
+const CACHE_NAME = "clanroots-pwa-v2";
 const PRECACHE_ASSETS = [
   "/",
   "/family",
   "/reunion",
   "/register",
-  "/images/patriarch-matriarch.jpg",
-  "/images/reunion-lodge.jpg",
-  "/images/branch-antonio.jpg",
-  "/images/branch-beatriz.jpg",
-  "/images/branch-carlos.jpg",
-  "/images/branch-elena.jpg",
+  "/icons/icon-192.png",
+  "/icons/icon-512.png",
+  "/icons/apple-touch-icon.png",
+  "/icons/logo-128.png",
 ];
 
 self.addEventListener("install", (event) => {

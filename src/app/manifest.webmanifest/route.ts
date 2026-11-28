@@ -10,7 +10,7 @@ export async function GET() {
   const manifest = {
     name: `${family.siteTitle} · The ${family.surname} Lineage`,
     short_name: family.siteTitle,
-    description: `${family.siteTitle} (${family.origin}) — ${family.generationsCount} living generations, interactive family tree, household directory and reunion updates.`,
+    description: `Connected by roots, united by history. ${family.siteTitle} (${family.origin}) — ${family.generationsCount} living generations, interactive family tree, household directory and reunion updates.`,
     start_url: "/",
     scope: "/",
     display: "standalone",
@@ -20,13 +20,13 @@ export async function GET() {
     categories: ["lifestyle", "social", "reference"],
     icons: [
       {
-        src: "/icon-192",
+        src: "/icons/icon-192.png",
         sizes: "192x192",
         type: "image/png",
         purpose: "any maskable",
       },
       {
-        src: "/icon-512",
+        src: "/icons/icon-512.png",
         sizes: "512x512",
         type: "image/png",
         purpose: "any maskable",

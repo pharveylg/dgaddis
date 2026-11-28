@@ -89,12 +89,15 @@ export function SiteChrome({
           <div className="flex items-center gap-2 sm:gap-space-sm min-w-0 flex-1">
             <Link
               href="/"
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-primary-container flex items-center justify-center flex-shrink-0 shadow-[0_2px_6px_rgba(24,59,49,0.18)] hover:opacity-95 transition"
-              title="Back to ClanRoots Home"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden bg-primary-container flex items-center justify-center flex-shrink-0 shadow-[0_2px_6px_rgba(24,59,49,0.18)] hover:opacity-95 transition"
+              title="Back to ClanRoots Home — Connected by roots, united by history."
             >
-              <span className="text-bronze-burnished font-headline-sm text-base sm:text-headline-sm italic leading-none select-none">
-                {monogram}
-              </span>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/icons/logo-128.png"
+                alt={monogram}
+                className="w-full h-full object-cover"
+              />
             </Link>
 
             <div className="flex flex-col min-w-0 flex-1">
@@ -312,7 +315,8 @@ export function SiteChrome({
                 </span>
               </Link>
               <p className="font-label-sm text-label-sm uppercase tracking-wider text-bark-muted mt-0.5">
-                Est. {family.establishedYear} • {family.origin}
+                Connected by roots, united by history. · Est.{" "}
+                {family.establishedYear} • {family.origin}
               </p>
               <Link
                 href="/edit/family"

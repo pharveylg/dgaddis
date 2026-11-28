@@ -77,6 +77,7 @@ export function HomeLineageExperience({
   const [canvasStyle, setCanvasStyle] = useState<"botanical" | "cards">(
     "botanical"
   );
+  const [fitTreeKey, setFitTreeKey] = useState(0);
   const userToggledCanvasRef = React.useRef(false);
 
   // Default to mobile-friendly Detailed Cards view on phone screens (< 768px) unless the user explicitly toggled views
@@ -279,6 +280,10 @@ export function HomeLineageExperience({
             <h1 className="font-headline-lg text-headline-lg sm:text-display-hero text-primary tracking-tight">
               Our Family Branches
             </h1>
+
+            <p className="mt-1 font-headline-sm text-sm sm:text-base italic text-secondary">
+              “Connected by roots, united by history.”
+            </p>
 
             <p className="font-body-md text-body-md sm:text-body-lg text-bark-muted mt-1.5 max-w-2xl leading-relaxed">
               Tracing our <strong>Progenitors</strong>{" "}
@@ -1079,41 +1084,58 @@ export function HomeLineageExperience({
             </p>
           </div>
 
-          <div className="inline-flex rounded-full border border-surface-variant bg-surface-container-low p-1">
-            <button
-              type="button"
-              onClick={() => {
-                userToggledCanvasRef.current = true;
-                setCanvasStyle("cards");
-              }}
-              className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold transition ${
-                canvasStyle === "cards"
-                  ? "bg-primary text-on-primary shadow-xs"
-                  : "text-on-surface-variant hover:text-primary"
-              }`}
-            >
-              <span className="material-symbols-outlined text-[15px]">
-                view_agenda
-              </span>
-              Mobile / Cards
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => {
                 userToggledCanvasRef.current = true;
                 setCanvasStyle("botanical");
+                setFitTreeKey((k) => k + 1);
               }}
-              className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold transition ${
-                canvasStyle === "botanical"
-                  ? "bg-primary text-on-primary shadow-xs"
-                  : "text-on-surface-variant hover:text-primary"
-              }`}
+              className="inline-flex items-center gap-1 rounded-full bg-secondary-fixed/85 border border-secondary-container px-3 py-1.5 text-xs font-bold text-on-secondary-fixed-variant shadow-xs hover:bg-secondary-fixed transition"
             >
               <span className="material-symbols-outlined text-[15px]">
-                park
+                fit_screen
               </span>
-              Botanical Tree
+              View Full Tree (Fit to Screen)
             </button>
+
+            <div className="inline-flex rounded-full border border-surface-variant bg-surface-container-low p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  userToggledCanvasRef.current = true;
+                  setCanvasStyle("cards");
+                }}
+                className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                  canvasStyle === "cards"
+                    ? "bg-primary text-on-primary shadow-xs"
+                    : "text-on-surface-variant hover:text-primary"
+                }`}
+              >
+                <span className="material-symbols-outlined text-[15px]">
+                  view_agenda
+                </span>
+                Mobile / Cards
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  userToggledCanvasRef.current = true;
+                  setCanvasStyle("botanical");
+                }}
+                className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                  canvasStyle === "botanical"
+                    ? "bg-primary text-on-primary shadow-xs"
+                    : "text-on-surface-variant hover:text-primary"
+                }`}
+              >
+                <span className="material-symbols-outlined text-[15px]">
+                  park
+                </span>
+                Botanical Tree
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1123,6 +1145,7 @@ export function HomeLineageExperience({
             branches={branches}
             gallery={config.gallery}
             surname={family.surname}
+            forceFitKey={fitTreeKey}
             onTreeChanged={(nextTree) => setLiveTree(nextTree)}
           />
         ) : (
@@ -1260,15 +1283,24 @@ export function HomeLineageExperience({
             </span>
             <span className="hidden sm:inline">Register</span>
           </Link>
-          <Link
-            href="/tree"
-            className="h-12 px-space-md rounded-full bg-surface-container-lowest border border-outline-variant text-primary shadow-md font-label-lg text-label-lg flex items-center justify-center gap-1.5 hover:bg-surface-container-low active:scale-[0.98] transition-all"
+          <button
+            type="button"
+            onClick={() => {
+              userToggledCanvasRef.current = true;
+              setCanvasStyle("botanical");
+              setFitTreeKey((k) => k + 1);
+              document
+                .getElementById("canvas")
+                ?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }}
+            title="View Full Tree (Fit to Screen)"
+            className="h-12 px-3.5 rounded-full bg-secondary-fixed border border-secondary-container text-on-secondary-fixed-variant shadow-md font-label-md text-xs font-bold flex items-center justify-center gap-1 hover:bg-secondary-container active:scale-[0.98] transition-all"
           >
-            <span className="material-symbols-outlined text-[20px] text-secondary">
-              park
+            <span className="material-symbols-outlined text-[18px]">
+              fit_screen
             </span>
-            <span>Tree</span>
-          </Link>
+            <span>Full Tree</span>
+          </button>
         </div>
       </div>
 
