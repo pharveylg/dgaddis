@@ -16,10 +16,10 @@ import {
  * Two link styles, and they always mean different things:
  *
  *  - BLOOD line (crimson, orthogonal elbows, a dot where it meets a child):
- *    joins a couple's union to each of their biological children. It starts at
- *    the middle of the union link — not at the bottom of either partner's card —
- *    so a child is always attached to the couple's marriage, and a single
- *    parent's child is attached to that parent directly.
+ *    a couple's descent starts at the middle of their union link and ends on the
+ *    card of each biological child. The start is the couple (both parents); the
+ *    end is the child themselves, never the child's spouse. When that child grows
+ *    up and has a family of their own, their descent starts from THEIR union.
  *
  *  - SPOUSE link (gold, doubled, with a diamond at its midpoint): runs ONLY
  *    between the two partners in a union and stops at their cards. It never
@@ -339,27 +339,28 @@ export function FlowChartTree({
   }
 
   // Bus → child: down the child's centre line into the top edge of its card.
-  // Where a child's descent terminates. A child who has a partner of their own is
-  // reached at their UNION, not at a card: the line runs down the gap between the
-  // two cards and stops at the middle of the spouse link, so every generation is
-  // entered through the couple rather than through one partner. A child with no
-  // partner has no union, so their line lands on their own card.
-  function childAttachY(child: FlowNode) {
-    return child.personB ? child.y + CARD_H / 2 : child.y;
+  // A descent always terminates on the BIOLOGICAL CHILD'S OWN CARD — that is who
+  // the blood relationship belongs to. When the child has a partner, they are the
+  // left-hand (personA) card of the couple and the partner sits beside them by
+  // marriage, so the line is aimed at their card, not at the gap between the two
+  // cards and not at the spouse link.
+  function childAnchorX(child: FlowNode) {
+    return child.personB ? child.x - CARD_W / 2 - COUPLE_GAP / 2 : child.x;
   }
 
   function busToChild(busX: number, busY: number, child: FlowNode) {
-    const targetY = childAttachY(child);
-    const r = Math.min(14, Math.abs(child.x - busX) / 2, Math.abs(targetY - busY));
-    const dir = child.x > busX ? 1 : -1;
-    if (Math.abs(child.x - busX) < 0.5) {
-      return `M ${busX} ${busY} L ${child.x} ${targetY}`;
+    const targetX = childAnchorX(child);
+    const targetY = child.y;
+    const r = Math.min(14, Math.abs(targetX - busX) / 2, Math.abs(targetY - busY));
+    const dir = targetX > busX ? 1 : -1;
+    if (Math.abs(targetX - busX) < 0.5) {
+      return `M ${busX} ${busY} L ${targetX} ${targetY}`;
     }
     return [
       `M ${busX} ${busY}`,
       `L ${busX + dir * r} ${busY}`,
-      `Q ${child.x} ${busY} ${child.x} ${busY + r}`,
-      `L ${child.x} ${targetY}`,
+      `Q ${targetX} ${busY} ${targetX} ${busY + r}`,
+      `L ${targetX} ${targetY}`,
     ].join(" ");
   }
 
@@ -533,7 +534,7 @@ export function FlowChartTree({
                 />
                 {node.children.length > 1 ? (
                   <path
-                    d={`M ${first.x} ${busY} L ${last.x} ${busY}`}
+                    d={`M ${childAnchorX(first)} ${busY} L ${childAnchorX(last)} ${busY}`}
                     fill="none"
                     stroke={BLOOD}
                     strokeWidth={2.2}
@@ -549,13 +550,7 @@ export function FlowChartTree({
                     strokeWidth={2.2}
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    // A child with a partner is reached at their union, and the
-                    // gold diamond already marks that junction — a second dot
-                    // there would just sit underneath it. Only childless-of-
-                    // partner descents get the dot.
-                    markerEnd={
-                      child.personB ? undefined : "url(#blood-dot)"
-                    }
+                    markerEnd="url(#blood-dot)"
                   />
                 ))}
               </g>
