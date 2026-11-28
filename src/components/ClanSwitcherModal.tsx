@@ -10,7 +10,7 @@ import {
 } from "@/lib/family";
 import { useFamilyPasscode } from "./PasscodeProvider";
 
-export type ClanModalTab = "switch" | "create" | "settings";
+export type ClanModalTab = "switch" | "bridges" | "create" | "settings";
 
 interface ClanSwitcherModalProps {
   open: boolean;
@@ -83,11 +83,17 @@ export function ClanSwitcherModal({
   const currentSlug = activeClan?.slug || "default";
   const currentName = activeClan?.name || surname || "Primary";
 
-  // Deduplicate connected clans by slug
+  // Group the member-to-member links by the clan on the other side, so the
+  // Bridges tab can show WHO connects the two clans, not just that they touch.
   const uniqueBridgeClans = useMemo(() => {
     const map = new Map<
       string,
-      { slug: string; name: string; reasons: string[] }
+      {
+        slug: string;
+        name: string;
+        reasons: string[];
+        bridges: CrossClanBridgeMatch[];
+      }
     >();
     for (const m of crossClanMatches) {
       const label = `${m.localFullName} ↔ ${m.remoteFullName} (${m.confidenceLabel})`;
@@ -95,12 +101,14 @@ export function ClanSwitcherModal({
       if (existing) {
         if (!existing.reasons.includes(label)) {
           existing.reasons.push(label);
+          existing.bridges.push(m);
         }
       } else {
         map.set(m.remoteClanSlug, {
           slug: m.remoteClanSlug,
           name: m.remoteClanName,
           reasons: [label],
+          bridges: [m],
         });
       }
     }
@@ -385,7 +393,7 @@ export function ClanSwitcherModal({
           </div>
 
           {/* Navigation Tabs */}
-          <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-surface-container-low p-1 border border-surface-variant/70">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 rounded-2xl bg-surface-container-low p-1 border border-surface-variant/70">
             <button
               type="button"
               onClick={() => setTab("switch")}
@@ -398,7 +406,32 @@ export function ClanSwitcherModal({
               <span className="material-symbols-outlined text-[16px]">
                 swap_horiz
               </span>
-              Switch / Bridges
+              Switch Clan
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("bridges")}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                tab === "bridges"
+                  ? "bg-primary text-on-primary shadow-xs"
+                  : "text-on-surface-variant hover:text-primary"
+              }`}
+            >
+              <span className="material-symbols-outlined text-[16px]">
+                diversity_2
+              </span>
+              Clan Bridges
+              {uniqueBridgeClans.length > 0 && (
+                <span
+                  className={`rounded-full px-1.5 text-[9px] ${
+                    tab === "bridges"
+                      ? "bg-on-primary/20 text-on-primary"
+                      : "bg-primary text-on-primary"
+                  }`}
+                >
+                  {uniqueBridgeClans.length}
+                </span>
+              )}
             </button>
             <button
               type="button"
@@ -432,56 +465,9 @@ export function ClanSwitcherModal({
         </div>
 
         <div className="p-5 sm:p-6 space-y-5">
-          {/* TAB 1: SWITCH CLAN & CROSS-CLAN BRIDGES */}
+          {/* TAB 1: SWITCH CLAN & LOOKUP */}
           {tab === "switch" && (
             <div className="space-y-5">
-              {/* Connected Clans via Shared Members or Middle/Maiden Surnames */}
-              {uniqueBridgeClans.length > 0 && (
-                <div className="rounded-2xl border border-secondary/60 bg-secondary-fixed/35 p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 font-label-md text-label-md uppercase tracking-wider text-on-secondary-fixed-variant">
-                      <span className="material-symbols-outlined text-[17px] text-secondary">
-                        diversity_2
-                      </span>
-                      Linked Clans Detected ({uniqueBridgeClans.length})
-                    </span>
-                    <span className="text-[11px] font-semibold text-bark-muted">
-                      Matched via middle/maiden names or shared members
-                    </span>
-                  </div>
-                  <div className="space-y-2">
-                    {uniqueBridgeClans.map((bc) => (
-                      <div
-                        key={bc.slug}
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-secondary-container bg-white p-3"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm font-bold text-primary">
-                            {formatClanName(bc.name, { article: true })}{" "}
-                            <span className="text-xs font-normal text-bark-muted">
-                              (/c/{bc.slug})
-                            </span>
-                          </p>
-                          <p className="text-xs text-bark-muted mt-0.5 line-clamp-2">
-                            {bc.reasons.slice(0, 2).join(" • ")}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={switchingSlug === bc.slug}
-                          onClick={() => handleSwitchClan(bc.slug, bc.name)}
-                          className="rounded-full bg-primary px-3.5 py-1.5 text-xs font-bold text-on-primary hover:bg-primary-container transition"
-                        >
-                          {switchingSlug === bc.slug
-                            ? "Opening…"
-                            : "Switch to Clan"}
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
               {/* Unlisted Clan Lookup by Owner Email or Exact Clan Slug */}
               <form
                 onSubmit={handleLookupClans}
@@ -612,7 +598,115 @@ export function ClanSwitcherModal({
             </div>
           )}
 
-          {/* TAB 2: CREATE A NEW CLAN */}
+          {/* TAB 2: CLAN BRIDGES — who connects this clan to another one */}
+          {tab === "bridges" && (
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-secondary-container/70 bg-parchment-surface/70 p-4">
+                <div className="flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-[17px] text-secondary">
+                    diversity_2
+                  </span>
+                  <h3 className="text-sm font-bold text-primary">
+                    Connected Clans ({uniqueBridgeClans.length})
+                  </h3>
+                </div>
+                <p className="mt-1 text-xs text-bark-muted leading-relaxed">
+                  Clans linked through a family member: the same person recorded
+                  in both trees, or a middle/maiden name that matches another
+                  clan&apos;s surname. These are leads, not proof — open a clan
+                  to check the person before relying on it.
+                </p>
+              </div>
+
+              {uniqueBridgeClans.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-branch-connector bg-parchment-canvas px-4 py-8 text-center">
+                  <span className="material-symbols-outlined text-[26px] text-bark-muted">
+                    diversity_2
+                  </span>
+                  <p className="mt-2 text-sm font-bold text-primary">
+                    No connected clans yet
+                  </p>
+                  <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-bark-muted">
+                    A bridge appears here once someone in this tree shares a
+                    name with a person in another clan — for example a wife
+                    whose maiden name is another clan&apos;s surname.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setTab("switch")}
+                    className="mt-3 inline-flex items-center gap-1 rounded-full border border-outline-variant bg-white px-3 py-1.5 text-xs font-bold text-primary hover:border-primary transition"
+                  >
+                    <span className="material-symbols-outlined text-[15px]">
+                      search
+                    </span>
+                    Find or open another clan
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {uniqueBridgeClans.map((bc) => (
+                    <div
+                      key={bc.slug}
+                      className="rounded-2xl border border-secondary-container bg-white p-4 space-y-3"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-bold text-primary">
+                            {formatClanName(bc.name, { article: true })}
+                            <span className="ml-1 text-xs font-normal text-bark-muted">
+                              /c/{bc.slug}
+                            </span>
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-bark-muted">
+                            {bc.bridges.length}{" "}
+                            {bc.bridges.length === 1 ? "link" : "links"} found
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={switchingSlug === bc.slug}
+                          onClick={() => handleSwitchClan(bc.slug, bc.name)}
+                          className="rounded-full bg-primary px-3.5 py-1.5 text-xs font-bold text-on-primary hover:bg-primary-container transition"
+                        >
+                          {switchingSlug === bc.slug
+                            ? "Opening…"
+                            : "Open Clan"}
+                        </button>
+                      </div>
+
+                      {/* Who, exactly, joins the two clans */}
+                      <ul className="space-y-1.5 border-t border-surface-variant/70 pt-2.5">
+                        {bc.bridges.slice(0, 4).map((m) => (
+                          <li
+                            key={`${m.localPersonId}-${m.remotePersonId}`}
+                            className="flex flex-wrap items-baseline gap-x-1.5 text-[11px]"
+                          >
+                            <span className="font-bold text-on-surface">
+                              {m.localFullName}
+                            </span>
+                            <span className="text-bark-muted">↔</span>
+                            <span className="font-bold text-on-surface">
+                              {m.remoteFullName}
+                            </span>
+                            <span className="rounded-full bg-secondary-fixed/70 px-1.5 py-0.2 text-[9px] font-bold uppercase tracking-wide text-on-secondary-fixed-variant">
+                              {m.confidenceLabel}
+                            </span>
+                          </li>
+                        ))}
+                        {bc.bridges.length > 4 && (
+                          <li className="text-[11px] italic text-bark-muted">
+                            +{bc.bridges.length - 4} more
+                          </li>
+                        )}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 3: CREATE A NEW CLAN */}
           {tab === "create" && (
             <form onSubmit={handleCreateClan} className="space-y-4">
               <div className="rounded-2xl border border-secondary-container/70 bg-parchment-surface/70 p-4 space-y-1">
@@ -806,7 +900,7 @@ export function ClanSwitcherModal({
             </form>
           )}
 
-          {/* TAB 3: SELF-SERVICE CLAN PASSCODE MANAGEMENT */}
+          {/* TAB 4: SELF-SERVICE CLAN PASSCODE MANAGEMENT */}
           {tab === "settings" && (
             <div className="space-y-4">
               {currentSlug === "default" ? (
