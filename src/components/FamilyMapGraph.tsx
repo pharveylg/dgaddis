@@ -707,7 +707,7 @@ export function FamilyMapGraph({
     // stranded in the middle of a rectangle
     const nextShape =
       size.w / Math.max(1, size.h) < 0.78
-        ? { x: 0.62, y: 1.32 }
+        ? { x: 0.78, y: 1.16 }
         : { x: 1.22, y: 0.86 };
     setShape(nextShape);
     layout(0, 0, nextShape);
@@ -726,11 +726,20 @@ export function FamilyMapGraph({
     }
     const w = Math.max(1, x1 - x0);
     const h = Math.max(1, y1 - y0);
-    const pad = 40;
-    const k = Math.min(2.4, (size.w - pad) / w, (size.h - pad) / h);
+    // asymmetric: the search field and zoom pills float over the top of the
+    // canvas, so a medallion fits under them or not at all
+    const padSide = 34;
+    const padTop = 62;
+    const padBottom = 34;
+    const k = Math.min(
+      2.4,
+      (size.w - padSide * 2) / w,
+      (size.h - padTop - padBottom) / h
+    );
     setView({
       x: -((x0 + x1) / 2) * k,
-      y: -((y0 + y1) / 2) * k,
+      // centre the content in the area BELOW the controls
+      y: -((y0 + y1) / 2) * k + (padTop - padBottom) / 2,
       k,
     });
   }, [layout, nodes, size.w, size.h, forceFitKey, fitKey]);
