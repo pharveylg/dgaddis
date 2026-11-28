@@ -2033,7 +2033,7 @@ export interface DerivedBranchInfo {
 
 /**
  * Automatically derives a branch's 1st Gen head & lineage name from the tree's Root union children
- * (or oldest/first person assigned to that branch slug). Until a 1st Gen relative is filled out for
+ * ONLY. Descendants are never used as a lineage head; until a 1st Gen relative is filled out for
  * that branch, returns "Not yet linked".
  */
 export function deriveBranchLineage(
@@ -2061,11 +2061,11 @@ export function deriveBranchLineage(
     }
   }
 
-  // 2. Fallback: if no root child has `branch === slug` yet, check if rootUnion has an Nth child
-  // whose branch hasn't been assigned to another branch, OR fallback to first person in `tree.people` with `branch === slug`
-  if (!headPerson) {
-    headPerson = tree.people.find((p) => p.branch === slug);
-  }
+  // 2. No cross-generation fallback. A lineage name must always belong to a direct child of the
+  // Root / Progenitors union, so a 2nd/3rd Gen descendant (or an unlinked member) who happens to
+  // carry this branch tag must never become the named head of a 1st Gen lineage. `db.ts` runs
+  // `autoPropagateTreeBranches` before this, so every root child already owns a distinct slug and
+  // an unmatched slug simply means this branch has no 1st Gen member yet -> "Not yet linked".
 
   const cleanHeadName = headPerson?.fullName?.trim() || "";
   const isPlaceholder =
