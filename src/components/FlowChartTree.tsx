@@ -60,6 +60,9 @@ const CARD_W = 208; // wide enough to show a full Filipino name uncut
 const CARD_H = 96;
 const COUPLE_GAP = 46; // space between the two spouse cards; also holds the marriage year
 const SIBLING_GAP = 32;
+// Depth 2+ are avatar-only, so their slot is just the circle plus breathing room.
+const AVATAR_SLOT = 84;
+const AVATAR_R = 26; // radius of the avatar-only nodes for depth 2+
 const LEVEL_GAP = 168;
 const PAD = 42;
 const GUTTER = 62; // left margin reserved for the generation labels
@@ -192,7 +195,7 @@ export function FlowChartTree({
               kind: "leaf",
               personA: child,
               depth: depth + 1,
-              width: CARD_W,
+              width: depth + 1 <= 1 ? CARD_W : AVATAR_SLOT,
               x: 0,
               y: 0,
               branchId: childBranchId,
@@ -206,7 +209,7 @@ export function FlowChartTree({
             kind: "leaf",
             personA: child,
             depth: depth + 1,
-            width: CARD_W,
+            width: depth + 1 <= 1 ? CARD_W : AVATAR_SLOT,
             x: 0,
             y: 0,
             branchId: childBranchId,
@@ -215,7 +218,9 @@ export function FlowChartTree({
         }
       }
 
-      const selfWidth = personB ? CARD_W * 2 + COUPLE_GAP : CARD_W;
+      // Depth 0-1 are full cards; deeper unions are two avatars side by side.
+      const nodeW = depth <= 1 ? CARD_W : AVATAR_SLOT;
+      const selfWidth = personB ? nodeW * 2 + COUPLE_GAP : nodeW;
       const childrenTotal =
         children.length > 0
           ? children.reduce((acc, c) => acc + c.width, 0) +
@@ -252,7 +257,8 @@ export function FlowChartTree({
       // Using node.width here let an interior node's whole subtree count as its
       // own card, which inflated the bounds and pushed the left-hand rail into
       // the middle of the drawing.
-      const halfCard = node.personB ? CARD_W + COUPLE_GAP / 2 : CARD_W / 2;
+      const nodeW = depth <= 1 ? CARD_W : AVATAR_SLOT;
+      const halfCard = node.personB ? nodeW + COUPLE_GAP / 2 : nodeW / 2;
       minX = Math.min(minX, centre - halfCard);
       maxX = Math.max(maxX, centre + halfCard);
 
@@ -345,12 +351,22 @@ export function FlowChartTree({
   // marriage, so the line is aimed at their card, not at the gap between the two
   // cards and not at the spouse link.
   function childAnchorX(child: FlowNode) {
-    return child.personB ? child.x - CARD_W / 2 - COUPLE_GAP / 2 : child.x;
+    const nodeW = child.depth <= 1 ? CARD_W : AVATAR_SLOT;
+    return child.personB ? child.x - nodeW / 2 - COUPLE_GAP / 2 : child.x;
+  }
+
+  // Where the drop should stop vertically. Full cards are entered at their top
+  // edge; avatar-only generations are a circle, so the line has to reach the TOP
+  // OF THE CIRCLE. Using child.y (the slot's top corner) left the line floating
+  // well above the avatar with an obvious gap.
+  function childAnchorY(child: FlowNode) {
+    if (child.depth <= 1) return child.y;
+    return child.y + CARD_H / 2 - AVATAR_R;
   }
 
   function busToChild(busX: number, busY: number, child: FlowNode) {
     const targetX = childAnchorX(child);
-    const targetY = child.y;
+    const targetY = childAnchorY(child);
     const r = Math.min(14, Math.abs(targetX - busX) / 2, Math.abs(targetY - busY));
     const dir = targetX > busX ? 1 : -1;
     if (Math.abs(targetX - busX) < 0.5) {
@@ -368,17 +384,115 @@ export function FlowChartTree({
     const accent = getAccent(person.branch);
     const isHover = hoveredId === person.id;
     const died = Boolean((person.died || "").trim());
+    const nickname = (person.nickname || "").trim();
+    const hasPhoto = Boolean((person.photoUrl || "").trim());
+    const clipId = `avatar-clip-${node.id}-${person.id}`;
+    // Root and 1st generation get the full card: avatar, name, nickname, years.
+    // Everyone below that is just an avatar, so the deeper generations take a
+    // fraction of the space and the chart stays compact.
+    const full = node.depth <= 1;
+
+    const avatar = (cx: number, cy: number, r: number) => (
+      <>
+        {hasPhoto ? (
+          <>
+            <defs>
+              <clipPath id={clipId}>
+                <circle cx={cx} cy={cy} r={r} />
+              </clipPath>
+            </defs>
+            <image
+              href={person.photoUrl}
+              x={cx - r}
+              y={cy - r}
+              width={r * 2}
+              height={r * 2}
+              clipPath={`url(#${clipId})`}
+              preserveAspectRatio="xMidYMid slice"
+              style={{ filter: died ? "sepia(0.28) saturate(0.8)" : undefined }}
+            />
+            <circle
+              cx={cx}
+              cy={cy}
+              r={r}
+              fill="none"
+              stroke={accent}
+              strokeWidth={1.8}
+            />
+          </>
+        ) : (
+          <>
+            <circle
+              cx={cx}
+              cy={cy}
+              r={r}
+              fill="#fcf9f5"
+              stroke={accent}
+              strokeWidth={1.6}
+            />
+            <text
+              x={cx}
+              y={cy + r * 0.36}
+              textAnchor="middle"
+              fontSize={Math.max(11, r * 0.62)}
+              fontWeight={700}
+              fill={accent}
+            >
+              {getInitials(person.fullName)}
+            </text>
+          </>
+        )}
+      </>
+    );
+
+    if (!full) {
+      // Avatar-only: the circle IS the card. Name and nickname are available on
+      // hover without costing any layout space.
+      const r = AVATAR_R;
+      // Centre inside the node's own width. Using CARD_W here pushed avatar-only
+      // nodes off their slot centre, so their connectors missed them.
+      const cx = cardX + AVATAR_SLOT / 2;
+      const cy = node.y + CARD_H / 2;
+      const label = isHover ? nickname || person.fullName : "";
+      return (
+        <g
+          key={`${node.id}-${person.id}`}
+          onMouseEnter={() => setHoveredId(person.id)}
+          onMouseLeave={() => setHoveredId(null)}
+        >
+          <circle cx={cx} cy={cy} r={r + 5} fill={accent} fillOpacity={isHover ? 0.22 : 0} />
+          {avatar(cx, cy, r)}
+          {label ? (
+            <>
+              <rect
+                x={cx - 74}
+                y={cy - r - 30}
+                width={148}
+                height={22}
+                rx={11}
+                fill="#00251c"
+                fillOpacity={0.92}
+              />
+              <text
+                x={cx}
+                y={cy - r - 15}
+                textAnchor="middle"
+                fontSize={11}
+                fontWeight={700}
+                fill="#ffddae"
+              >
+                {truncate(label, 24)}
+              </text>
+            </>
+          ) : null}
+        </g>
+      );
+    }
+
     const midY = node.y + CARD_H / 2;
     const avatarR = 21;
     const avatarX = cardX + 32;
     const textX = cardX + 60;
-    const nickname = (person.nickname || "").trim();
-    // Nicknames are printed for the root couple and the 1st generation, where
-    // there is room and they are how those people are actually known. Deeper
-    // generations stay compact and reveal the nickname on hover instead.
-    const showNickname = Boolean(nickname) && (node.depth <= 1 || isHover);
-    const hasPhoto = Boolean((person.photoUrl || "").trim());
-    const clipId = `avatar-clip-${node.id}-${person.id}`;
 
     return (
       <g
@@ -396,7 +510,6 @@ export function FlowChartTree({
           stroke={isHover ? accent : "#ded3c0"}
           strokeWidth={isHover ? 2 : 1.4}
         />
-        {/* branch stripe */}
         <rect
           x={cardX}
           y={node.y + 10}
@@ -406,55 +519,7 @@ export function FlowChartTree({
           fill={accent}
         />
 
-        {/* Avatar: the person's photo when they have one, initials otherwise. */}
-        {hasPhoto ? (
-          <>
-            <defs>
-              <clipPath id={clipId}>
-                <circle cx={avatarX} cy={midY} r={avatarR} />
-              </clipPath>
-            </defs>
-            <image
-              href={person.photoUrl}
-              x={avatarX - avatarR}
-              y={midY - avatarR}
-              width={avatarR * 2}
-              height={avatarR * 2}
-              clipPath={`url(#${clipId})`}
-              preserveAspectRatio="xMidYMid slice"
-              style={{ filter: died ? "sepia(0.28) saturate(0.8)" : undefined }}
-            />
-            <circle
-              cx={avatarX}
-              cy={midY}
-              r={avatarR}
-              fill="none"
-              stroke={accent}
-              strokeWidth={1.8}
-            />
-          </>
-        ) : (
-          <>
-            <circle
-              cx={avatarX}
-              cy={midY}
-              r={avatarR}
-              fill="#fcf9f5"
-              stroke={accent}
-              strokeWidth={1.6}
-            />
-            <text
-              x={avatarX}
-              y={midY + 5}
-              textAnchor="middle"
-              fontSize={13}
-              fontWeight={700}
-              fill={accent}
-            >
-              {getInitials(person.fullName)}
-            </text>
-          </>
-        )}
+        {avatar(avatarX, midY, avatarR)}
 
         <text
           x={textX}
@@ -466,7 +531,7 @@ export function FlowChartTree({
           {truncate(person.fullName, 22)}
         </text>
 
-        {showNickname ? (
+        {nickname ? (
           <text
             x={textX}
             y={node.y + 43}
@@ -481,7 +546,7 @@ export function FlowChartTree({
         {lifeSpan(person) ? (
           <text
             x={textX}
-            y={node.y + (showNickname ? 59 : 45)}
+            y={node.y + (nickname ? 59 : 45)}
             fontSize={10}
             fill="#7d6f60"
           >
@@ -492,7 +557,7 @@ export function FlowChartTree({
         {died ? (
           <text
             x={textX}
-            y={node.y + (showNickname ? 76 : 62)}
+            y={node.y + (nickname ? 76 : 62)}
             fontSize={8.5}
             fontWeight={700}
             fill={MARRIAGE}
@@ -675,17 +740,20 @@ export function FlowChartTree({
 
           {/* ── Cards ─────────────────────────────────────────────────────── */}
           {all.map((node) => {
+            const nodeW = node.depth <= 1 ? CARD_W : AVATAR_SLOT;
             if (node.personB) {
               return (
                 <g key={`cards-${node.id}`}>
-                  {card(node, node.personA, node.x - CARD_W - COUPLE_GAP / 2)}
+                  {/* personA occupies the slot left of the union link, personB the
+                      slot right of it, whatever the slot width is. */}
+                  {card(node, node.personA, node.x - COUPLE_GAP / 2 - nodeW)}
                   {card(node, node.personB, node.x + COUPLE_GAP / 2)}
                 </g>
               );
             }
             return (
               <g key={`cards-${node.id}`}>
-                {card(node, node.personA, node.x - CARD_W / 2)}
+                {card(node, node.personA, node.x - nodeW / 2)}
               </g>
             );
           })}

@@ -20,12 +20,32 @@ export async function generateMetadata(): Promise<Metadata> {
     // Fallback cleanly to DEFAULT_SITE_CONFIG during static error-page builds if DB is unreachable
   }
   const iconBust = "?v=3";
+
+  // This description is what people see in a shared link preview, so it must
+  // describe the APP, not whichever clan happens to be loaded. Pulling the clan
+  // name, origin and generation count from the live config meant a shared link
+  // advertised the demo family to everyone who received it.
+  const appDescription =
+    "ClanRoots is a family tree app for Filipino clans. Map your lineage across generations, build out each branch, and keep photos, birthdays and reunion details in one place — then share it with the whole family.";
+
   return {
     title: {
       default: `${config.family.siteTitle} · Connected by roots, united by history.`,
       template: `%s · ${config.family.siteTitle}`,
     },
-    description: `Connected by roots, united by history. ${config.family.siteTitle} (${config.family.origin}) — ${config.family.generationsCount} living generations, interactive family branches, household directory and reunion updates.`,
+    description: appDescription,
+    openGraph: {
+      type: "website",
+      siteName: config.family.siteTitle,
+      title: `${config.family.siteTitle} · Connected by roots, united by history.`,
+      description: appDescription,
+      url: "/",
+    },
+    twitter: {
+      card: "summary",
+      title: `${config.family.siteTitle} · Connected by roots, united by history.`,
+      description: appDescription,
+    },
     manifest: "/manifest.webmanifest",
     icons: {
       icon: [
