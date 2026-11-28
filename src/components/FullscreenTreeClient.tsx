@@ -11,7 +11,7 @@ import {
   normalizeClanSurname,
 } from "@/lib/family";
 import { BotanicalTreeView } from "./BotanicalTreeView";
-import { RadialTreeChart } from "./RadialTreeChart";
+import { FlowChartTree } from "./FlowChartTree";
 
 interface FullscreenTreeClientProps {
   initialTree: FamilyTreeConfig;
@@ -67,11 +67,7 @@ export function FullscreenTreeClient({
   const [orientationLocked, setOrientationLocked] = useState(false);
   const [statusNote, setStatusNote] = useState<string>("");
   const [fitKey, setFitKey] = useState(1);
-  // Which presentation fills the full-screen area. The radial ring view suits a
-  // wide, short landscape area far better than the top-down tree, which had to
-  // shrink to ~15% to fit vertically. Both stay available.
-  const [viewMode, setViewMode] = useState<"radial" | "tree">("radial");
-  // Which 1st-Gen branch is isolated in the ring view (null = whole clan).
+  // Which 1st-Gen branch is isolated in the flow chart (null = whole clan).
   const [activeBranchId, setActiveBranchId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -228,7 +224,7 @@ export function FullscreenTreeClient({
             {normalizeClanSurname(surname) || "Family"} · Full Clan Tree
           </p>
           <p className="truncate text-[10px] text-[#a9cfc0]">
-            Landscape view · pinch or use the zoom controls to explore
+            Landscape view · blood lines in crimson, spouse links in gold
           </p>
         </div>
 
@@ -245,27 +241,6 @@ export function FullscreenTreeClient({
               Go Full Screen
             </button>
           )}
-          <div className="inline-flex items-center rounded-full border border-white/25 bg-white/10 p-0.5">
-            {(["radial", "tree"] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => setViewMode(mode)}
-                aria-pressed={viewMode === mode}
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
-                  viewMode === mode
-                    ? "bg-[#ffddae] text-[#00251c]"
-                    : "text-white/80 hover:text-white"
-                }`}
-              >
-                <span className="material-symbols-outlined text-[14px]">
-                  {mode === "radial" ? "donut_large" : "account_tree"}
-                </span>
-                {mode === "radial" ? "Rings" : "Tree"}
-              </button>
-            ))}
-          </div>
-
           <Link
             href="/tree"
             onClick={() => {
@@ -285,34 +260,17 @@ export function FullscreenTreeClient({
         </p>
       ) : null}
 
-      {/* Fills every remaining pixel. The radial ring view is the default here
-          because a wide-but-short landscape area suits concentric rings; the
-          top-down tree remains one tap away. */}
+      {/* Fills every remaining pixel. The flow chart draws at its own aspect
+          ratio and scales to fit, so no measuring or re-fitting is needed. */}
       <main
         ref={mainRef}
-        className={
-          viewMode === "radial"
-            ? "min-h-0 flex-1 overflow-hidden p-1"
-            : "min-h-0 flex-1 overflow-auto"
-        }
+        className="min-h-0 flex-1 overflow-hidden p-1"
       >
-        {viewMode === "radial" ? (
-          <RadialTreeChart
-            tree={liveTree}
-            activeBranchId={activeBranchId}
-            onSelectBranch={setActiveBranchId}
-          />
-        ) : (
-          <BotanicalTreeView
-            initialTree={liveTree}
-            branches={branches}
-            gallery={gallery}
-            surname={surname}
-            forceFitKey={fitKey}
-            fitToHeightPx={availHeightPx || undefined}
-            onTreeChanged={(nextTree) => setLiveTree(nextTree)}
-          />
-        )}
+        <FlowChartTree
+          tree={liveTree}
+          activeBranchId={activeBranchId}
+          onSelectBranch={setActiveBranchId}
+        />
       </main>
     </div>
   );
