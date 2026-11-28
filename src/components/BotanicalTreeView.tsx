@@ -30,6 +30,8 @@ interface BotanicalTreeViewProps {
   gallery: GalleryPhoto[];
   surname: string;
   forceFitKey?: number;
+  /** Also scale down to fit the container's height, so the ENTIRE tree is visible (used by the full-screen view). */
+  fitToHeight?: boolean;
   onTreeChanged?: (nextTree: FamilyTreeConfig) => void;
 }
 
@@ -76,6 +78,7 @@ export function BotanicalTreeView({
   gallery,
   surname,
   forceFitKey = 0,
+  fitToHeight = false,
   onTreeChanged,
 }: BotanicalTreeViewProps) {
   const [liveTree, setLiveTree] = useState<FamilyTreeConfig>(initialTree);
@@ -288,9 +291,19 @@ export function BotanicalTreeView({
       (containerWidth ??
         canvasWrapRef.current?.clientWidth ??
         (typeof window !== "undefined" ? window.innerWidth - 32 : 1024)) - 20;
-    if (avail <= 0 || layout.canvasWidth <= avail) return 1;
-    // Scale down smoothly so the entire clan tree fits inside any mobile screen width without horizontal scrolling!
-    return Math.max(0.16, Math.min(1, Number((avail / layout.canvasWidth).toFixed(3))));
+    let fit = 1;
+    if (avail > 0 && layout.canvasWidth > avail) {
+      // Scale down smoothly so the entire clan tree fits inside any mobile screen width without horizontal scrolling!
+      fit = avail / layout.canvasWidth;
+    }
+    if (fitToHeight) {
+      // Full-screen landscape view: fit vertically too, so the whole tree is on screen at once.
+      const availH = (canvasWrapRef.current?.clientHeight ?? 0) - 24;
+      if (availH > 0 && layout.canvasHeight > availH) {
+        fit = Math.min(fit, availH / layout.canvasHeight);
+      }
+    }
+    return Math.max(0.05, Math.min(1, Number(fit.toFixed(3))));
   };
 
   // Screen-sensitive auto-fit: fit the botanical tree into the viewport on load, resize, or explicit "Fit to Screen" request
@@ -314,7 +327,7 @@ export function BotanicalTreeView({
       window.removeEventListener("resize", applyFit);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layout, forceFitKey]);
+  }, [layout, forceFitKey, fitToHeight]);
 
   function renderCompactMemberMedallion(person: TreePerson, isRoot = false) {
     const nickname = getDisplayNickname(person);

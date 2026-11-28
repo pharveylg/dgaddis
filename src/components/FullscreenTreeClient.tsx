@@ -1,0 +1,237 @@
+"use client";
+
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  BranchConfig,
+  BranchSlug,
+  FamilyTreeConfig,
+  GalleryPhoto,
+  normalizeClanSurname,
+} from "@/lib/family";
+import { BotanicalTreeView } from "./BotanicalTreeView";
+
+interface FullscreenTreeClientProps {
+  initialTree: FamilyTreeConfig;
+  branches: Record<BranchSlug, BranchConfig>;
+  gallery?: GalleryPhoto[];
+  surname: string;
+}
+
+const EMPTY_GALLERY: GalleryPhoto[] = [];
+
+/**
+ * Edge-only wrapper for the Screen Orientation API, which TypeScript's lib.dom
+ * types only partially describe (`lock` is missing on some targets).
+ */
+function getOrientation(): ScreenOrientation | undefined {
+  if (typeof window === "undefined") return undefined;
+  return (screen as unknown as { orientation?: ScreenOrientation }).orientation;
+}
+
+function canLockOrientation(): boolean {
+  const o = getOrientation() as
+    | (ScreenOrientation & { lock?: (o: string) => Promise<void> })
+    | undefined;
+  return typeof o?.lock === "function";
+}
+
+/**
+ * Full-screen, landscape-forced view of the entire family tree.
+ *
+ * Landscape is enforced two ways, because the reliable one is not universal:
+ *  1. Native fullscreen + `screen.orientation.lock("landscape")` — real rotation,
+ *     supported on Android Chrome / installed PWAs.
+ *  2. CSS fallback: when the lock is unavailable or refused (iOS Safari, desktop)
+ *     and the device is physically portrait, the whole shell is rotated 90deg via
+ *     `.fs-tree-shell--rotated` so the tree is still presented in landscape.
+ */
+export function FullscreenTreeClient({
+  initialTree,
+  branches,
+  gallery = EMPTY_GALLERY,
+  surname,
+}: FullscreenTreeClientProps) {
+  const router = useRouter();
+  const shellRef = useRef<HTMLDivElement>(null);
+
+  const [liveTree, setLiveTree] = useState<FamilyTreeConfig>(initialTree);
+  const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
+  const [isPortrait, setIsPortrait] = useState(false);
+  const [orientationLocked, setOrientationLocked] = useState(false);
+  const [statusNote, setStatusNote] = useState<string>("");
+  const [fitKey, setFitKey] = useState(1);
+
+  useEffect(() => {
+    setLiveTree(initialTree);
+  }, [initialTree]);
+
+  // Track the physical device orientation so the CSS fallback only kicks in when needed.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(orientation: portrait)");
+    const sync = () => setIsPortrait(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+
+  // Track native fullscreen so we can mirror the browser's own exit (Esc / system gesture).
+  useEffect(() => {
+    const sync = () => {
+      const active = Boolean(
+        document.fullscreenElement ||
+          (document as unknown as { webkitFullscreenElement?: Element })
+            .webkitFullscreenElement
+      );
+      setIsNativeFullscreen(active);
+      if (!active) setOrientationLocked(false);
+    };
+    sync();
+    document.addEventListener("fullscreenchange", sync);
+    document.addEventListener("webkitfullscreenchange", sync);
+    return () => {
+      document.removeEventListener("fullscreenchange", sync);
+      document.removeEventListener("webkitfullscreenchange", sync);
+    };
+  }, []);
+
+  /**
+   * Enter real fullscreen and ask the OS to rotate to landscape.
+   * Must be called from a user gesture on most browsers.
+   */
+  const enterFullscreen = useCallback(async () => {
+    const el = shellRef.current;
+    setStatusNote("");
+
+    // 1. Native fullscreen (hides browser chrome, gives us the whole display)
+    if (el && !document.fullscreenElement) {
+      try {
+        const request =
+          el.requestFullscreen ||
+          (el as unknown as { webkitRequestFullscreen?: () => Promise<void> })
+            .webkitRequestFullscreen;
+        if (request) await request.call(el);
+      } catch {
+        setStatusNote(
+          "Full screen was blocked by the browser — showing landscape view instead."
+        );
+      }
+    }
+
+    // 2. Ask for a landscape lock now that we are (hopefully) fullscreen
+    const orientation = getOrientation() as
+      | (ScreenOrientation & { lock?: (o: string) => Promise<void> })
+      | undefined;
+    if (orientation?.lock) {
+      try {
+        await orientation.lock("landscape");
+        setOrientationLocked(true);
+        setStatusNote("");
+        return;
+      } catch {
+        // Refused (iOS Safari, desktop, or non-fullscreen) — fall through to CSS rotation
+      }
+    }
+    setOrientationLocked(false);
+    if (!canLockOrientation()) {
+      setStatusNote(
+        "This browser can't lock rotation — the tree is shown sideways. Turn your device to read it."
+      );
+    }
+  }, []);
+
+  const exitFullscreen = useCallback(async () => {
+    try {
+      (getOrientation() as ScreenOrientation & { unlock?: () => void })?.unlock?.();
+    } catch {
+      /* ignore */
+    }
+    setOrientationLocked(false);
+    if (document.fullscreenElement) {
+      try {
+        await document.exitFullscreen();
+      } catch {
+        /* ignore */
+      }
+    }
+    router.push("/tree");
+  }, [router]);
+
+  // Re-fit the tree whenever the viewport shape changes (rotation, fullscreen toggle).
+  useEffect(() => {
+    setFitKey((k) => k + 1);
+  }, [isPortrait, isNativeFullscreen, orientationLocked]);
+
+  // Attempt the native lock on mount; it usually needs a gesture, so failures are expected
+  // and simply leave the CSS fallback in place.
+  useEffect(() => {
+    void enterFullscreen();
+  }, [enterFullscreen]);
+
+  const useCssRotation = isPortrait && !orientationLocked;
+
+  return (
+    <div
+      ref={shellRef}
+      className={`fs-tree-shell${useCssRotation ? " fs-tree-shell--rotated" : ""}`}
+    >
+      {/* Compact landscape toolbar */}
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-branch-connector/70 bg-[#00251c] px-3 py-2 text-white">
+        <div className="min-w-0">
+          <p className="truncate font-serif text-sm font-bold text-[#ffddae]">
+            {normalizeClanSurname(surname) || "Family"} · Full Clan Tree
+          </p>
+          <p className="truncate text-[10px] text-[#a9cfc0]">
+            Landscape view · pinch or use the zoom controls to explore
+          </p>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          {!isNativeFullscreen && (
+            <button
+              type="button"
+              onClick={() => void enterFullscreen()}
+              className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-white/10 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-white/20"
+            >
+              <span className="material-symbols-outlined text-[15px]">
+                fullscreen
+              </span>
+              Go Full Screen
+            </button>
+          )}
+          <Link
+            href="/tree"
+            onClick={() => {
+              void exitFullscreen();
+            }}
+            className="inline-flex items-center gap-1 rounded-full bg-[#D4AF37] px-3 py-1.5 text-[11px] font-bold text-[#00251c] transition hover:bg-[#e3c463]"
+          >
+            <span className="material-symbols-outlined text-[15px]">close</span>
+            Exit
+          </Link>
+        </div>
+      </header>
+
+      {statusNote ? (
+        <p className="shrink-0 bg-[#D4AF37]/20 px-3 py-1 text-[10px] font-semibold text-[#ffddae]">
+          {statusNote}
+        </p>
+      ) : null}
+
+      {/* Tree fills every remaining pixel and is scaled to fit both axes */}
+      <main className="min-h-0 flex-1 overflow-auto">
+        <BotanicalTreeView
+          initialTree={liveTree}
+          branches={branches}
+          gallery={gallery}
+          surname={surname}
+          forceFitKey={fitKey}
+          fitToHeight
+          onTreeChanged={(nextTree) => setLiveTree(nextTree)}
+        />
+      </main>
+    </div>
+  );
+}

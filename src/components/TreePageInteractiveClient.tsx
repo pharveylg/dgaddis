@@ -128,6 +128,16 @@ export function TreePageInteractiveClient({
             View Full Tree (Fit to Screen)
           </button>
 
+          <Link
+            href="/tree/fullscreen"
+            className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-2 text-xs font-bold text-on-primary shadow-xs hover:bg-primary-container transition"
+          >
+            <span className="material-symbols-outlined text-[16px]">
+              fullscreen
+            </span>
+            Full Screen (Landscape)
+          </Link>
+
           <a
             href="/api/export?dataset=members&format=csv"
             download

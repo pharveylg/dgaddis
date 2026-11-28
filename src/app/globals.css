@@ -65,3 +65,38 @@
 .highlight-target {
   animation: highlightPulse 2s ease-out 2;
 }
+
+/* ── Full-screen forced-landscape tree shell ────────────────────────────── */
+.fs-tree-shell {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #fcf9f5;
+}
+
+/*
+ * When the Screen Orientation lock is unavailable (iOS Safari, most desktop
+ * browsers) but the device is physically portrait, rotate the whole shell 90deg
+ * and swap its dimensions so the tree is still presented in landscape.
+ * rotate(90deg) + translateY(-100%) with a top-left origin lands the element
+ * exactly on top of the viewport: x in [0,100vw], y in [0,100vh].
+ */
+.fs-tree-shell--rotated {
+  right: auto;
+  bottom: auto;
+  width: 100vh;
+  width: 100dvh;
+  height: 100vw;
+  height: 100dvw;
+  transform: rotate(90deg) translateY(-100%);
+  transform-origin: top left;
+}
