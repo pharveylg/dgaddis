@@ -19,6 +19,7 @@ import {
   parseBirthYearNum,
   parseStructuredName,
   sortPeopleChronologically,
+  SUFFIX_OPTIONS,
   TreePerson,
   TreeUnion,
 } from "@/lib/family";
@@ -70,6 +71,7 @@ export function PersonProfileModal({
   const [firstName, setFirstName] = useState("");
   const [middleName, setMiddleName] = useState("");
   const [lastName, setLastName] = useState("");
+  const [suffix, setSuffix] = useState("");
   const [nickname, setNickname] = useState("");
   const [born, setBorn] = useState("");
   const [died, setDied] = useState("");
@@ -92,6 +94,7 @@ export function PersonProfileModal({
   const [newChildFirstName, setNewChildFirstName] = useState("");
   const [newChildMiddleName, setNewChildMiddleName] = useState("");
   const [newChildLastName, setNewChildLastName] = useState("");
+  const [newChildSuffix, setNewChildSuffix] = useState("");
   const [newChildNickname, setNewChildNickname] = useState("");
   const [newChildBorn, setNewChildBorn] = useState("");
   const [addingChildBusy, setAddingChildBusy] = useState(false);
@@ -163,9 +166,11 @@ export function PersonProfileModal({
       setFirstName(parts.firstName);
       setMiddleName(parts.middleName);
       setLastName(parts.lastName);
+      setSuffix(parts.suffix);
       setNewChildFirstName("");
       setNewChildMiddleName("");
       setNewChildLastName(parts.lastName || "");
+      setNewChildSuffix("");
       setNewChildNickname("");
       setNewChildBorn("");
       setNickname(person.nickname || "");
@@ -317,7 +322,8 @@ export function PersonProfileModal({
         firstName,
         middleName,
         lastName,
-        fullName: composeFullName({ firstName, middleName, lastName }),
+        suffix,
+        fullName: composeFullName({ firstName, middleName, lastName, suffix }),
         nickname,
         born,
         died,
@@ -339,11 +345,12 @@ export function PersonProfileModal({
   function openAddChildDrawer(target: string) {
     const pParts = person
       ? parseStructuredName(person)
-      : { firstName: "", middleName: "", lastName: "" };
+      : { firstName: "", middleName: "", lastName: "", suffix: "" };
     setAddingChildTarget((prev) => (prev === target ? null : target));
     setNewChildFirstName("");
     setNewChildMiddleName("");
     setNewChildLastName(pParts.lastName || "");
+    setNewChildSuffix("");
     setNewChildNickname("");
     setNewChildBorn("");
     setFeedback(null);
@@ -356,6 +363,7 @@ export function PersonProfileModal({
       firstName: newChildFirstName,
       middleName: newChildMiddleName,
       lastName: newChildLastName,
+      suffix: newChildSuffix,
     });
     if (!childFull) {
       setFeedback({
@@ -374,6 +382,7 @@ export function PersonProfileModal({
               firstName: newChildFirstName.trim(),
               middleName: newChildMiddleName.trim(),
               lastName: newChildLastName.trim(),
+              suffix: newChildSuffix.trim(),
               fullName: childFull,
               nickname: newChildNickname.trim(),
               born: newChildBorn.trim(),
@@ -385,6 +394,7 @@ export function PersonProfileModal({
               firstName: newChildFirstName.trim(),
               middleName: newChildMiddleName.trim(),
               lastName: newChildLastName.trim(),
+              suffix: newChildSuffix.trim(),
               fullName: childFull,
               nickname: newChildNickname.trim(),
               born: newChildBorn.trim(),
@@ -942,6 +952,31 @@ export function PersonProfileModal({
                 </div>
 
                 <div>
+                  <label
+                    className="block text-[11px] font-bold uppercase text-bark-muted mb-1"
+                    title="Optional — e.g. Jr., Sr., III, IV, MD"
+                  >
+                    Suffix (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    list="profile-suffix-options"
+                    value={suffix}
+                    onChange={(e) => setSuffix(e.target.value)}
+                    placeholder="e.g. Jr., Sr., III"
+                    className="w-full rounded-xl border border-outline-variant bg-white px-3 py-2 text-sm text-on-surface focus:border-primary focus:outline-none"
+                  />
+                  <datalist id="profile-suffix-options">
+                    {SUFFIX_OPTIONS.map((opt) => (
+                      <option key={opt} value={opt} />
+                    ))}
+                  </datalist>
+                  <p className="mt-1 text-[10px] text-bark-muted leading-snug">
+                    Appears after the last name everywhere this member is shown.
+                  </p>
+                </div>
+
+                <div>
                   <label className="block text-[11px] font-bold uppercase text-bark-muted mb-1">
                     Nickname (Shown on Botanical Tree)
                   </label>
@@ -1439,6 +1474,26 @@ export function PersonProfileModal({
                                 className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs focus:border-primary focus:outline-none"
                               />
                             </div>
+                            <div>
+                              <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
+                                Suffix (opt.)
+                              </label>
+                              <input
+                                type="text"
+                                list="child-suffix-options-a"
+                                value={newChildSuffix}
+                                onChange={(e) =>
+                                  setNewChildSuffix(e.target.value)
+                                }
+                                placeholder="e.g. Jr., III"
+                                className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs focus:border-primary focus:outline-none"
+                              />
+                              <datalist id="child-suffix-options-a">
+                                {SUFFIX_OPTIONS.map((opt) => (
+                                  <option key={opt} value={opt} />
+                                ))}
+                              </datalist>
+                            </div>
                           </div>
                           <div className="grid gap-2 grid-cols-2">
                             <div>
@@ -1625,6 +1680,24 @@ export function PersonProfileModal({
                           placeholder="e.g. Dela Cruz"
                           className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs focus:border-primary focus:outline-none"
                         />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
+                          Suffix (opt.)
+                        </label>
+                        <input
+                          type="text"
+                          list="child-suffix-options-b"
+                          value={newChildSuffix}
+                          onChange={(e) => setNewChildSuffix(e.target.value)}
+                          placeholder="e.g. Jr., III"
+                          className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs focus:border-primary focus:outline-none"
+                        />
+                        <datalist id="child-suffix-options-b">
+                          {SUFFIX_OPTIONS.map((opt) => (
+                            <option key={opt} value={opt} />
+                          ))}
+                        </datalist>
                       </div>
                     </div>
                     <div className="grid gap-2 grid-cols-2">

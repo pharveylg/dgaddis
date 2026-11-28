@@ -13,6 +13,7 @@ import {
   getDisplayNickname,
   parseStructuredName,
   sortPeopleChronologically,
+  SUFFIX_OPTIONS,
   TreePerson,
   TreeUnion,
 } from "@/lib/family";
@@ -47,6 +48,7 @@ export function SmartRelativeModal({
   const [firstName, setFirstName] = useState("");
   const [middleName, setMiddleName] = useState("");
   const [lastName, setLastName] = useState("");
+  const [suffix, setSuffix] = useState("");
   const [nickname, setNickname] = useState("");
   const [born, setBorn] = useState("");
   const [died, setDied] = useState("");
@@ -57,8 +59,8 @@ export function SmartRelativeModal({
   const [notes, setNotes] = useState("");
 
   const fullName = useMemo(
-    () => composeFullName({ firstName, middleName, lastName }),
-    [firstName, middleName, lastName]
+    () => composeFullName({ firstName, middleName, lastName, suffix }),
+    [firstName, middleName, lastName, suffix]
   );
 
   // Parents state:
@@ -77,6 +79,7 @@ export function SmartRelativeModal({
   const [newSpouseFirstName, setNewSpouseFirstName] = useState("");
   const [newSpouseMiddleName, setNewSpouseMiddleName] = useState("");
   const [newSpouseLastName, setNewSpouseLastName] = useState("");
+  const [newSpouseSuffix, setNewSpouseSuffix] = useState("");
   const [newSpouseNickname, setNewSpouseNickname] = useState("");
   const [newSpouseBorn, setNewSpouseBorn] = useState("");
   const [marriedYear, setMarriedYear] = useState("");
@@ -89,6 +92,7 @@ export function SmartRelativeModal({
       firstName: string;
       middleName: string;
       lastName: string;
+      suffix: string;
       nickname: string;
       born: string;
     }>
@@ -134,6 +138,7 @@ export function SmartRelativeModal({
     setFirstName(parts.firstName);
     setMiddleName(parts.middleName);
     setLastName(parts.lastName);
+    setSuffix(parts.suffix);
     setNickname(p.nickname || "");
     setBorn(p.born || "");
     setDied(p.died || "");
@@ -311,6 +316,7 @@ export function SmartRelativeModal({
         firstName,
         middleName,
         lastName,
+        suffix,
         fullName,
         nickname,
         born,
@@ -332,12 +338,15 @@ export function SmartRelativeModal({
           spouseSelector === "__new__" ? newSpouseMiddleName : "",
         newSpouseLastName:
           spouseSelector === "__new__" ? newSpouseLastName : "",
+        newSpouseSuffix:
+          spouseSelector === "__new__" ? newSpouseSuffix : "",
         newSpouseName:
           spouseSelector === "__new__"
             ? composeFullName({
                 firstName: newSpouseFirstName,
                 middleName: newSpouseMiddleName,
                 lastName: newSpouseLastName,
+                suffix: newSpouseSuffix,
               })
             : "",
         newSpouseNickname:
@@ -352,6 +361,7 @@ export function SmartRelativeModal({
               firstName: c.firstName,
               middleName: c.middleName,
               lastName: c.lastName,
+              suffix: c.suffix,
             }),
           }))
           .filter((c) => c.fullName.trim().length > 0),
@@ -599,6 +609,32 @@ export function SmartRelativeModal({
                     placeholder="e.g. Dela Cruz"
                     className="w-full rounded-xl border border-outline-variant bg-white px-3 py-2 text-sm text-on-surface focus:border-primary focus:outline-none"
                   />
+                </div>
+
+                <div>
+                  <label
+                    className="block text-[11px] font-bold uppercase text-bark-muted mb-1"
+                    title="Optional — e.g. Jr., Sr., III, IV, MD"
+                  >
+                    Suffix (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    list="suffix-options"
+                    value={suffix}
+                    onChange={(e) => setSuffix(e.target.value)}
+                    placeholder="e.g. Jr., Sr., III"
+                    className="w-full rounded-xl border border-outline-variant bg-white px-3 py-2 text-sm text-on-surface focus:border-primary focus:outline-none"
+                  />
+                  <datalist id="suffix-options">
+                    {SUFFIX_OPTIONS.map((opt) => (
+                      <option key={opt} value={opt} />
+                    ))}
+                  </datalist>
+                  <p className="mt-1 text-[10px] text-bark-muted leading-snug">
+                    Shown after the last name, e.g. &quot;Antonio Reyes Dela
+                    Cruz Jr.&quot;
+                  </p>
                 </div>
 
                 <div>
@@ -878,6 +914,24 @@ export function SmartRelativeModal({
                       className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs"
                     />
                   </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
+                      Suffix (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      list="suffix-options-spouse"
+                      value={newSpouseSuffix}
+                      onChange={(e) => setNewSpouseSuffix(e.target.value)}
+                      placeholder="e.g. Jr., Sr., III"
+                      className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs"
+                    />
+                    <datalist id="suffix-options-spouse">
+                      {SUFFIX_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt} />
+                      ))}
+                    </datalist>
+                  </div>
                 </div>
                 <div className="grid gap-2.5 sm:grid-cols-2">
                   <div>
@@ -923,6 +977,7 @@ export function SmartRelativeModal({
                         firstName: "",
                         middleName: "",
                         lastName: lastName || "",
+                        suffix: "",
                         nickname: "",
                         born: "",
                       },
@@ -1077,6 +1132,31 @@ export function SmartRelativeModal({
                         placeholder="e.g. Dela Cruz"
                         className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs"
                       />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
+                        Suffix (opt.)
+                      </label>
+                      <input
+                        type="text"
+                        list={`suffix-options-child-${idx}`}
+                        value={nc.suffix || ""}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setNewChildren((prev) =>
+                            prev.map((row, i) =>
+                              i === idx ? { ...row, suffix: val } : row
+                            )
+                          );
+                        }}
+                        placeholder="e.g. Jr., III"
+                        className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs"
+                      />
+                      <datalist id={`suffix-options-child-${idx}`}>
+                        {SUFFIX_OPTIONS.map((opt) => (
+                          <option key={opt} value={opt} />
+                        ))}
+                      </datalist>
                     </div>
                   </div>
                   <div className="grid gap-2 grid-cols-2">

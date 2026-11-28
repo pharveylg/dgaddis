@@ -50,32 +50,50 @@ export async function PATCH(req: NextRequest) {
       body.firstName !== undefined ||
       body.middleName !== undefined ||
       body.lastName !== undefined ||
+      body.suffix !== undefined ||
       body.fullName !== undefined
     ) {
       const prevParts = parseStructuredName(current);
+      const onlyFullNameGiven =
+        body.fullName !== undefined &&
+        body.firstName === undefined &&
+        body.middleName === undefined &&
+        body.lastName === undefined &&
+        body.suffix === undefined;
+      const fromFull = onlyFullNameGiven
+        ? parseStructuredName({ fullName: String(body.fullName) })
+        : null;
+
       const nextFirst =
         body.firstName !== undefined
           ? String(body.firstName).trim()
-          : body.fullName !== undefined && body.middleName === undefined && body.lastName === undefined
-          ? parseStructuredName({ fullName: String(body.fullName) }).firstName
+          : fromFull
+          ? fromFull.firstName
           : prevParts.firstName;
       const nextMiddle =
         body.middleName !== undefined
           ? String(body.middleName).trim()
-          : body.fullName !== undefined && body.firstName === undefined && body.lastName === undefined
-          ? parseStructuredName({ fullName: String(body.fullName) }).middleName
+          : fromFull
+          ? fromFull.middleName
           : prevParts.middleName;
       const nextLast =
         body.lastName !== undefined
           ? String(body.lastName).trim()
-          : body.fullName !== undefined && body.firstName === undefined && body.middleName === undefined
-          ? parseStructuredName({ fullName: String(body.fullName) }).lastName
+          : fromFull
+          ? fromFull.lastName
           : prevParts.lastName;
+      const nextSuffix =
+        body.suffix !== undefined
+          ? String(body.suffix).trim()
+          : fromFull
+          ? fromFull.suffix
+          : prevParts.suffix;
 
       const composed = composeFullName({
         firstName: nextFirst,
         middleName: nextMiddle,
         lastName: nextLast,
+        suffix: nextSuffix,
         fallbackFullName:
           body.fullName !== undefined
             ? String(body.fullName).trim()
@@ -92,6 +110,7 @@ export async function PATCH(req: NextRequest) {
       current.firstName = nextFirst;
       current.middleName = nextMiddle;
       current.lastName = nextLast;
+      current.suffix = nextSuffix;
       current.fullName = composed;
     }
 

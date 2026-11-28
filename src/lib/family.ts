@@ -90,6 +90,7 @@ export interface TreePerson {
   firstName?: string;
   middleName?: string; // e.g. maternal/maiden surname — used for cross-clan bridge matching!
   lastName?: string;
+  suffix?: string; // e.g. "Jr.", "Sr.", "III", "IV", "MD", "PhD"
   fullName: string;
   nickname?: string;
   born: string;
@@ -996,52 +997,126 @@ export const SURNAME_PARTICLES = new Set([
   "dos",
 ]);
 
+/** Common name suffixes offered in the name forms (type-ahead suggestions). */
+export const SUFFIX_OPTIONS = [
+  "Jr.",
+  "Sr.",
+  "II",
+  "III",
+  "IV",
+  "V",
+  "VI",
+  "MD",
+  "PhD",
+  "DDS",
+  "RN",
+  "CPA",
+  "Esq.",
+];
+
+const RECOGNIZED_SUFFIXES = new Set([
+  "jr",
+  "jr.",
+  "sr",
+  "sr.",
+  "ii",
+  "iii",
+  "iv",
+  "v",
+  "vi",
+  "md",
+  "m.d.",
+  "phd",
+  "ph.d.",
+  "dds",
+  "dmd",
+  "esq",
+  "esq.",
+]);
+
 /**
- * Composes `fullName` cleanly from separate `firstName`, `middleName`, and `lastName` fields.
+ * Composes `fullName` cleanly from separate `firstName`, `middleName`, `lastName`, and `suffix` fields.
  */
 export function composeFullName(parts: {
   firstName?: string;
   middleName?: string;
   lastName?: string;
+  suffix?: string;
   fallbackFullName?: string;
 }): string {
   const f = (parts.firstName || "").trim();
   const m = (parts.middleName || "").trim();
   const l = (parts.lastName || "").trim();
-  const joined = [f, m, l].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+  const s = (parts.suffix || "").trim().replace(/^,+|,+$/g, "").trim();
+  const joined = [f, m, l, s]
+    .filter(Boolean)
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
   if (joined) return joined;
   return (parts.fallbackFullName || "").trim();
 }
 
 /**
- * Splits a legacy `fullName` into `{ firstName, middleName, lastName }` if structured name parts
- * haven't been saved yet (recognizing multi-word surnames like "Dela Cruz", "De Los Reyes", "San Jose").
+ * Splits a legacy `fullName` into `{ firstName, middleName, lastName, suffix }` if structured name parts
+ * haven't been saved yet (recognizing multi-word surnames like "Dela Cruz", "De Los Reyes", "San Jose"
+ * and trailing generational/professional suffixes like "Jr.", "Sr.", "III", "IV", "MD").
  */
 export function parseStructuredName(person: {
   firstName?: string;
   middleName?: string;
   lastName?: string;
+  suffix?: string;
   fullName?: string;
-}): { firstName: string; middleName: string; lastName: string } {
+}): {
+  firstName: string;
+  middleName: string;
+  lastName: string;
+  suffix: string;
+} {
   const hasExplicit =
     Boolean(person.firstName?.trim()) ||
     Boolean(person.middleName?.trim()) ||
-    Boolean(person.lastName?.trim());
+    Boolean(person.lastName?.trim()) ||
+    Boolean(person.suffix?.trim());
 
   if (hasExplicit) {
     return {
       firstName: (person.firstName || "").trim(),
       middleName: (person.middleName || "").trim(),
       lastName: (person.lastName || "").trim(),
+      suffix: (person.suffix || "").trim(),
     };
   }
 
   const raw = (person.fullName || "").trim();
-  if (!raw) return { firstName: "", middleName: "", lastName: "" };
+  if (!raw)
+    return { firstName: "", middleName: "", lastName: "", suffix: "" };
 
-  const tokens = raw.split(/\s+/).filter(Boolean);
+  const tokens = raw
+    .split(/\s+/)
+    .map((t) => t.replace(/,+$/g, ""))
+    .filter(Boolean);
   if (tokens.length === 1) {
-    return { firstName: tokens[0], middleName: "", lastName: "" };
+    return { firstName: tokens[0], middleName: "", lastName: "", suffix: "" };
+  }
+
+  // Peel off trailing generational / professional suffix (e.g. "Jr.", "Sr.", "III") if present
+  let extractedSuffix = "";
+  if (
+    tokens.length >= 2 &&
+    RECOGNIZED_SUFFIXES.has(tokens[tokens.length - 1].toLowerCase())
+  ) {
+    extractedSuffix = tokens.pop() || "";
+  }
+
+  if (tokens.length === 1) {
+    return {
+      firstName: tokens[0],
+      middleName: "",
+      lastName: "",
+      suffix: extractedSuffix,
+    };
   }
 
   // Detect compound surname at the end (e.g. "Dela Cruz", "De Los Santos")
@@ -1063,10 +1138,15 @@ export function parseStructuredName(person: {
   const beforeLast = tokens.slice(0, lastStart);
 
   if (beforeLast.length === 0) {
-    return { firstName: raw, middleName: "", lastName: "" };
+    return { firstName: raw, middleName: "", lastName: "", suffix: extractedSuffix };
   }
   if (beforeLast.length === 1) {
-    return { firstName: beforeLast[0], middleName: "", lastName };
+    return {
+      firstName: beforeLast[0],
+      middleName: "",
+      lastName,
+      suffix: extractedSuffix,
+    };
   }
 
   // Treat final token(s) before lastName as middleName (or middle initial / maiden surname)
@@ -1082,6 +1162,7 @@ export function parseStructuredName(person: {
     firstName: beforeLast.slice(0, midStart).join(" "),
     middleName: beforeLast.slice(midStart).join(" "),
     lastName,
+    suffix: extractedSuffix,
   };
 }
 
@@ -1261,6 +1342,7 @@ export function getInitials(name: string): string {
       /^(Don|Doña|Papa|Mama|Col\.|Dr\.|Engr\.|Prof\.|Tito|Tita|Lolo|Lola|Mr\.|Mrs\.|Ms\.)\s+/i,
       ""
     )
+    .replace(/\s+(Jr\.?|Sr\.?|II|III|IV|V|VI|MD|M\.D\.|PhD|Ph\.D\.|Esq\.?)$/i, "")
     .trim();
   const parts = cleaned.split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "CR";

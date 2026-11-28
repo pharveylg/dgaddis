@@ -186,12 +186,14 @@ function cleanTreeConfig(
       firstName: typeof p.firstName === "string" ? p.firstName : undefined,
       middleName: typeof p.middleName === "string" ? p.middleName : undefined,
       lastName: typeof p.lastName === "string" ? p.lastName : undefined,
+      suffix: typeof p.suffix === "string" ? p.suffix : undefined,
       fullName: rawFullName,
     });
     const composed = composeFullName({
       firstName: parsedName.firstName,
       middleName: parsedName.middleName,
       lastName: parsedName.lastName,
+      suffix: parsedName.suffix,
       fallbackFullName: rawFullName || "New family member",
     });
 
@@ -200,6 +202,7 @@ function cleanTreeConfig(
       firstName: parsedName.firstName,
       middleName: parsedName.middleName,
       lastName: parsedName.lastName,
+      suffix: parsedName.suffix,
       fullName: composed || "New family member",
       nickname: typeof p.nickname === "string" ? p.nickname.trim() : "",
       born: typeof p.born === "string" ? p.born.trim() : "",
@@ -498,6 +501,7 @@ export function mergeWithDefaults(
           firstName: parts.firstName,
           middleName: parts.middleName,
           lastName: parts.lastName,
+          suffix: parts.suffix,
           fullName: fObj.fullName.trim(),
           nickname:
             fObj.shortName && !isPlaceholderFounder(fObj.shortName, role)
@@ -581,6 +585,7 @@ export function mergePartialOverrides(
             firstName: parts.firstName,
             middleName: parts.middleName,
             lastName: parts.lastName,
+            suffix: parts.suffix,
             fullName: updatedFull,
             nickname: fPatch.shortName?.trim() || cur.nickname,
             born: fPatch.birthYear !== undefined ? fPatch.birthYear : cur.born,

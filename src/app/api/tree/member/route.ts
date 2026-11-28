@@ -48,12 +48,15 @@ export async function POST(req: NextRequest) {
       body.middleName !== undefined ? String(body.middleName).trim() : undefined;
     const rawLastName =
       body.lastName !== undefined ? String(body.lastName).trim() : undefined;
+    const rawSuffix =
+      body.suffix !== undefined ? String(body.suffix).trim() : undefined;
     const rawFullName = String(body.fullName || "").trim();
 
     const parsedParts = parseStructuredName({
       firstName: rawFirstName,
       middleName: rawMiddleName,
       lastName: rawLastName,
+      suffix: rawSuffix,
       fullName: rawFullName,
     });
 
@@ -61,6 +64,7 @@ export async function POST(req: NextRequest) {
       firstName: parsedParts.firstName,
       middleName: parsedParts.middleName,
       lastName: parsedParts.lastName,
+      suffix: parsedParts.suffix,
       fallbackFullName: rawFullName,
     });
 
@@ -110,8 +114,14 @@ export async function POST(req: NextRequest) {
         ...prev,
         firstName: parsedParts.firstName || prev.firstName,
         middleName:
-          rawMiddleName !== undefined ? rawMiddleName : parsedParts.middleName,
+          rawMiddleName !== undefined
+            ? rawMiddleName
+            : parsedParts.middleName || prev.middleName,
         lastName: parsedParts.lastName || prev.lastName,
+        suffix:
+          rawSuffix !== undefined
+            ? rawSuffix
+            : parsedParts.suffix || prev.suffix,
         fullName,
         nickname:
           body.nickname !== undefined
@@ -142,6 +152,7 @@ export async function POST(req: NextRequest) {
         firstName: parsedParts.firstName,
         middleName: parsedParts.middleName,
         lastName: parsedParts.lastName,
+        suffix: parsedParts.suffix,
         fullName,
         nickname: String(body.nickname || "").trim(),
         born: bCheck.value,
@@ -224,6 +235,10 @@ export async function POST(req: NextRequest) {
         body.newSpouseLastName !== undefined
           ? String(body.newSpouseLastName).trim()
           : undefined,
+      suffix:
+        body.newSpouseSuffix !== undefined
+          ? String(body.newSpouseSuffix).trim()
+          : undefined,
       fullName: String(body.newSpouseName || "").trim(),
     });
     const newSpouseName = composeFullName({
@@ -240,6 +255,7 @@ export async function POST(req: NextRequest) {
         firstName: newSpouseParts.firstName,
         middleName: newSpouseParts.middleName,
         lastName: newSpouseParts.lastName,
+        suffix: newSpouseParts.suffix,
         fullName: newSpouseName,
         nickname: String(body.newSpouseNickname || "").trim(),
         born: spBornCheck.ok ? spBornCheck.value : "",
@@ -261,6 +277,7 @@ export async function POST(req: NextRequest) {
       firstName?: string;
       middleName?: string;
       lastName?: string;
+      suffix?: string;
       fullName?: string;
       nickname?: string;
       born?: string;
@@ -271,6 +288,7 @@ export async function POST(req: NextRequest) {
         firstName: nc?.firstName,
         middleName: nc?.middleName,
         lastName: nc?.lastName,
+        suffix: nc?.suffix,
         fullName: nc?.fullName,
       });
       const cName = composeFullName({
@@ -284,6 +302,7 @@ export async function POST(req: NextRequest) {
         firstName: cParts.firstName,
         middleName: cParts.middleName,
         lastName: cParts.lastName,
+        suffix: cParts.suffix,
         fullName: cName,
         nickname: String(nc?.nickname || "").trim(),
         born: cBornCheck.ok ? cBornCheck.value : "",

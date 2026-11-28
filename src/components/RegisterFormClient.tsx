@@ -27,6 +27,7 @@ import {
   parseStructuredName,
   SiteConfig,
   sortPeopleChronologically,
+  SUFFIX_OPTIONS,
   TreePerson,
 } from "@/lib/family";
 import { RelativeRecord } from "@/lib/seed";
@@ -58,11 +59,12 @@ export function RegisterFormClient({
   const [firstName, setFirstName] = useState("");
   const [middleName, setMiddleName] = useState("");
   const [lastName, setLastName] = useState("");
+  const [suffix, setSuffix] = useState("");
   const [email, setEmail] = useState("");
 
   const contactName = useMemo(
-    () => composeFullName({ firstName, middleName, lastName }),
-    [firstName, middleName, lastName]
+    () => composeFullName({ firstName, middleName, lastName, suffix }),
+    [firstName, middleName, lastName, suffix]
   );
   const [phone, setPhone] = useState("");
   const [city, setCity] = useState("");
@@ -113,6 +115,7 @@ export function RegisterFormClient({
     setFirstName(parts.firstName);
     setMiddleName(parts.middleName);
     setLastName(parts.lastName);
+    setSuffix(parts.suffix);
     setNickname(person.nickname || "");
     setBirthYear(person.born || "");
     if (person.location) setCity(person.location);
@@ -150,6 +153,7 @@ export function RegisterFormClient({
             firstName,
             middleName,
             lastName,
+            suffix,
             fullName: contactName,
             nickname,
             born: birthYear,
@@ -456,6 +460,28 @@ export function RegisterFormClient({
               placeholder={`e.g. ${family.surname}`}
               className="w-full rounded-xl border border-parchment-300 px-3.5 py-2.5 text-sm focus:border-gold-500 focus:outline-none focus:ring-2 focus:ring-gold-200"
             />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-ink-800 mb-1">
+              Suffix (optional)
+            </label>
+            <input
+              type="text"
+              list="register-suffix-options"
+              value={suffix}
+              onChange={(e) => setSuffix(e.target.value)}
+              placeholder="e.g. Jr., Sr., III"
+              className="w-full rounded-xl border border-parchment-300 px-3.5 py-2.5 text-sm focus:border-gold-500 focus:outline-none focus:ring-2 focus:ring-gold-200"
+            />
+            <datalist id="register-suffix-options">
+              {SUFFIX_OPTIONS.map((opt) => (
+                <option key={opt} value={opt} />
+              ))}
+            </datalist>
+            <p className="mt-1 text-[11px] text-ink-600 leading-snug">
+              Shown after the last name, e.g. &quot;Antonio Reyes Dela Cruz
+              Jr.&quot;
+            </p>
           </div>
         </div>
 

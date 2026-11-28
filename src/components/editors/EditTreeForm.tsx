@@ -14,6 +14,7 @@ import {
   isPersonDeceased,
   parseStructuredName,
   sortPeopleChronologically,
+  SUFFIX_OPTIONS,
   TreePerson,
   TreeUnion,
 } from "@/lib/family";
@@ -88,7 +89,8 @@ export function EditTreeForm({
         if (
           patch.firstName !== undefined ||
           patch.middleName !== undefined ||
-          patch.lastName !== undefined
+          patch.lastName !== undefined ||
+          patch.suffix !== undefined
         ) {
           const prevParts = parseStructuredName(p);
           const f =
@@ -97,13 +99,17 @@ export function EditTreeForm({
             patch.middleName !== undefined ? patch.middleName : prevParts.middleName;
           const l =
             patch.lastName !== undefined ? patch.lastName : prevParts.lastName;
+          const s =
+            patch.suffix !== undefined ? patch.suffix : prevParts.suffix;
           merged.firstName = f;
           merged.middleName = m;
           merged.lastName = l;
+          merged.suffix = s;
           merged.fullName = composeFullName({
             firstName: f,
             middleName: m,
             lastName: l,
+            suffix: s,
             fallbackFullName: merged.fullName,
           });
         }
@@ -393,7 +399,7 @@ export function EditTreeForm({
                   {(() => {
                     const pParts = parseStructuredName(person);
                     return (
-                      <div className="grid grid-cols-3 gap-1.5 sm:col-span-3">
+                      <div className="grid grid-cols-2 gap-1.5 sm:col-span-3 sm:grid-cols-4">
                         <div>
                           <label className="block text-[10px] font-semibold uppercase text-ink-500 mb-0.5">
                             First
@@ -459,6 +465,35 @@ export function EditTreeForm({
                             placeholder="Surname"
                             className="w-full rounded-lg border border-parchment-300 bg-white px-2 py-1.5 text-xs font-medium text-ink-900 focus:border-gold-500 focus:outline-none"
                           />
+                        </div>
+                        <div>
+                          <label
+                            className="block text-[10px] font-semibold uppercase text-ink-500 mb-0.5"
+                            title="Optional suffix — e.g. Jr., Sr., III"
+                          >
+                            Suffix
+                          </label>
+                          <input
+                            type="text"
+                            list="edit-tree-suffix-options"
+                            value={
+                              person.suffix !== undefined
+                                ? person.suffix
+                                : pParts.suffix
+                            }
+                            onChange={(e) =>
+                              updatePerson(person.id, {
+                                suffix: e.target.value,
+                              })
+                            }
+                            placeholder="Jr., III"
+                            className="w-full rounded-lg border border-parchment-300 bg-white px-2 py-1.5 text-xs font-medium text-ink-900 focus:border-gold-500 focus:outline-none"
+                          />
+                          <datalist id="edit-tree-suffix-options">
+                            {SUFFIX_OPTIONS.map((opt) => (
+                              <option key={opt} value={opt} />
+                            ))}
+                          </datalist>
                         </div>
                       </div>
                     );
