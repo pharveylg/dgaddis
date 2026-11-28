@@ -144,6 +144,86 @@ function PersonNodeCard({
   );
 }
 
+/**
+ * Link language — deliberately identical to the full-screen flow chart, so the
+ * same relationship looks the same in both views:
+ *
+ *   BLOOD  (crimson)  a couple's descent. Starts at the middle of their marriage
+ *                     link and ends on the card of each biological child. It is
+ *                     the only line that continues downward.
+ *   SPOUSE (gold)     runs only between the two partners and stops there. It
+ *                     never descends to children.
+ */
+
+const BLOOD_COLOR = "#a4433f";
+const MARRIAGE_COLOR = "#c0a062";
+
+/** A gold bar with a ring at its midpoint: the pair, and nobody else. */
+function SpouseLinkH({ marriedYear, unionId }: { marriedYear?: string; unionId: string }) {
+  const year = (marriedYear || "").trim();
+  return (
+    <Link
+      href={`/edit/tree?union=${encodeURIComponent(unionId)}`}
+      title={
+        year
+          ? `Married ${year} — click to edit the couple`
+          : "Partners — click to edit the union or add a marriage year"
+      }
+      aria-label={year ? `Married ${year}` : "Partners"}
+      className="group/spouse inline-flex shrink-0 flex-col items-center gap-1"
+    >
+      <span className="relative block h-0.5 w-9 rounded-full" style={{ backgroundColor: MARRIAGE_COLOR }}>
+        <span
+          className="absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[1px] ring-1 ring-white/70"
+          style={{ backgroundColor: MARRIAGE_COLOR }}
+        />
+      </span>
+      {year ? (
+        <span className="whitespace-nowrap text-[10px] font-bold leading-none" style={{ color: MARRIAGE_COLOR }}>
+          m. {year}
+        </span>
+      ) : (
+        <span className="whitespace-nowrap font-serif text-[10px] italic leading-none text-bark-muted">
+          partner
+        </span>
+      )}
+    </Link>
+  );
+}
+
+/** The same pair link turned on its side, for partners stacked on a phone. */
+function SpouseLinkV({ marriedYear, unionId }: { marriedYear?: string; unionId: string }) {
+  const year = (marriedYear || "").trim();
+  return (
+    <Link
+      href={`/edit/tree?union=${encodeURIComponent(unionId)}`}
+      title={
+        year
+          ? `Married ${year} — click to edit the couple`
+          : "Partners — click to edit the union or add a marriage year"
+      }
+      aria-label={year ? `Married ${year}` : "Partners"}
+      className="group/spouse flex items-center gap-1.5"
+    >
+      <span className="relative block h-4 w-0.5 rounded-full" style={{ backgroundColor: MARRIAGE_COLOR }}>
+        <span
+          className="absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[1px] ring-1 ring-white/70"
+          style={{ backgroundColor: MARRIAGE_COLOR }}
+        />
+      </span>
+      {year ? (
+        <span className="whitespace-nowrap text-[10px] font-bold" style={{ color: MARRIAGE_COLOR }}>
+          m. {year}
+        </span>
+      ) : (
+        <span className="whitespace-nowrap font-serif text-[10px] italic text-bark-muted">
+          partner
+        </span>
+      )}
+    </Link>
+  );
+}
+
 export function FamilyTreeExplorer({
   tree,
   surname,
@@ -260,52 +340,95 @@ export function FamilyTreeExplorer({
 
     return (
       <div key={union.id} className="flex flex-col items-center">
-        {/* Couple / Parent Row */}
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          <PersonNodeCard
-            person={personA}
-            generationDepth={depth}
-            highlightMatch={matchesSearch(personA)}
-            onPersonClick={onPersonClick}
-          />
+        {/* Couple / Parent Row — the gold link joins the two partners and stops
+            there. Wide screens put it between the cards; on a phone the cards
+            must stack, so the union moves into a left gutter instead of sitting
+            above the spouse. That keeps the descent leaving the union rather
+            than appearing to come out of the spouse's card. */}
+        {hasSecondPartner ? (
+          <>
+            <div className="relative hidden sm:flex sm:flex-row sm:flex-nowrap sm:items-center sm:justify-center sm:gap-2">
+              <PersonNodeCard
+                person={personA}
+                generationDepth={depth}
+                highlightMatch={matchesSearch(personA)}
+                onPersonClick={onPersonClick}
+              />
+              <SpouseLinkH marriedYear={union.marriedYear} unionId={union.id} />
+              <PersonNodeCard
+                person={personB!}
+                generationDepth={depth}
+                highlightMatch={matchesSearch(personB)}
+                onPersonClick={onPersonClick}
+              />
+            </div>
 
-          {hasSecondPartner && (
-            <>
-              {hasMarriedYear ? (
-                <Link
-                  href={`/edit/tree?union=${encodeURIComponent(union.id)}`}
-                  title="Click to edit couple & marriage year"
-                  className="inline-flex items-center gap-1 rounded-full border border-secondary-container bg-secondary-fixed px-2.5 py-0.5 text-[11px] font-bold text-on-secondary-fixed-variant shadow-xs hover:bg-secondary-container transition"
-                >
-                  m. {union.marriedYear}
-                </Link>
-              ) : (
-                <Link
-                  href={`/edit/tree?union=${encodeURIComponent(union.id)}`}
-                  title="Unmarried partners — click to edit union or add marriage year"
-                  className="inline-flex items-center rounded-full border border-dashed border-branch-connector bg-parchment-canvas px-2.5 py-0.5 font-serif text-[11px] italic text-bark-muted hover:border-secondary hover:text-secondary transition"
-                >
-                  partner
-                </Link>
-              )}
-
-              {personB && (
+            <div className="relative flex items-stretch gap-1.5 sm:hidden">
+              <div className="flex flex-col items-center">
+                <span aria-hidden className="flex-1" />
+                <SpouseLinkV marriedYear={union.marriedYear} unionId={union.id} />
+                {visibleChildrenIds.length > 0 && (
+                  <span
+                    aria-hidden
+                    className="w-0.5 flex-1 rounded-full"
+                    style={{ backgroundColor: BLOOD_COLOR }}
+                  />
+                )}
+              </div>
+              <div className="flex flex-col items-center gap-1">
                 <PersonNodeCard
-                  person={personB}
+                  person={personA}
+                  generationDepth={depth}
+                  highlightMatch={matchesSearch(personA)}
+                  onPersonClick={onPersonClick}
+                />
+                <PersonNodeCard
+                  person={personB!}
                   generationDepth={depth}
                   highlightMatch={matchesSearch(personB)}
                   onPersonClick={onPersonClick}
                 />
-              )}
-            </>
-          )}
-        </div>
+              </div>
+            </div>
+          </>
+        ) : (
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <PersonNodeCard
+              person={personA}
+              generationDepth={depth}
+              highlightMatch={matchesSearch(personA)}
+              onPersonClick={onPersonClick}
+            />
+          </div>
+        )}
 
-        {/* Children Connector & Subtrees */}
+        {/* Children Connector & Subtrees — the BLOOD line. It leaves from the
+            middle of the couple's marriage link (not from a card's bottom edge)
+            and terminates on each child's own card. */}
         {visibleChildrenIds.length > 0 && (
-          <div className="flex flex-col items-center w-full">
-            <div className="h-5 w-0.5 bg-branch-connector" />
-            <div className="relative flex flex-wrap lg:flex-nowrap items-start justify-center gap-5 pt-4 border-t-2 border-branch-connector px-2">
+          <div className="relative flex flex-col items-center w-full">
+            <span
+              aria-hidden
+              className={
+                hasSecondPartner
+                  ? // phone: the gutter beside the spouse already carried the line down
+                    "hidden sm:block w-0.5 rounded-full"
+                  : "block w-0.5 rounded-full"
+              }
+              style={{
+                backgroundColor: BLOOD_COLOR,
+                height: hasSecondPartner ? 34 : 20,
+              }}
+            />
+            {/* The horizontal rail is the only part of the descent that runs
+                sideways; each child then gets their own crimson drop that ends
+                at the top edge of their card. */}
+            <div className="relative flex flex-wrap lg:flex-nowrap items-start justify-center gap-5 px-2 pt-0">
+              <span
+                aria-hidden
+                className="absolute inset-x-3 top-2 h-0.5 rounded-full"
+                style={{ backgroundColor: BLOOD_COLOR }}
+              />
               {visibleChildrenIds.map((childId) => {
                 const child = peopleById.get(childId);
                 if (!child) return null;
@@ -325,15 +448,28 @@ export function FamilyTreeExplorer({
                   return (
                     <div
                       key={child.id}
-                      className="flex flex-col items-center gap-4"
+                      className="relative flex flex-col items-center gap-2 pt-2"
                     >
+                      <span
+                        aria-hidden
+                        className="block h-3 w-0.5 rounded-full"
+                        style={{ backgroundColor: BLOOD_COLOR }}
+                      />
                       {childUnions.map((cu) => renderUnionTree(cu, depth + 1))}
                     </div>
                   );
                 }
 
                 return (
-                  <div key={child.id} className="flex flex-col items-center">
+                  <div
+                    key={child.id}
+                    className="relative flex flex-col items-center pt-2"
+                  >
+                    <span
+                      aria-hidden
+                      className="block h-3 w-0.5 rounded-full"
+                      style={{ backgroundColor: BLOOD_COLOR }}
+                    />
                     <PersonNodeCard
                       person={child}
                       generationDepth={depth + 1}
