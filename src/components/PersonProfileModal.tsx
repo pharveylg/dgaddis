@@ -96,7 +96,10 @@ export function PersonProfileModal({
 
   const person = personId ? peopleById.get(personId) || null : null;
 
-  // Populate local fields whenever person changes
+  const backdropPressedRef = useRef(false);
+
+  // Populate local fields ONLY when switching to a different person ID!
+  // (Prevents background router refreshes or tree prop updates from wiping in-progress edits or closing Edit mode.)
   useEffect(() => {
     setIsEditing(false);
     setShowGalleryPicker(false);
@@ -115,13 +118,20 @@ export function PersonProfileModal({
       setNotes(person.notes || "");
       setPhotoUrl(person.photoUrl || "");
     }
-  }, [person]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [personId]);
 
-  // Close on Escape
+  // Close on Escape (only if user isn't actively typing inside an input/textarea/select)
   useEffect(() => {
     if (!personId) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape") return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+        (e.target as HTMLElement).blur();
+        return;
+      }
+      onClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -268,12 +278,27 @@ export function PersonProfileModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-xs p-0 sm:p-4"
-      onClick={onClose}
+      onPointerDown={(e) => {
+        backdropPressedRef.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        // Never auto-dismiss while the user is actively editing form fields;
+        // and when browsing, only close if BOTH pointerdown and click landed directly on the backdrop.
+        if (isEditing || saving || uploadingPhoto) {
+          backdropPressedRef.current = false;
+          return;
+        }
+        if (backdropPressedRef.current && e.target === e.currentTarget) {
+          onClose();
+        }
+        backdropPressedRef.current = false;
+      }}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label={person.fullName}
+        onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
         className="relative w-full sm:max-w-2xl max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-background border border-surface-variant shadow-2xl flex flex-col"
       >

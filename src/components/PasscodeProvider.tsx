@@ -183,6 +183,8 @@ export function PasscodeProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
+  const backdropPressedRef = useRef(false);
+
   function handleCancelModal() {
     setModalOpen(false);
     setPasscodeInput("");
@@ -199,12 +201,21 @@ export function PasscodeProvider({ children }: { children: React.ReactNode }) {
       {modalOpen && (
         <div
           className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
-          onClick={handleCancelModal}
+          onPointerDown={(e) => {
+            backdropPressedRef.current = e.target === e.currentTarget;
+          }}
+          onClick={(e) => {
+            if (backdropPressedRef.current && e.target === e.currentTarget) {
+              handleCancelModal();
+            }
+            backdropPressedRef.current = false;
+          }}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-label="Enter Family Passcode"
+            onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-md rounded-3xl border border-secondary-container bg-background p-6 shadow-2xl space-y-4"
           >

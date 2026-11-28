@@ -43,6 +43,7 @@ export function GalleryClient({
 }: GalleryClientProps) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const backdropPressedRef = useRef(false);
 
   const [gallery, setGallery] = useState<GalleryPhoto[]>(initialGallery);
   const [tree, setTree] = useState<FamilyTreeConfig>(initialTree);
@@ -760,12 +761,21 @@ export function GalleryClient({
       {activePhoto && (
         <div
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-xs p-0 sm:p-4"
-          onClick={() => setActivePhotoId(null)}
+          onPointerDown={(e) => {
+            backdropPressedRef.current = e.target === e.currentTarget;
+          }}
+          onClick={(e) => {
+            if (backdropPressedRef.current && e.target === e.currentTarget) {
+              setActivePhotoId(null);
+            }
+            backdropPressedRef.current = false;
+          }}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-label={activePhoto.title}
+            onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
             className="w-full sm:max-w-3xl max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-background border border-surface-variant shadow-2xl"
           >

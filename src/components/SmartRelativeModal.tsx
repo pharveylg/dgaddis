@@ -178,15 +178,28 @@ export function SmartRelativeModal({
     setErrorText(null);
   }
 
+  const wasOpenRef = useRef(false);
+  const lastInitialPersonRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (!open) return;
-    if (initialPersonId && peopleById.has(initialPersonId)) {
-      populateFromExisting(initialPersonId);
-    } else {
-      resetBlankForm();
+    if (!open) {
+      wasOpenRef.current = false;
+      lastInitialPersonRef.current = null;
+      return;
+    }
+    // Only initialize fields when the modal first transitions from closed -> open
+    // or when explicitly opened for a different initialPersonId.
+    if (!wasOpenRef.current || lastInitialPersonRef.current !== initialPersonId) {
+      wasOpenRef.current = true;
+      lastInitialPersonRef.current = initialPersonId;
+      if (initialPersonId && peopleById.has(initialPersonId)) {
+        populateFromExisting(initialPersonId);
+      } else {
+        resetBlankForm();
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initialPersonId, defaultParentUnionId]);
+  }, [open, initialPersonId]);
 
   if (!open) return null;
 
@@ -280,12 +293,12 @@ export function SmartRelativeModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4"
-      onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Add or Link Family Member"
+        onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
         className="w-full sm:max-w-2xl max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-background border border-surface-variant shadow-2xl"
       >
