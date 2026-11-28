@@ -1,12 +1,21 @@
 import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
-import { getSiteConfig, updateSiteConfigSection } from "@/lib/db";
+import {
+  ACTIVE_CLAN_COOKIE,
+  getSiteConfig,
+  updateSiteConfigSection,
+} from "@/lib/db";
 import {
   autoPropagateTreeBranches,
   composeFullName,
+  normalizeClanSlug,
   parseStructuredName,
 } from "@/lib/family";
-import { requireWritePasscode } from "@/lib/passcode";
+import {
+  getClanExpectedVerifier,
+  requireWritePasscode,
+  verifySubmittedClanPasscode,
+} from "@/lib/passcode";
 import { validateImageUrl, validateYearField } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
@@ -181,6 +190,135 @@ export async function PATCH(req: NextRequest) {
           err instanceof Error
             ? err.message
             : "Failed to update family member profile.",
+      },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  const activeSlug = normalizeClanSlug(
+    req.cookies.get(ACTIVE_CLAN_COOKIE)?.value
+  );
+
+  try {
+    const body = await req.json();
+    const personId = String(body?.personId || "").trim();
+    const submittedPasscode = String(body?.passcode || "").trim();
+
+    if (!personId) {
+      return NextResponse.json(
+        { ok: false, error: "personId is required." },
+        { status: 400 }
+      );
+    }
+
+    const expected = await getClanExpectedVerifier(activeSlug);
+    if (expected.enabled) {
+      if (!submittedPasscode) {
+        return NextResponse.json(
+          {
+            ok: false,
+            code: "PASSCODE_REQUIRED",
+            error: "Please enter the clan passcode to remove a family member.",
+          },
+          { status: 401 }
+        );
+      }
+
+      const check = await verifySubmittedClanPasscode(
+        activeSlug,
+        submittedPasscode
+      );
+      if (!check.ok) {
+        return NextResponse.json(
+          {
+            ok: false,
+            code: "INVALID_PASSCODE",
+            error: "Incorrect passcode. Member was not removed.",
+          },
+          { status: 401 }
+        );
+      }
+    }
+
+    const config = await getSiteConfig(activeSlug);
+    const tree = config.tree;
+    const target = tree.people.find((p) => p.id === personId);
+    if (!target) {
+      return NextResponse.json(
+        { ok: false, error: "Family member not found on tree." },
+        { status: 404 }
+      );
+    }
+
+    if (tree.people.length <= 1) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "At least one member must remain on the tree.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const remainingPeople = tree.people.filter((p) => p.id !== personId);
+    const cleanedUnions = tree.unions
+      .map((u) => {
+        let pA = u.personAId;
+        let pB = u.personBId;
+        if (pA === personId && pB) {
+          pA = pB;
+          pB = "";
+        } else if (pA === personId) {
+          pA = "";
+        } else if (pB === personId) {
+          pB = "";
+        }
+        return {
+          ...u,
+          personAId: pA,
+          personBId: pB,
+          childrenIds: u.childrenIds.filter((cid) => cid !== personId),
+        };
+      })
+      .filter((u) => Boolean(u.personAId));
+
+    const nextRoot = cleanedUnions.some((u) => u.id === tree.rootUnionId)
+      ? tree.rootUnionId
+      : cleanedUnions[0]?.id || "";
+
+    const nextTree = autoPropagateTreeBranches({
+      rootUnionId: nextRoot,
+      people: remainingPeople,
+      unions: cleanedUnions,
+    });
+
+    const updatedConfig = await updateSiteConfigSection(
+      { tree: nextTree },
+      activeSlug
+    );
+
+    revalidatePath("/", "layout");
+    revalidatePath("/");
+    revalidatePath("/tree");
+    revalidatePath("/edit");
+    revalidatePath("/edit/tree");
+
+    return NextResponse.json({
+      ok: true,
+      removedId: personId,
+      removedName: target.fullName,
+      tree: updatedConfig.tree,
+    });
+  } catch (err: unknown) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error:
+          err instanceof Error
+            ? err.message
+            : "Failed to remove family member.",
       },
       { status: 500 }
     );

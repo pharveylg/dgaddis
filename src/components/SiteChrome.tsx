@@ -260,7 +260,7 @@ export function SiteChrome({
               <span className="material-symbols-outlined text-[16px]">
                 person_add
               </span>
-              <span>+ Add Relative</span>
+              <span>Add / Update Member</span>
             </button>
 
             {/* Mobile Add Relative Icon */}

@@ -98,6 +98,9 @@ export function SmartRelativeModal({
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
+  const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
+  const [removePasscode, setRemovePasscode] = useState("");
+  const [removingBusy, setRemovingBusy] = useState(false);
 
   const peopleById = useMemo(() => {
     const m = new Map<string, TreePerson>();
@@ -169,6 +172,8 @@ export function SmartRelativeModal({
     setNewSpouseNickname("");
     setNewSpouseBorn("");
     setNewChildren([]);
+    setConfirmRemoveOpen(false);
+    setRemovePasscode("");
   }
 
   function resetBlankForm() {
@@ -200,6 +205,8 @@ export function SmartRelativeModal({
     setChildPickDropdown("");
     setNewChildren([]);
     setShowGalleryDrawer(false);
+    setConfirmRemoveOpen(false);
+    setRemovePasscode("");
     setErrorText(null);
   }
 
@@ -243,6 +250,44 @@ export function SmartRelativeModal({
     } finally {
       setUploadingPhoto(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  }
+
+  async function handleRemoveSelectedMember() {
+    if (!selectedExistingId) return;
+    if (!removePasscode.trim()) {
+      setErrorText("Please enter the clan passcode to remove this member.");
+      return;
+    }
+    setRemovingBusy(true);
+    setErrorText(null);
+    try {
+      const res = await fetch("/api/tree/person", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          personId: selectedExistingId,
+          passcode: removePasscode.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setErrorText(data.error || "Could not remove member.");
+        return;
+      }
+      if (onSaved && data.tree) {
+        onSaved(data.tree, data.tree.people[0]);
+      }
+      setConfirmRemoveOpen(false);
+      setRemovePasscode("");
+      router.refresh();
+      onClose();
+    } catch (err: unknown) {
+      setErrorText(
+        err instanceof Error ? err.message : "Network error while removing."
+      );
+    } finally {
+      setRemovingBusy(false);
     }
   }
 
@@ -382,8 +427,7 @@ export function SmartRelativeModal({
                 <span className="material-symbols-outlined text-[16px] text-secondary">
                   person_search
                 </span>
-                Already on the tree or Unlinked list? Pick to update instead of
-                duplicating:
+                Add a new member — or select an existing member to update / remove:
               </label>
               {selectedExistingId && (
                 <button
@@ -391,7 +435,7 @@ export function SmartRelativeModal({
                   onClick={resetBlankForm}
                   className="text-[11px] font-bold text-secondary underline"
                 >
-                  + Switch to brand-new person
+                  + Switch to brand-new member
                 </button>
               )}
             </div>
@@ -1071,24 +1115,88 @@ export function SmartRelativeModal({
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-surface-variant">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-full border border-outline-variant bg-white px-4 py-2 text-xs font-semibold text-on-surface-variant"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex items-center gap-1.5 rounded-full bg-primary px-6 py-2 text-xs font-bold text-on-primary shadow-sm hover:bg-primary-container disabled:opacity-60"
-            >
-              <span className="material-symbols-outlined text-[16px] text-bronze-burnished">
-                hub
-              </span>
-              {saving ? "Saving & Linking…" : "Save Member & Connections"}
-            </button>
+          {selectedExistingId && confirmRemoveOpen && (
+            <div className="rounded-2xl border border-error/40 bg-error-container/80 p-3.5 space-y-2.5">
+              <p className="text-xs font-bold text-on-error-container flex items-center gap-1.5">
+                <span className="material-symbols-outlined text-[15px]">
+                  lock
+                </span>
+                Enter the clan passcode to permanently remove{" "}
+                <span className="underline">{fullName || "this member"}</span>{" "}
+                from the tree:
+              </p>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <input
+                  type="password"
+                  value={removePasscode}
+                  onChange={(e) => setRemovePasscode(e.target.value)}
+                  placeholder="Enter clan passcode…"
+                  className="flex-1 rounded-xl border border-error/40 bg-white px-3 py-1.5 text-xs text-on-surface focus:border-error focus:outline-none"
+                />
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={removingBusy || !removePasscode.trim()}
+                    onClick={() => void handleRemoveSelectedMember()}
+                    className="rounded-full bg-error px-4 py-1.5 text-xs font-bold text-on-error disabled:opacity-50"
+                  >
+                    {removingBusy ? "Removing…" : "Confirm Remove"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={removingBusy}
+                    onClick={() => {
+                      setConfirmRemoveOpen(false);
+                      setRemovePasscode("");
+                    }}
+                    className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-on-surface"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-surface-variant">
+            {selectedExistingId ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmRemoveOpen((v) => !v);
+                  setRemovePasscode("");
+                  setErrorText(null);
+                }}
+                className="inline-flex items-center gap-1 rounded-full border border-error/40 bg-error-container/50 px-3.5 py-2 text-xs font-bold text-error hover:bg-error-container transition"
+              >
+                <span className="material-symbols-outlined text-[15px]">
+                  person_remove
+                </span>
+                Remove Member
+              </button>
+            ) : (
+              <span />
+            )}
+
+            <div className="flex items-center gap-2.5 ml-auto">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-full border border-outline-variant bg-white px-4 py-2 text-xs font-semibold text-on-surface-variant"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex items-center gap-1.5 rounded-full bg-primary px-6 py-2 text-xs font-bold text-on-primary shadow-sm hover:bg-primary-container disabled:opacity-60"
+              >
+                <span className="material-symbols-outlined text-[16px] text-bronze-burnished">
+                  hub
+                </span>
+                {saving ? "Saving & Linking…" : "Save Member & Connections"}
+              </button>
+            </div>
           </div>
         </form>
       </div>

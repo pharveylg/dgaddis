@@ -80,7 +80,27 @@ export function HomeLineageExperience({
   const [fitTreeKey, setFitTreeKey] = useState(0);
   const userToggledCanvasRef = React.useRef(false);
 
-  // Default to mobile-friendly Detailed Cards view on phone screens (< 768px) unless the user explicitly toggled views
+  // Quick-Action Welcome Prompt ("What would you like to do today?")
+  const [welcomePromptOpen, setWelcomePromptOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem("cr_welcome_choice_done") !== "1") {
+        setWelcomePromptOpen(true);
+      }
+    } catch {
+      setWelcomePromptOpen(true);
+    }
+  }, []);
+
+  function completeWelcomeChoice() {
+    setWelcomePromptOpen(false);
+    try {
+      sessionStorage.setItem("cr_welcome_choice_done", "1");
+    } catch {
+      // ignore
+    }
+  }
   useEffect(() => {
     if (userToggledCanvasRef.current) return;
     if (typeof window !== "undefined" && window.innerWidth < 768) {
@@ -241,6 +261,226 @@ export function HomeLineageExperience({
 
   return (
     <div className="mx-auto flex w-full min-w-0 max-w-7xl flex-col px-margin lg:px-margin-desktop">
+      {/* Simple Guided Welcome Modal right after opening the page */}
+      {welcomePromptOpen && (
+        <div
+          className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-xs p-3 sm:p-5"
+          onClick={completeWelcomeChoice}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="What would you like to do?"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg rounded-3xl border border-secondary-container bg-surface-container-lowest p-5 sm:p-7 shadow-2xl space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/icons/logo-128.png?v=3"
+                  alt="ClanRoots"
+                  className="w-12 h-12 rounded-2xl shadow-md shrink-0 object-cover"
+                />
+                <div>
+                  <span className="font-label-sm text-[10px] font-bold uppercase tracking-widest text-secondary">
+                    The {family.surname} Clan
+                  </span>
+                  <h2 className="font-headline-md text-xl sm:text-2xl font-bold text-primary leading-tight">
+                    What would you like to do?
+                  </h2>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={completeWelcomeChoice}
+                className="h-8 w-8 rounded-full bg-surface-container flex items-center justify-center text-bark-muted hover:text-on-surface"
+              >
+                <span className="material-symbols-outlined text-[18px]">
+                  close
+                </span>
+              </button>
+            </div>
+
+            <div className="grid gap-2.5 pt-1">
+              {/* 1. Add / Update Member */}
+              <button
+                type="button"
+                onClick={() => {
+                  completeWelcomeChoice();
+                  setSmartModalPersonId(null);
+                  setSmartDefaultParentUnionId(null);
+                  setSmartModalOpen(true);
+                }}
+                className="w-full flex items-center gap-3.5 rounded-2xl border-2 border-primary/20 bg-parchment-canvas hover:border-primary hover:bg-parchment-subtle p-4 text-left shadow-2xs transition group"
+              >
+                <div className="h-11 w-11 rounded-xl bg-primary text-on-primary flex items-center justify-center shrink-0 shadow-xs">
+                  <span className="material-symbols-outlined text-[22px]">
+                    person_add
+                  </span>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="font-title-md text-sm sm:text-base font-bold text-primary">
+                    Add / Update Member
+                  </p>
+                  <p className="text-xs text-bark-muted leading-snug">
+                    Add a new relative, update an existing member’s details or
+                    photo, or link parents, spouse &amp; children.
+                  </p>
+                </div>
+                <span className="material-symbols-outlined text-[18px] text-secondary group-hover:translate-x-0.5 transition">
+                  arrow_forward
+                </span>
+              </button>
+
+              {/* 2. View Tree */}
+              <button
+                type="button"
+                onClick={() => {
+                  completeWelcomeChoice();
+                  setCanvasBranchFilter("all");
+                  setFitTreeKey((k) => k + 1);
+                  setTimeout(() => {
+                    document
+                      .getElementById("canvas")
+                      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }, 60);
+                }}
+                className="w-full flex items-center gap-3.5 rounded-2xl border-2 border-secondary-container bg-white hover:border-primary hover:bg-parchment-subtle p-4 text-left shadow-2xs transition group"
+              >
+                <div className="h-11 w-11 rounded-xl bg-secondary-fixed text-on-secondary-fixed-variant flex items-center justify-center shrink-0 shadow-xs">
+                  <span className="material-symbols-outlined text-[22px]">
+                    park
+                  </span>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="font-title-md text-sm sm:text-base font-bold text-primary">
+                    View Tree
+                  </p>
+                  <p className="text-xs text-bark-muted leading-snug">
+                    Explore our {liveTree.people.length} family members across
+                    generations in mobile cards or full-tree view.
+                  </p>
+                </div>
+                <span className="material-symbols-outlined text-[18px] text-secondary group-hover:translate-x-0.5 transition">
+                  arrow_forward
+                </span>
+              </button>
+
+              {/* 3. Register to Reunion */}
+              <Link
+                href="/register"
+                onClick={completeWelcomeChoice}
+                className="w-full flex items-center gap-3.5 rounded-2xl border-2 border-secondary-container bg-white hover:border-primary hover:bg-parchment-subtle p-4 text-left shadow-2xs transition group"
+              >
+                <div className="h-11 w-11 rounded-xl bg-primary-fixed text-on-primary-fixed flex items-center justify-center shrink-0 shadow-xs">
+                  <span className="material-symbols-outlined text-[22px]">
+                    celebration
+                  </span>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="font-title-md text-sm sm:text-base font-bold text-primary">
+                    Register to Reunion
+                  </p>
+                  <p className="text-xs text-bark-muted leading-snug">
+                    Register your household, RSVP attendance, party size &amp;
+                    contact details ({householdCount} households registered).
+                  </p>
+                </div>
+                <span className="material-symbols-outlined text-[18px] text-secondary group-hover:translate-x-0.5 transition">
+                  arrow_forward
+                </span>
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Persistent Simple 3-Choice Quick Action Strip at the very top of Home */}
+      <section className="pt-space-md pb-1 min-w-0">
+        <div className="rounded-3xl border border-secondary-container bg-parchment-canvas p-4 sm:p-5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <span className="text-[11px] font-bold uppercase tracking-widest text-secondary">
+                Quick Start · The {family.surname} Clan
+              </span>
+              <h2 className="font-headline-sm text-base sm:text-lg font-bold text-primary">
+                What would you like to do today?
+              </h2>
+            </div>
+            <span className="text-[11px] italic text-bark-muted hidden sm:inline">
+              Connected by roots, united by history.
+            </span>
+          </div>
+
+          <div className="grid gap-2.5 sm:grid-cols-3">
+            <button
+              type="button"
+              onClick={() => {
+                setSmartModalPersonId(null);
+                setSmartDefaultParentUnionId(null);
+                setSmartModalOpen(true);
+              }}
+              className="flex items-center gap-3 rounded-2xl bg-primary text-on-primary px-4 py-3 text-left shadow-sm hover:bg-primary-container transition active:scale-[0.99]"
+            >
+              <span className="material-symbols-outlined text-[22px] text-bronze-burnished shrink-0">
+                person_add
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-bold leading-tight">
+                  Add / Update Member
+                </p>
+                <p className="text-[11px] text-on-primary/80 truncate">
+                  Add, edit, or remove relative
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setCanvasBranchFilter("all");
+                setFitTreeKey((k) => k + 1);
+                document
+                  .getElementById("canvas")
+                  ?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }}
+              className="flex items-center gap-3 rounded-2xl border border-secondary-container bg-white text-primary px-4 py-3 text-left shadow-xs hover:border-primary hover:bg-parchment-subtle transition active:scale-[0.99]"
+            >
+              <span className="material-symbols-outlined text-[22px] text-secondary shrink-0">
+                park
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-bold leading-tight">
+                  View Tree
+                </p>
+                <p className="text-[11px] text-bark-muted truncate">
+                  Jump to {liveTree.people.length} family members
+                </p>
+              </div>
+            </button>
+
+            <Link
+              href="/register"
+              className="flex items-center gap-3 rounded-2xl border border-secondary-container bg-white text-primary px-4 py-3 text-left shadow-xs hover:border-primary hover:bg-parchment-subtle transition active:scale-[0.99]"
+            >
+              <span className="material-symbols-outlined text-[22px] text-secondary shrink-0">
+                celebration
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-bold leading-tight">
+                  Register to Reunion
+                </p>
+                <p className="text-[11px] text-bark-muted truncate">
+                  RSVP household ({householdCount} joined)
+                </p>
+              </div>
+            </Link>
+          </div>
+        </div>
+      </section>
+
       {/* Responsive Top Section: Narrative/Search on Left, Root / Progenitors Card on Right */}
       <section
         id="search"

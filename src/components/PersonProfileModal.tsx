@@ -95,6 +95,11 @@ export function PersonProfileModal({
   const [newChildBorn, setNewChildBorn] = useState("");
   const [addingChildBusy, setAddingChildBusy] = useState(false);
 
+  // Passcode-protected Remove Member state
+  const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
+  const [removePasscode, setRemovePasscode] = useState("");
+  const [removingBusy, setRemovingBusy] = useState(false);
+
   useEffect(() => {
     setLiveCrossClanMatches(safeCrossClanMatches);
   }, [safeCrossClanMatches]);
@@ -149,6 +154,8 @@ export function PersonProfileModal({
     setIsEditing(false);
     setShowGalleryPicker(false);
     setAddingChildTarget(null);
+    setConfirmRemoveOpen(false);
+    setRemovePasscode("");
     setFeedback(null);
     if (person) {
       const parts = parseStructuredName(person);
@@ -420,6 +427,53 @@ export function PersonProfileModal({
     }
   }
 
+  async function handleRemoveMember(e: React.FormEvent) {
+    e.preventDefault();
+    if (!person) return;
+    if (!removePasscode.trim()) {
+      setFeedback({
+        type: "error",
+        text: "Please enter the clan passcode to remove this member.",
+      });
+      return;
+    }
+
+    setRemovingBusy(true);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/tree/person", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          personId: person.id,
+          passcode: removePasscode.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setFeedback({
+          type: "error",
+          text: data.error || "Could not remove member.",
+        });
+        return;
+      }
+      if (onTreeUpdated && data.tree) {
+        onTreeUpdated(data.tree);
+      }
+      setConfirmRemoveOpen(false);
+      setRemovePasscode("");
+      router.refresh();
+      onClose();
+    } catch (err: unknown) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Network error.",
+      });
+    } finally {
+      setRemovingBusy(false);
+    }
+  }
+
   function formatSocialHref(raw: string, prefix: string): string {
     const val = raw.trim();
     if (!val) return "#";
@@ -438,7 +492,15 @@ export function PersonProfileModal({
       onClick={(e) => {
         // Never auto-dismiss while the user is actively editing form fields;
         // and when browsing, only close if BOTH pointerdown and click landed directly on the backdrop.
-        if (isEditing || saving || uploadingPhoto || Boolean(addingChildTarget) || addingChildBusy) {
+        if (
+          isEditing ||
+          saving ||
+          uploadingPhoto ||
+          Boolean(addingChildTarget) ||
+          addingChildBusy ||
+          confirmRemoveOpen ||
+          removingBusy
+        ) {
           backdropPressedRef.current = false;
           return;
         }
@@ -1562,6 +1624,76 @@ export function PersonProfileModal({
                 )}
               </div>
             )}
+
+            {/* Passcode-Protected Remove Member Option */}
+            <div className="pt-3 border-t border-surface-variant">
+              {!confirmRemoveOpen ? (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-bark-muted">
+                    Added by mistake or duplicate entry?
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmRemoveOpen(true);
+                      setRemovePasscode("");
+                      setFeedback(null);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full border border-error/40 bg-error-container/50 px-3 py-1 text-xs font-bold text-error hover:bg-error-container transition"
+                  >
+                    <span className="material-symbols-outlined text-[14px]">
+                      person_remove
+                    </span>
+                    Remove Member
+                  </button>
+                </div>
+              ) : (
+                <form
+                  onSubmit={handleRemoveMember}
+                  className="rounded-2xl border border-error/40 bg-error-container/80 p-3.5 space-y-2.5"
+                >
+                  <p className="text-xs font-bold text-on-error-container flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-[15px]">
+                      lock
+                    </span>
+                    Enter the clan passcode to permanently remove{" "}
+                    <span className="underline">{person.fullName}</span> from
+                    the tree:
+                  </p>
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                    <input
+                      type="password"
+                      required
+                      autoFocus
+                      value={removePasscode}
+                      onChange={(e) => setRemovePasscode(e.target.value)}
+                      placeholder="Enter clan passcode…"
+                      className="flex-1 rounded-xl border border-error/40 bg-white px-3 py-1.5 text-xs text-on-surface focus:border-error focus:outline-none"
+                    />
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="submit"
+                        disabled={removingBusy || !removePasscode.trim()}
+                        className="rounded-full bg-error px-4 py-1.5 text-xs font-bold text-on-error disabled:opacity-50"
+                      >
+                        {removingBusy ? "Removing…" : "Confirm Remove"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={removingBusy}
+                        onClick={() => {
+                          setConfirmRemoveOpen(false);
+                          setRemovePasscode("");
+                        }}
+                        className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-on-surface"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              )}
+            </div>
           </div>
         </div>
       </div>
