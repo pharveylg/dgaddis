@@ -74,7 +74,9 @@ export function SmartRelativeModal({
   // - "<personId>" -> Existing relative on tree
   // - "__new__" -> Type a new spouse right here
   const [spouseSelector, setSpouseSelector] = useState<string>("");
-  const [newSpouseName, setNewSpouseName] = useState("");
+  const [newSpouseFirstName, setNewSpouseFirstName] = useState("");
+  const [newSpouseMiddleName, setNewSpouseMiddleName] = useState("");
+  const [newSpouseLastName, setNewSpouseLastName] = useState("");
   const [newSpouseNickname, setNewSpouseNickname] = useState("");
   const [newSpouseBorn, setNewSpouseBorn] = useState("");
   const [marriedYear, setMarriedYear] = useState("");
@@ -83,7 +85,13 @@ export function SmartRelativeModal({
   const [selectedChildIds, setSelectedChildIds] = useState<string[]>([]);
   const [childPickDropdown, setChildPickDropdown] = useState<string>("");
   const [newChildren, setNewChildren] = useState<
-    Array<{ fullName: string; nickname: string; born: string }>
+    Array<{
+      firstName: string;
+      middleName: string;
+      lastName: string;
+      nickname: string;
+      born: string;
+    }>
   >([]);
 
   const [showGalleryDrawer, setShowGalleryDrawer] = useState(false);
@@ -155,7 +163,9 @@ export function SmartRelativeModal({
       setMarriedYear("");
       setSelectedChildIds([]);
     }
-    setNewSpouseName("");
+    setNewSpouseFirstName("");
+    setNewSpouseMiddleName("");
+    setNewSpouseLastName("");
     setNewSpouseNickname("");
     setNewSpouseBorn("");
     setNewChildren([]);
@@ -180,7 +190,9 @@ export function SmartRelativeModal({
     setParentPersonAId("");
     setParentPersonBId("");
     setSpouseSelector("");
-    setNewSpouseName("");
+    setNewSpouseFirstName("");
+    setNewSpouseMiddleName("");
+    setNewSpouseLastName("");
     setNewSpouseNickname("");
     setNewSpouseBorn("");
     setMarriedYear("");
@@ -269,13 +281,35 @@ export function SmartRelativeModal({
         parentPersonBId,
         spousePersonId:
           spouseSelector && spouseSelector !== "__new__" ? spouseSelector : "",
-        newSpouseName: spouseSelector === "__new__" ? newSpouseName : "",
+        newSpouseFirstName:
+          spouseSelector === "__new__" ? newSpouseFirstName : "",
+        newSpouseMiddleName:
+          spouseSelector === "__new__" ? newSpouseMiddleName : "",
+        newSpouseLastName:
+          spouseSelector === "__new__" ? newSpouseLastName : "",
+        newSpouseName:
+          spouseSelector === "__new__"
+            ? composeFullName({
+                firstName: newSpouseFirstName,
+                middleName: newSpouseMiddleName,
+                lastName: newSpouseLastName,
+              })
+            : "",
         newSpouseNickname:
           spouseSelector === "__new__" ? newSpouseNickname : "",
         newSpouseBorn: spouseSelector === "__new__" ? newSpouseBorn : "",
         marriedYear,
         childrenIds: selectedChildIds,
-        newChildren: newChildren.filter((c) => c.fullName.trim().length > 0),
+        newChildren: newChildren
+          .map((c) => ({
+            ...c,
+            fullName: composeFullName({
+              firstName: c.firstName,
+              middleName: c.middleName,
+              lastName: c.lastName,
+            }),
+          }))
+          .filter((c) => c.fullName.trim().length > 0),
       };
 
       const res = await fetch("/api/tree/member", {
@@ -701,42 +735,70 @@ export function SmartRelativeModal({
             </div>
 
             {spouseSelector === "__new__" && (
-              <div className="grid gap-2.5 sm:grid-cols-3 rounded-xl border border-secondary-container bg-white p-3">
-                <div>
-                  <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
-                    New Spouse Full Name *
-                  </label>
-                  <input
-                    type="text"
-                    value={newSpouseName}
-                    onChange={(e) => setNewSpouseName(e.target.value)}
-                    placeholder="e.g. Clara Morales"
-                    className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs"
-                  />
+              <div className="rounded-xl border border-secondary-container bg-white p-3 space-y-2.5">
+                <div className="grid gap-2.5 sm:grid-cols-3">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
+                      Spouse First Name *
+                    </label>
+                    <input
+                      type="text"
+                      value={newSpouseFirstName}
+                      onChange={(e) => setNewSpouseFirstName(e.target.value)}
+                      placeholder="e.g. Clara"
+                      className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
+                      Middle Name
+                    </label>
+                    <input
+                      type="text"
+                      value={newSpouseMiddleName}
+                      onChange={(e) => setNewSpouseMiddleName(e.target.value)}
+                      placeholder="e.g. Gomez"
+                      className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
+                      Last / Maiden Name *
+                    </label>
+                    <input
+                      type="text"
+                      value={newSpouseLastName}
+                      onChange={(e) => setNewSpouseLastName(e.target.value)}
+                      placeholder="e.g. Morales"
+                      className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
-                    Spouse Nickname
-                  </label>
-                  <input
-                    type="text"
-                    value={newSpouseNickname}
-                    onChange={(e) => setNewSpouseNickname(e.target.value)}
-                    placeholder="e.g. Tita Caring"
-                    className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
-                    Spouse Birth Year
-                  </label>
-                  <input
-                    type="text"
-                    value={newSpouseBorn}
-                    onChange={(e) => setNewSpouseBorn(e.target.value)}
-                    placeholder="1933"
-                    className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs"
-                  />
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
+                      Spouse Nickname
+                    </label>
+                    <input
+                      type="text"
+                      value={newSpouseNickname}
+                      onChange={(e) => setNewSpouseNickname(e.target.value)}
+                      placeholder="e.g. Tita Caring"
+                      className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
+                      Spouse Birth Year
+                    </label>
+                    <input
+                      type="text"
+                      value={newSpouseBorn}
+                      onChange={(e) => setNewSpouseBorn(e.target.value)}
+                      placeholder="1933"
+                      className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs"
+                    />
+                  </div>
                 </div>
               </div>
             )}
@@ -752,7 +814,13 @@ export function SmartRelativeModal({
                   onClick={() =>
                     setNewChildren((prev) => [
                       ...prev,
-                      { fullName: "", nickname: "", born: "" },
+                      {
+                        firstName: "",
+                        middleName: "",
+                        lastName: lastName || "",
+                        nickname: "",
+                        born: "",
+                      },
                     ])
                   }
                   className="text-[11px] font-bold text-primary hover:underline"
@@ -829,59 +897,123 @@ export function SmartRelativeModal({
               {newChildren.map((nc, idx) => (
                 <div
                   key={idx}
-                  className="grid grid-cols-12 gap-2 items-center bg-white rounded-xl border border-outline-variant p-2"
+                  className="bg-white rounded-xl border border-outline-variant p-2.5 space-y-2"
                 >
-                  <input
-                    type="text"
-                    value={nc.fullName}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setNewChildren((prev) =>
-                        prev.map((row, i) =>
-                          i === idx ? { ...row, fullName: val } : row
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-secondary">
+                      New Child #{idx + 1}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setNewChildren((prev) =>
+                          prev.filter((_, i) => i !== idx)
                         )
-                      );
-                    }}
-                    placeholder="Child full name"
-                    className="col-span-6 rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs"
-                  />
-                  <input
-                    type="text"
-                    value={nc.nickname}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setNewChildren((prev) =>
-                        prev.map((row, i) =>
-                          i === idx ? { ...row, nickname: val } : row
-                        )
-                      );
-                    }}
-                    placeholder="Nickname"
-                    className="col-span-3 rounded-lg border border-outline-variant px-2 py-1.5 text-xs"
-                  />
-                  <input
-                    type="text"
-                    value={nc.born}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setNewChildren((prev) =>
-                        prev.map((row, i) =>
-                          i === idx ? { ...row, born: val } : row
-                        )
-                      );
-                    }}
-                    placeholder="Born"
-                    className="col-span-2 rounded-lg border border-outline-variant px-2 py-1.5 text-xs"
-                  />
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setNewChildren((prev) => prev.filter((_, i) => i !== idx))
-                    }
-                    className="col-span-1 text-center text-sm font-bold text-error"
-                  >
-                    ×
-                  </button>
+                      }
+                      className="text-xs font-bold text-error hover:underline"
+                    >
+                      Remove ×
+                    </button>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
+                        First Name *
+                      </label>
+                      <input
+                        type="text"
+                        value={nc.firstName}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setNewChildren((prev) =>
+                            prev.map((row, i) =>
+                              i === idx ? { ...row, firstName: val } : row
+                            )
+                          );
+                        }}
+                        placeholder="e.g. Marco"
+                        className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
+                        Middle Name
+                      </label>
+                      <input
+                        type="text"
+                        value={nc.middleName}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setNewChildren((prev) =>
+                            prev.map((row, i) =>
+                              i === idx ? { ...row, middleName: val } : row
+                            )
+                          );
+                        }}
+                        placeholder="e.g. Morales"
+                        className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
+                        Last Name *
+                      </label>
+                      <input
+                        type="text"
+                        value={nc.lastName}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setNewChildren((prev) =>
+                            prev.map((row, i) =>
+                              i === idx ? { ...row, lastName: val } : row
+                            )
+                          );
+                        }}
+                        placeholder="e.g. Dela Cruz"
+                        className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid gap-2 grid-cols-2">
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
+                        Nickname (opt.)
+                      </label>
+                      <input
+                        type="text"
+                        value={nc.nickname}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setNewChildren((prev) =>
+                            prev.map((row, i) =>
+                              i === idx ? { ...row, nickname: val } : row
+                            )
+                          );
+                        }}
+                        placeholder="e.g. Mac"
+                        className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
+                        Birth Year (opt.)
+                      </label>
+                      <input
+                        type="text"
+                        value={nc.born}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setNewChildren((prev) =>
+                            prev.map((row, i) =>
+                              i === idx ? { ...row, born: val } : row
+                            )
+                          );
+                        }}
+                        placeholder="e.g. 1995"
+                        className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                  </div>
                 </div>
               ))}
             </div>

@@ -84,6 +84,17 @@ export function PersonProfileModal({
     CrossClanBridgeMatch[]
   >(safeCrossClanMatches);
 
+  // Quick "+ Add Child" inline drawer state inside Member Profile (split First / Middle / Last Name)
+  const [addingChildTarget, setAddingChildTarget] = useState<string | null>(
+    null
+  ); // union.id or "__single__"
+  const [newChildFirstName, setNewChildFirstName] = useState("");
+  const [newChildMiddleName, setNewChildMiddleName] = useState("");
+  const [newChildLastName, setNewChildLastName] = useState("");
+  const [newChildNickname, setNewChildNickname] = useState("");
+  const [newChildBorn, setNewChildBorn] = useState("");
+  const [addingChildBusy, setAddingChildBusy] = useState(false);
+
   useEffect(() => {
     setLiveCrossClanMatches(safeCrossClanMatches);
   }, [safeCrossClanMatches]);
@@ -137,12 +148,18 @@ export function PersonProfileModal({
   useEffect(() => {
     setIsEditing(false);
     setShowGalleryPicker(false);
+    setAddingChildTarget(null);
     setFeedback(null);
     if (person) {
       const parts = parseStructuredName(person);
       setFirstName(parts.firstName);
       setMiddleName(parts.middleName);
       setLastName(parts.lastName);
+      setNewChildFirstName("");
+      setNewChildMiddleName("");
+      setNewChildLastName(parts.lastName || "");
+      setNewChildNickname("");
+      setNewChildBorn("");
       setNickname(person.nickname || "");
       setBorn(person.born || "");
       setDied(person.died || "");
@@ -310,6 +327,99 @@ export function PersonProfileModal({
     );
   }
 
+  function openAddChildDrawer(target: string) {
+    const pParts = person
+      ? parseStructuredName(person)
+      : { firstName: "", middleName: "", lastName: "" };
+    setAddingChildTarget((prev) => (prev === target ? null : target));
+    setNewChildFirstName("");
+    setNewChildMiddleName("");
+    setNewChildLastName(pParts.lastName || "");
+    setNewChildNickname("");
+    setNewChildBorn("");
+    setFeedback(null);
+  }
+
+  async function handleQuickAddChild(e: React.FormEvent, target: string) {
+    e.preventDefault();
+    if (!person) return;
+    const childFull = composeFullName({
+      firstName: newChildFirstName,
+      middleName: newChildMiddleName,
+      lastName: newChildLastName,
+    });
+    if (!childFull) {
+      setFeedback({
+        type: "error",
+        text: "Please enter at least a first and last name for the child.",
+      });
+      return;
+    }
+
+    setAddingChildBusy(true);
+    setFeedback(null);
+    try {
+      const payload =
+        target === "__single__"
+          ? {
+              firstName: newChildFirstName.trim(),
+              middleName: newChildMiddleName.trim(),
+              lastName: newChildLastName.trim(),
+              fullName: childFull,
+              nickname: newChildNickname.trim(),
+              born: newChildBorn.trim(),
+              parentMode: "single_or_pair" as const,
+              parentPersonAId: person.id,
+              parentPersonBId: "",
+            }
+          : {
+              firstName: newChildFirstName.trim(),
+              middleName: newChildMiddleName.trim(),
+              lastName: newChildLastName.trim(),
+              fullName: childFull,
+              nickname: newChildNickname.trim(),
+              born: newChildBorn.trim(),
+              parentMode: "union" as const,
+              parentUnionId: target,
+            };
+
+      const res = await fetch("/api/tree/member", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setFeedback({
+          type: "error",
+          text: data.error || "Could not add child.",
+        });
+        return;
+      }
+
+      if (onTreeUpdated && data.tree) {
+        onTreeUpdated(data.tree);
+      }
+      setAddingChildTarget(null);
+      setNewChildFirstName("");
+      setNewChildMiddleName("");
+      setNewChildNickname("");
+      setNewChildBorn("");
+      setFeedback({
+        type: "success",
+        text: `${childFull} added as a child of ${person.fullName}.`,
+      });
+      router.refresh();
+    } catch (err: unknown) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Network error.",
+      });
+    } finally {
+      setAddingChildBusy(false);
+    }
+  }
+
   function formatSocialHref(raw: string, prefix: string): string {
     const val = raw.trim();
     if (!val) return "#";
@@ -328,7 +438,7 @@ export function PersonProfileModal({
       onClick={(e) => {
         // Never auto-dismiss while the user is actively editing form fields;
         // and when browsing, only close if BOTH pointerdown and click landed directly on the backdrop.
-        if (isEditing || saving || uploadingPhoto) {
+        if (isEditing || saving || uploadingPhoto || Boolean(addingChildTarget) || addingChildBusy) {
           backdropPressedRef.current = false;
           return;
         }
@@ -1143,12 +1253,132 @@ export function PersonProfileModal({
                       </button>
                     )}
 
-                    {/* Children List */}
-                    <div>
-                      <p className="font-label-sm text-label-sm uppercase tracking-wider text-bark-muted mb-2">
-                        Children ({children.length}) ·{" "}
-                        {formatGenerationDepth((genDepth ?? 0) + 1, true)}
-                      </p>
+                    {/* Children List + Quick Add Child (First / Middle / Last Name) */}
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-label-sm text-label-sm uppercase tracking-wider text-bark-muted">
+                          Children ({children.length}) ·{" "}
+                          {formatGenerationDepth((genDepth ?? 0) + 1, true)}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => openAddChildDrawer(union.id)}
+                          className="inline-flex items-center gap-1 rounded-full border border-outline-variant bg-white px-2.5 py-1 text-[11px] font-bold text-primary hover:bg-surface-container transition"
+                        >
+                          <span className="material-symbols-outlined text-[14px] text-secondary">
+                            person_add
+                          </span>
+                          {addingChildTarget === union.id ? "Cancel" : "+ Add Child"}
+                        </button>
+                      </div>
+
+                      {addingChildTarget === union.id && (
+                        <form
+                          onSubmit={(e) => handleQuickAddChild(e, union.id)}
+                          className="rounded-xl border border-secondary-container bg-white p-3 space-y-2.5 shadow-xs"
+                        >
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-secondary">
+                            Add Child to{" "}
+                            {partner
+                              ? `${person.fullName} & ${partner.fullName}`
+                              : person.fullName}
+                          </p>
+                          <div className="grid gap-2 sm:grid-cols-3">
+                            <div>
+                              <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
+                                First Name *
+                              </label>
+                              <input
+                                type="text"
+                                required
+                                autoFocus
+                                value={newChildFirstName}
+                                onChange={(e) =>
+                                  setNewChildFirstName(e.target.value)
+                                }
+                                placeholder="e.g. Marco"
+                                className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs focus:border-primary focus:outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
+                                Middle Name
+                              </label>
+                              <input
+                                type="text"
+                                value={newChildMiddleName}
+                                onChange={(e) =>
+                                  setNewChildMiddleName(e.target.value)
+                                }
+                                placeholder="e.g. Morales"
+                                className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs focus:border-primary focus:outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
+                                Last Name *
+                              </label>
+                              <input
+                                type="text"
+                                required
+                                value={newChildLastName}
+                                onChange={(e) =>
+                                  setNewChildLastName(e.target.value)
+                                }
+                                placeholder="e.g. Dela Cruz"
+                                className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs focus:border-primary focus:outline-none"
+                              />
+                            </div>
+                          </div>
+                          <div className="grid gap-2 grid-cols-2">
+                            <div>
+                              <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
+                                Nickname (opt.)
+                              </label>
+                              <input
+                                type="text"
+                                value={newChildNickname}
+                                onChange={(e) =>
+                                  setNewChildNickname(e.target.value)
+                                }
+                                placeholder="e.g. Mac"
+                                className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs focus:border-primary focus:outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
+                                Birth Year (opt.)
+                              </label>
+                              <input
+                                type="text"
+                                value={newChildBorn}
+                                onChange={(e) =>
+                                  setNewChildBorn(e.target.value)
+                                }
+                                placeholder="e.g. 1995"
+                                className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs focus:border-primary focus:outline-none"
+                              />
+                            </div>
+                          </div>
+                          <div className="flex justify-end gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => setAddingChildTarget(null)}
+                              className="rounded-full border border-outline-variant px-3 py-1 text-xs font-semibold text-on-surface"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="submit"
+                              disabled={addingChildBusy}
+                              className="rounded-full bg-primary px-4 py-1 text-xs font-bold text-on-primary disabled:opacity-50"
+                            >
+                              {addingChildBusy ? "Adding…" : "Save Child"}
+                            </button>
+                          </div>
+                        </form>
+                      )}
+
                       {children.length === 0 ? (
                         <p className="text-xs italic text-bark-muted">
                           No children recorded under this union yet.
@@ -1200,25 +1430,135 @@ export function PersonProfileModal({
                 );
               })
             ) : (
-              <div className="rounded-2xl border border-dashed border-branch-connector bg-parchment-canvas/60 p-4 flex items-center justify-between gap-3">
-                <p className="text-xs text-bark-muted">
-                  No spouse/partner or children linked to {person.fullName} yet.
-                </p>
-                {onEditConnections ? (
-                  <button
-                    type="button"
-                    onClick={() => onEditConnections(person.id)}
-                    className="shrink-0 rounded-full bg-surface-container-lowest border border-outline-variant px-3 py-1 text-xs font-semibold text-primary hover:bg-surface-container"
+              <div className="rounded-2xl border border-dashed border-branch-connector bg-parchment-canvas/60 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <p className="text-xs text-bark-muted">
+                    No spouse/partner or children linked to {person.fullName} yet.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openAddChildDrawer("__single__")}
+                      className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1 text-xs font-bold text-on-primary shadow-xs hover:bg-primary-container transition"
+                    >
+                      <span className="material-symbols-outlined text-[14px]">
+                        person_add
+                      </span>
+                      {addingChildTarget === "__single__" ? "Cancel" : "+ Add Child"}
+                    </button>
+                    {onEditConnections ? (
+                      <button
+                        type="button"
+                        onClick={() => onEditConnections(person.id)}
+                        className="shrink-0 rounded-full bg-surface-container-lowest border border-outline-variant px-3 py-1 text-xs font-semibold text-primary hover:bg-surface-container"
+                      >
+                        + Link parents / spouse / child
+                      </button>
+                    ) : (
+                      <Link
+                        href={`/edit/tree?person=${encodeURIComponent(person.id)}`}
+                        className="shrink-0 rounded-full bg-surface-container-lowest border border-outline-variant px-3 py-1 text-xs font-semibold text-primary hover:bg-surface-container"
+                      >
+                        + Link spouse / child
+                      </Link>
+                    )}
+                  </div>
+                </div>
+
+                {addingChildTarget === "__single__" && (
+                  <form
+                    onSubmit={(e) => handleQuickAddChild(e, "__single__")}
+                    className="rounded-xl border border-secondary-container bg-white p-3 space-y-2.5 shadow-xs"
                   >
-                    + Link parents / spouse / child
-                  </button>
-                ) : (
-                  <Link
-                    href={`/edit/tree?person=${encodeURIComponent(person.id)}`}
-                    className="shrink-0 rounded-full bg-surface-container-lowest border border-outline-variant px-3 py-1 text-xs font-semibold text-primary hover:bg-surface-container"
-                  >
-                    + Link spouse / child
-                  </Link>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-secondary">
+                      Add Child to {person.fullName}
+                    </p>
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
+                          First Name *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          autoFocus
+                          value={newChildFirstName}
+                          onChange={(e) => setNewChildFirstName(e.target.value)}
+                          placeholder="e.g. Marco"
+                          className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs focus:border-primary focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
+                          Middle Name
+                        </label>
+                        <input
+                          type="text"
+                          value={newChildMiddleName}
+                          onChange={(e) =>
+                            setNewChildMiddleName(e.target.value)
+                          }
+                          placeholder="e.g. Morales"
+                          className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs focus:border-primary focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
+                          Last Name *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={newChildLastName}
+                          onChange={(e) => setNewChildLastName(e.target.value)}
+                          placeholder="e.g. Dela Cruz"
+                          className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs focus:border-primary focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                    <div className="grid gap-2 grid-cols-2">
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
+                          Nickname (opt.)
+                        </label>
+                        <input
+                          type="text"
+                          value={newChildNickname}
+                          onChange={(e) => setNewChildNickname(e.target.value)}
+                          placeholder="e.g. Mac"
+                          className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs focus:border-primary focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-bark-muted mb-0.5">
+                          Birth Year (opt.)
+                        </label>
+                        <input
+                          type="text"
+                          value={newChildBorn}
+                          onChange={(e) => setNewChildBorn(e.target.value)}
+                          placeholder="e.g. 1995"
+                          className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs focus:border-primary focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setAddingChildTarget(null)}
+                        className="rounded-full border border-outline-variant px-3 py-1 text-xs font-semibold text-on-surface"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={addingChildBusy}
+                        className="rounded-full bg-primary px-4 py-1 text-xs font-bold text-on-primary disabled:opacity-50"
+                      >
+                        {addingChildBusy ? "Adding…" : "Save Child"}
+                      </button>
+                    </div>
+                  </form>
                 )}
               </div>
             )}
