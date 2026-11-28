@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSiteConfig, updateSiteConfigSection } from "@/lib/db";
 import {
   autoPropagateTreeBranches,
+  composeFullName,
+  parseStructuredName,
   TreePerson,
   TreeUnion,
 } from "@/lib/family";
@@ -40,10 +42,31 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
 
     const existingPersonId = String(body.personId || "").trim();
-    const fullName = String(body.fullName || "").trim();
+    const rawFirstName =
+      body.firstName !== undefined ? String(body.firstName).trim() : undefined;
+    const rawMiddleName =
+      body.middleName !== undefined ? String(body.middleName).trim() : undefined;
+    const rawLastName =
+      body.lastName !== undefined ? String(body.lastName).trim() : undefined;
+    const rawFullName = String(body.fullName || "").trim();
+
+    const parsedParts = parseStructuredName({
+      firstName: rawFirstName,
+      middleName: rawMiddleName,
+      lastName: rawLastName,
+      fullName: rawFullName,
+    });
+
+    const fullName = composeFullName({
+      firstName: parsedParts.firstName,
+      middleName: parsedParts.middleName,
+      lastName: parsedParts.lastName,
+      fallbackFullName: rawFullName,
+    });
+
     if (!fullName) {
       return NextResponse.json(
-        { ok: false, error: "Full name is required." },
+        { ok: false, error: "First & last name (or full name) is required." },
         { status: 400 }
       );
     }
@@ -85,6 +108,10 @@ export async function POST(req: NextRequest) {
       const prev = people[existingIdx];
       targetPerson = {
         ...prev,
+        firstName: parsedParts.firstName || prev.firstName,
+        middleName:
+          rawMiddleName !== undefined ? rawMiddleName : parsedParts.middleName,
+        lastName: parsedParts.lastName || prev.lastName,
         fullName,
         nickname:
           body.nickname !== undefined
@@ -112,6 +139,9 @@ export async function POST(req: NextRequest) {
     } else {
       targetPerson = {
         id: makeId("p"),
+        firstName: parsedParts.firstName,
+        middleName: parsedParts.middleName,
+        lastName: parsedParts.lastName,
         fullName,
         nickname: String(body.nickname || "").trim(),
         born: bCheck.value,
@@ -181,7 +211,25 @@ export async function POST(req: NextRequest) {
 
     // 3. Link Spouse / Partner & Children
     let spouseId = String(body.spousePersonId || "").trim();
-    const newSpouseName = String(body.newSpouseName || "").trim();
+    const newSpouseParts = parseStructuredName({
+      firstName:
+        body.newSpouseFirstName !== undefined
+          ? String(body.newSpouseFirstName).trim()
+          : undefined,
+      middleName:
+        body.newSpouseMiddleName !== undefined
+          ? String(body.newSpouseMiddleName).trim()
+          : undefined,
+      lastName:
+        body.newSpouseLastName !== undefined
+          ? String(body.newSpouseLastName).trim()
+          : undefined,
+      fullName: String(body.newSpouseName || "").trim(),
+    });
+    const newSpouseName = composeFullName({
+      ...newSpouseParts,
+      fallbackFullName: String(body.newSpouseName || "").trim(),
+    });
     if (!spouseId && newSpouseName) {
       const spBornCheck = validateYearField(
         body.newSpouseBorn,
@@ -189,6 +237,9 @@ export async function POST(req: NextRequest) {
       );
       const createdSpouse: TreePerson = {
         id: makeId("p"),
+        firstName: newSpouseParts.firstName,
+        middleName: newSpouseParts.middleName,
+        lastName: newSpouseParts.lastName,
         fullName: newSpouseName,
         nickname: String(body.newSpouseNickname || "").trim(),
         born: spBornCheck.ok ? spBornCheck.value : "",
@@ -206,15 +257,33 @@ export async function POST(req: NextRequest) {
           .filter((id: string) => id && id !== targetPerson.id && id !== spouseId)
       : [];
 
-    const newChildrenRaw: Array<{ fullName?: string; nickname?: string; born?: string }> =
-      Array.isArray(body.newChildren) ? body.newChildren : [];
+    const newChildrenRaw: Array<{
+      firstName?: string;
+      middleName?: string;
+      lastName?: string;
+      fullName?: string;
+      nickname?: string;
+      born?: string;
+    }> = Array.isArray(body.newChildren) ? body.newChildren : [];
 
     for (const nc of newChildrenRaw) {
-      const cName = String(nc?.fullName || "").trim();
+      const cParts = parseStructuredName({
+        firstName: nc?.firstName,
+        middleName: nc?.middleName,
+        lastName: nc?.lastName,
+        fullName: nc?.fullName,
+      });
+      const cName = composeFullName({
+        ...cParts,
+        fallbackFullName: String(nc?.fullName || "").trim(),
+      });
       if (!cName) continue;
       const cBornCheck = validateYearField(nc?.born, "Child birth year");
       const childPerson: TreePerson = {
         id: makeId("p"),
+        firstName: cParts.firstName,
+        middleName: cParts.middleName,
+        lastName: cParts.lastName,
         fullName: cName,
         nickname: String(nc?.nickname || "").trim(),
         born: cBornCheck.ok ? cBornCheck.value : "",

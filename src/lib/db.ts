@@ -1,20 +1,27 @@
 import fs from "fs/promises";
 import path from "path";
+import crypto from "crypto";
+import { cookies } from "next/headers";
 import { Pool } from "pg";
 import {
   autoPropagateTreeBranches,
   BRANCH_SLUGS,
   BranchConfig,
   BranchSlug,
+  ClanMetaInfo,
+  composeFullName,
   createBlankWipedConfig,
   DEFAULT_SITE_CONFIG,
   deriveBranchLineage,
+  detectCrossClanBridges,
   FamilyIdentity,
   FamilyTreeConfig,
   FoundersConfig,
   GalleryCategory,
   GalleryPhoto,
   isBranchSlug,
+  normalizeClanSlug,
+  parseStructuredName,
   PersonBranch,
   ReunionConfig,
   SiteConfig,
@@ -22,6 +29,39 @@ import {
   TreeUnion,
 } from "./family";
 import { RelativeRecord, SEED_RELATIVES } from "./seed";
+
+export const ACTIVE_CLAN_COOKIE = "clanroots_active_clan";
+
+export interface ClanSpaceRecord {
+  slug: string;
+  name: string;
+  ownerEmail: string;
+  passcodeHash: string; // scrypt / sha256 salted hash
+  config: PartialSiteConfig;
+  relatives: RelativeRecord[];
+  nextRelativeId: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function hashClanPasscode(passcode: string): string {
+  const salt =
+    process.env.PASSCODE_SIGNING_SECRET || "clanroots-clan-passcode-salt-v1";
+  return crypto
+    .createHmac("sha256", salt)
+    .update(`clan-pw:${passcode.trim()}`)
+    .digest("hex");
+}
+
+export async function getActiveClanSlugFromCookies(): Promise<string> {
+  try {
+    const store = await cookies();
+    const raw = store.get(ACTIVE_CLAN_COOKIE)?.value || "";
+    return normalizeClanSlug(raw);
+  } catch {
+    return "default";
+  }
+}
 
 // Singleton PostgreSQL pool when DATABASE_URL is configured
 const globalForDb = globalThis as unknown as {
@@ -51,8 +91,11 @@ const LOCAL_STORE_FILE = path.join(LOCAL_DATA_DIR, "local-db.json");
 
 interface LocalStoreShape {
   siteConfigOverride: PartialSiteConfig | null;
+  defaultClanOwnerEmail?: string;
+  defaultClanPasscodeHash?: string;
   relatives: RelativeRecord[];
   nextRelativeId: number;
+  clans?: Record<string, ClanSpaceRecord>;
 }
 
 export interface PartialSiteConfig {
@@ -118,12 +161,27 @@ function cleanTreeConfig(
           }
         : undefined;
 
+    const rawFullName =
+      typeof p.fullName === "string" ? p.fullName.trim() : "";
+    const parsedName = parseStructuredName({
+      firstName: typeof p.firstName === "string" ? p.firstName : undefined,
+      middleName: typeof p.middleName === "string" ? p.middleName : undefined,
+      lastName: typeof p.lastName === "string" ? p.lastName : undefined,
+      fullName: rawFullName,
+    });
+    const composed = composeFullName({
+      firstName: parsedName.firstName,
+      middleName: parsedName.middleName,
+      lastName: parsedName.lastName,
+      fallbackFullName: rawFullName || "New family member",
+    });
+
     people.push({
       id,
-      fullName:
-        typeof p.fullName === "string" && p.fullName.trim()
-          ? p.fullName.trim()
-          : "New family member",
+      firstName: parsedName.firstName,
+      middleName: parsedName.middleName,
+      lastName: parsedName.lastName,
+      fullName: composed || "New family member",
       nickname: typeof p.nickname === "string" ? p.nickname.trim() : "",
       born: typeof p.born === "string" ? p.born.trim() : "",
       died: typeof p.died === "string" ? p.died.trim() : "",
@@ -465,18 +523,20 @@ async function isPgDuplicateCreateRace(err: unknown): Promise<boolean> {
 }
 
 async function runPgSchemaInit(pool: Pool): Promise<void> {
-  // Fast path: if both tables already exist in public schema, skip DDL completely!
+  // Fast path: if all three tables already exist in public schema, skip DDL completely!
   const existsRes = await pool.query<{
     has_site_config: boolean;
     has_relatives: boolean;
+    has_clan_spaces: boolean;
   }>(`
     SELECT
       to_regclass('public.site_config') IS NOT NULL AS has_site_config,
-      to_regclass('public.relatives') IS NOT NULL AS has_relatives
+      to_regclass('public.relatives') IS NOT NULL AS has_relatives,
+      to_regclass('public.clan_spaces') IS NOT NULL AS has_clan_spaces
   `);
 
   const row = existsRes.rows[0];
-  if (row?.has_site_config && row?.has_relatives) {
+  if (row?.has_site_config && row?.has_relatives && row?.has_clan_spaces) {
     globalForDb.pgInitDone = true;
     return;
   }
@@ -516,6 +576,28 @@ async function runPgSchemaInit(pool: Pool): Promise<void> {
           avatar_url TEXT NOT NULL DEFAULT '',
           registered_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
+      `);
+    } catch (err) {
+      if (!(await isPgDuplicateCreateRace(err))) throw err;
+    }
+
+    try {
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS clan_spaces (
+          slug TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          owner_email TEXT NOT NULL,
+          passcode_hash TEXT NOT NULL,
+          config JSONB NOT NULL DEFAULT '{}'::jsonb,
+          relatives JSONB NOT NULL DEFAULT '[]'::jsonb,
+          next_relative_id INTEGER NOT NULL DEFAULT 1,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+      `);
+      await client.query(`
+        CREATE INDEX IF NOT EXISTS idx_clan_spaces_owner_email
+        ON clan_spaces (LOWER(owner_email));
       `);
     } catch (err) {
       if (!(await isPgDuplicateCreateRace(err))) throw err;
@@ -612,28 +694,559 @@ async function writeLocalStore(store: LocalStoreShape): Promise<void> {
 }
 
 // ============================================================================
-// Public Repository Functions
+// Multi-Clan Management + Public Repository Functions
 // ============================================================================
 
-export async function getSiteConfig(): Promise<SiteConfig> {
+async function resolveClanSlug(explicitSlug?: string): Promise<string> {
+  if (explicitSlug !== undefined) {
+    return normalizeClanSlug(explicitSlug);
+  }
+  return getActiveClanSlugFromCookies();
+}
+
+export async function getAllClanConfigsForBridges(): Promise<
+  Array<{ slug: string; name: string; ownerEmail: string; config: SiteConfig }>
+> {
   const pool = getPool();
   if (pool) {
     await ensurePgSchema(pool);
-    const res = await pool.query(
-      "SELECT config FROM site_config WHERE id = 1 LIMIT 1"
-    );
-    const override = (res.rows[0]?.config as PartialSiteConfig) || null;
-    return mergeWithDefaults(override);
+    const [defRes, clansRes] = await Promise.all([
+      pool.query("SELECT config FROM site_config WHERE id = 1 LIMIT 1"),
+      pool.query("SELECT slug, name, owner_email, config FROM clan_spaces"),
+    ]);
+    const defOverride = (defRes.rows[0]?.config as PartialSiteConfig) || null;
+    const defCfg = mergeWithDefaults(defOverride);
+    const out: Array<{
+      slug: string;
+      name: string;
+      ownerEmail: string;
+      config: SiteConfig;
+    }> = [
+      {
+        slug: "default",
+        name: `${defCfg.family.surname} Clan`,
+        ownerEmail: "",
+        config: defCfg,
+      },
+    ];
+    for (const row of clansRes.rows) {
+      const slug = String(row.slug);
+      const cfg = mergeWithDefaults((row.config as PartialSiteConfig) || null);
+      out.push({
+        slug,
+        name: String(row.name || `${cfg.family.surname} Clan`),
+        ownerEmail: String(row.owner_email || ""),
+        config: cfg,
+      });
+    }
+    return out;
   }
 
   const store = await readLocalStore();
-  return mergeWithDefaults(store.siteConfigOverride);
+  const defCfg = mergeWithDefaults(store.siteConfigOverride);
+  const out: Array<{
+    slug: string;
+    name: string;
+    ownerEmail: string;
+    config: SiteConfig;
+  }> = [
+    {
+      slug: "default",
+      name: `${defCfg.family.surname} Clan`,
+      ownerEmail: store.defaultClanOwnerEmail || "",
+      config: defCfg,
+    },
+  ];
+  const clansMap = store.clans || {};
+  for (const [slug, rec] of Object.entries(clansMap)) {
+    const cfg = mergeWithDefaults(rec.config);
+    out.push({
+      slug,
+      name: rec.name || `${cfg.family.surname} Clan`,
+      ownerEmail: rec.ownerEmail || "",
+      config: cfg,
+    });
+  }
+  return out;
+}
+
+export async function getClanSecurityRecord(clanSlug: string): Promise<{
+  exists: boolean;
+  slug: string;
+  name: string;
+  ownerEmail: string;
+  passcodeHash: string | null;
+  isDefault: boolean;
+}> {
+  const slug = normalizeClanSlug(clanSlug);
+  const pool = getPool();
+
+  if (slug === "default") {
+    if (pool) {
+      await ensurePgSchema(pool);
+      const res = await pool.query(
+        "SELECT name, owner_email, passcode_hash FROM clan_spaces WHERE slug = 'default' LIMIT 1"
+      );
+      if (res.rows[0]) {
+        return {
+          exists: true,
+          slug: "default",
+          name: String(res.rows[0].name || "Primary Clan"),
+          ownerEmail: String(res.rows[0].owner_email || ""),
+          passcodeHash: String(res.rows[0].passcode_hash || "") || null,
+          isDefault: true,
+        };
+      }
+      return {
+        exists: true,
+        slug: "default",
+        name: "Primary Clan",
+        ownerEmail: "",
+        passcodeHash: null,
+        isDefault: true,
+      };
+    }
+    const store = await readLocalStore();
+    return {
+      exists: true,
+      slug: "default",
+      name: "Primary Clan",
+      ownerEmail: store.defaultClanOwnerEmail || "",
+      passcodeHash: store.defaultClanPasscodeHash || null,
+      isDefault: true,
+    };
+  }
+
+  if (pool) {
+    await ensurePgSchema(pool);
+    const res = await pool.query(
+      "SELECT slug, name, owner_email, passcode_hash FROM clan_spaces WHERE slug = $1 LIMIT 1",
+      [slug]
+    );
+    if (!res.rows[0]) {
+      return {
+        exists: false,
+        slug,
+        name: "",
+        ownerEmail: "",
+        passcodeHash: null,
+        isDefault: false,
+      };
+    }
+    return {
+      exists: true,
+      slug,
+      name: String(res.rows[0].name || slug),
+      ownerEmail: String(res.rows[0].owner_email || ""),
+      passcodeHash: String(res.rows[0].passcode_hash || ""),
+      isDefault: false,
+    };
+  }
+
+  const store = await readLocalStore();
+  const rec = store.clans?.[slug];
+  if (!rec) {
+    return {
+      exists: false,
+      slug,
+      name: "",
+      ownerEmail: "",
+      passcodeHash: null,
+      isDefault: false,
+    };
+  }
+  return {
+    exists: true,
+    slug,
+    name: rec.name,
+    ownerEmail: rec.ownerEmail,
+    passcodeHash: rec.passcodeHash,
+    isDefault: false,
+  };
+}
+
+export async function createClanSpace(input: {
+  slug?: string;
+  surname: string;
+  origin?: string;
+  ownerEmail: string;
+  passcode: string;
+  patriarchFirstName?: string;
+  patriarchMiddleName?: string;
+  patriarchLastName?: string;
+  matriarchFirstName?: string;
+  matriarchMiddleName?: string;
+  matriarchLastName?: string;
+}): Promise<{ clan: ClanMetaInfo; config: SiteConfig }> {
+  const surname = input.surname.trim() || "Our Family";
+  const ownerEmail = input.ownerEmail.trim().toLowerCase();
+  const baseSlug = normalizeClanSlug(input.slug || surname);
+  if (baseSlug === "default") {
+    throw new Error(
+      "Slug 'default' is reserved for the primary clan. Please pick a unique clan code."
+    );
+  }
+
+  const passcodeHash = hashClanPasscode(input.passcode);
+  const blank = createBlankWipedConfig();
+
+  const pFirst = (input.patriarchFirstName || "").trim() || "Patriarch";
+  const pMid = (input.patriarchMiddleName || "").trim();
+  const pLast = (input.patriarchLastName || "").trim() || surname;
+  const pFull = composeFullName({
+    firstName: pFirst,
+    middleName: pMid,
+    lastName: pLast,
+    fallbackFullName: `${pFirst} ${pLast}`,
+  });
+
+  const mFirst = (input.matriarchFirstName || "").trim() || "Matriarch";
+  const mMid = (input.matriarchMiddleName || "").trim();
+  const mLast = (input.matriarchLastName || "").trim() || surname;
+  const mFull = composeFullName({
+    firstName: mFirst,
+    middleName: mMid,
+    lastName: mLast,
+    fallbackFullName: `${mFirst} ${mLast}`,
+  });
+
+  const initialOverride: PartialSiteConfig = {
+    demoWiped: true,
+    family: {
+      ...blank.family,
+      siteTitle: `${surname} ClanRoots`,
+      surname,
+      origin: input.origin?.trim() || "Ancestral Origin (Click Edit to Set)",
+      motto: `Preserving the ${surname} lineage across generations.`,
+    },
+    founders: {
+      patriarch: {
+        ...blank.founders.patriarch,
+        fullName: pFull,
+        shortName: pFirst,
+      },
+      matriarch: {
+        ...blank.founders.matriarch,
+        fullName: mFull,
+        shortName: mFirst,
+      },
+    },
+    branches: blank.branches,
+    tree: {
+      rootUnionId: "u-root",
+      people: [
+        {
+          id: "p-root-a",
+          firstName: pFirst,
+          middleName: pMid,
+          lastName: pLast,
+          fullName: pFull,
+          nickname: pFirst,
+          born: "",
+          died: "",
+          branch: "root",
+          photoUrl: "",
+          roleOrOccupation: "Root / Progenitor",
+          location: input.origin?.trim() || "",
+          socialHandle: "",
+          notes: "",
+        },
+        {
+          id: "p-root-b",
+          firstName: mFirst,
+          middleName: mMid,
+          lastName: mLast,
+          fullName: mFull,
+          nickname: mFirst,
+          born: "",
+          died: "",
+          branch: "root",
+          photoUrl: "",
+          roleOrOccupation: "Root / Progenitor",
+          location: input.origin?.trim() || "",
+          socialHandle: "",
+          notes: "",
+        },
+      ],
+      unions: [
+        {
+          id: "u-root",
+          personAId: "p-root-a",
+          personBId: "p-root-b",
+          marriedYear: "",
+          childrenIds: [],
+        },
+      ],
+    },
+    reunion: {
+      ...blank.reunion,
+      theme: `${surname} Family Gathering`,
+      coordinatorEmail: ownerEmail,
+      reunionEmail: ownerEmail,
+    },
+    gallery: [],
+  };
+
+  const clanDisplayName = `${surname} Clan`;
+  const pool = getPool();
+
+  if (pool) {
+    await ensurePgSchema(pool);
+    const existing = await pool.query(
+      "SELECT slug FROM clan_spaces WHERE slug = $1 LIMIT 1",
+      [baseSlug]
+    );
+    if (existing.rows.length > 0) {
+      throw new Error(
+        `Clan link code '${baseSlug}' is already taken. Try adding your hometown or year (e.g. '${baseSlug}-malolos').`
+      );
+    }
+
+    await pool.query(
+      `INSERT INTO clan_spaces (
+        slug, name, owner_email, passcode_hash, config, relatives, next_relative_id
+      ) VALUES ($1, $2, $3, $4, $5::jsonb, '[]'::jsonb, 1)`,
+      [
+        baseSlug,
+        clanDisplayName,
+        ownerEmail,
+        passcodeHash,
+        JSON.stringify(initialOverride),
+      ]
+    );
+
+    const cfg = await getSiteConfig(baseSlug);
+    return {
+      clan: {
+        slug: baseSlug,
+        name: clanDisplayName,
+        ownerEmail,
+        isDefault: false,
+      },
+      config: cfg,
+    };
+  }
+
+  const store = await readLocalStore();
+  store.clans = store.clans || {};
+  if (store.clans[baseSlug]) {
+    throw new Error(
+      `Clan link code '${baseSlug}' is already taken. Try adding your hometown or year (e.g. '${baseSlug}-malolos').`
+    );
+  }
+
+  const now = new Date().toISOString();
+  store.clans[baseSlug] = {
+    slug: baseSlug,
+    name: clanDisplayName,
+    ownerEmail,
+    passcodeHash,
+    config: initialOverride,
+    relatives: [],
+    nextRelativeId: 1,
+    createdAt: now,
+    updatedAt: now,
+  };
+  await writeLocalStore(store);
+
+  const cfg = await getSiteConfig(baseSlug);
+  return {
+    clan: {
+      slug: baseSlug,
+      name: clanDisplayName,
+      ownerEmail,
+      isDefault: false,
+    },
+    config: cfg,
+  };
+}
+
+export async function findClansByEmailOrSlug(
+  query: string
+): Promise<ClanMetaInfo[]> {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const slugCandidate = normalizeClanSlug(q);
+  const pool = getPool();
+
+  if (pool) {
+    await ensurePgSchema(pool);
+    const res = await pool.query(
+      `SELECT slug, name, owner_email
+       FROM clan_spaces
+       WHERE slug != 'default'
+         AND (LOWER(owner_email) = $1 OR slug = $2)
+       ORDER BY created_at DESC`,
+      [q, slugCandidate]
+    );
+    return res.rows.map((r) => ({
+      slug: String(r.slug),
+      name: String(r.name),
+      ownerEmail: String(r.owner_email),
+      isDefault: false,
+    }));
+  }
+
+  const store = await readLocalStore();
+  const clansMap = store.clans || {};
+  const matches: ClanMetaInfo[] = [];
+  for (const rec of Object.values(clansMap)) {
+    if (
+      rec.ownerEmail.toLowerCase() === q ||
+      rec.slug === slugCandidate
+    ) {
+      matches.push({
+        slug: rec.slug,
+        name: rec.name,
+        ownerEmail: rec.ownerEmail,
+        isDefault: false,
+      });
+    }
+  }
+  return matches;
+}
+
+export async function updateClanOwnerPasscode(input: {
+  clanSlug: string;
+  ownerEmail: string;
+  newPasscode: string;
+}): Promise<void> {
+  const slug = normalizeClanSlug(input.clanSlug);
+  const email = input.ownerEmail.trim().toLowerCase();
+  const nextHash = hashClanPasscode(input.newPasscode);
+  const pool = getPool();
+
+  if (slug === "default") {
+    if (pool) {
+      await ensurePgSchema(pool);
+      const existing = await pool.query(
+        "SELECT owner_email FROM clan_spaces WHERE slug = 'default' LIMIT 1"
+      );
+      if (
+        existing.rows[0]?.owner_email &&
+        String(existing.rows[0].owner_email).toLowerCase() !== email
+      ) {
+        throw new Error("Owner email does not match the registered email for this clan.");
+      }
+      await pool.query(
+        `INSERT INTO clan_spaces (slug, name, owner_email, passcode_hash)
+         VALUES ('default', 'Primary Clan', $1, $2)
+         ON CONFLICT (slug)
+         DO UPDATE SET owner_email = EXCLUDED.owner_email, passcode_hash = EXCLUDED.passcode_hash, updated_at = NOW()`,
+        [email, nextHash]
+      );
+      return;
+    }
+    const store = await readLocalStore();
+    if (
+      store.defaultClanOwnerEmail &&
+      store.defaultClanOwnerEmail.toLowerCase() !== email
+    ) {
+      throw new Error("Owner email does not match the registered email for this clan.");
+    }
+    store.defaultClanOwnerEmail = email;
+    store.defaultClanPasscodeHash = nextHash;
+    await writeLocalStore(store);
+    return;
+  }
+
+  if (pool) {
+    await ensurePgSchema(pool);
+    const res = await pool.query(
+      "SELECT owner_email FROM clan_spaces WHERE slug = $1 LIMIT 1",
+      [slug]
+    );
+    if (!res.rows[0]) {
+      throw new Error("Clan not found.");
+    }
+    if (String(res.rows[0].owner_email).toLowerCase() !== email) {
+      throw new Error("Owner email does not match the creator email for this clan.");
+    }
+    await pool.query(
+      "UPDATE clan_spaces SET passcode_hash = $1, updated_at = NOW() WHERE slug = $2",
+      [nextHash, slug]
+    );
+    return;
+  }
+
+  const store = await readLocalStore();
+  const rec = store.clans?.[slug];
+  if (!rec) throw new Error("Clan not found.");
+  if (rec.ownerEmail.toLowerCase() !== email) {
+    throw new Error("Owner email does not match the creator email for this clan.");
+  }
+  rec.passcodeHash = nextHash;
+  rec.updatedAt = new Date().toISOString();
+  await writeLocalStore(store);
+}
+
+export async function getSiteConfig(explicitClanSlug?: string): Promise<SiteConfig> {
+  const requestedSlug = await resolveClanSlug(explicitClanSlug);
+  const allClans = await getAllClanConfigsForBridges();
+
+  const matched =
+    allClans.find((c) => c.slug === requestedSlug) || allClans[0];
+  const activeSlug = matched.slug;
+  const cfg = deepClone(matched.config);
+
+  cfg.clan = {
+    slug: activeSlug,
+    name: matched.name || `${cfg.family.surname} Clan`,
+    ownerEmail: matched.ownerEmail,
+    isDefault: activeSlug === "default",
+  };
+
+  cfg.crossClanMatches = detectCrossClanBridges(
+    activeSlug,
+    cfg,
+    allClans.filter((c) => c.slug !== activeSlug)
+  );
+
+  return cfg;
 }
 
 export async function updateSiteConfigSection(
-  partial: PartialSiteConfig
+  partial: PartialSiteConfig,
+  explicitClanSlug?: string
 ): Promise<SiteConfig> {
+  const activeSlug = await resolveClanSlug(explicitClanSlug);
   const pool = getPool();
+
+  if (activeSlug !== "default") {
+    if (pool) {
+      await ensurePgSchema(pool);
+      const currentRes = await pool.query(
+        "SELECT config, name FROM clan_spaces WHERE slug = $1 LIMIT 1",
+        [activeSlug]
+      );
+      if (currentRes.rows[0]) {
+        const existing =
+          (currentRes.rows[0].config as PartialSiteConfig) || null;
+        const mergedOverride = mergePartialOverrides(existing, partial);
+        const nextName = mergedOverride.family?.surname
+          ? `${mergedOverride.family.surname} Clan`
+          : String(currentRes.rows[0].name);
+        await pool.query(
+          "UPDATE clan_spaces SET config = $1::jsonb, name = $2, updated_at = NOW() WHERE slug = $3",
+          [JSON.stringify(mergedOverride), nextName, activeSlug]
+        );
+        return getSiteConfig(activeSlug);
+      }
+    } else {
+      const store = await readLocalStore();
+      const rec = store.clans?.[activeSlug];
+      if (rec) {
+        rec.config = mergePartialOverrides(rec.config, partial);
+        if (rec.config.family?.surname) {
+          rec.name = `${rec.config.family.surname} Clan`;
+        }
+        rec.updatedAt = new Date().toISOString();
+        await writeLocalStore(store);
+        return getSiteConfig(activeSlug);
+      }
+    }
+  }
+
   if (pool) {
     await ensurePgSchema(pool);
     const currentRes = await pool.query(
@@ -650,7 +1263,7 @@ export async function updateSiteConfigSection(
       [JSON.stringify(mergedOverride)]
     );
 
-    return mergeWithDefaults(mergedOverride);
+    return getSiteConfig("default");
   }
 
   const store = await readLocalStore();
@@ -659,10 +1272,17 @@ export async function updateSiteConfigSection(
     partial
   );
   await writeLocalStore(store);
-  return mergeWithDefaults(store.siteConfigOverride);
+  return getSiteConfig("default");
 }
 
-export async function resetSiteConfig(): Promise<SiteConfig> {
+export async function resetSiteConfig(
+  explicitClanSlug?: string
+): Promise<SiteConfig> {
+  const activeSlug = await resolveClanSlug(explicitClanSlug);
+  if (activeSlug !== "default") {
+    return wipeAllDemoData(activeSlug);
+  }
+
   const pool = getPool();
   if (pool) {
     await ensurePgSchema(pool);
@@ -699,7 +1319,7 @@ export async function resetSiteConfig(): Promise<SiteConfig> {
         );
       }
     }
-    return mergeWithDefaults(null);
+    return getSiteConfig("default");
   }
 
   const store = await readLocalStore();
@@ -713,14 +1333,17 @@ export async function resetSiteConfig(): Promise<SiteConfig> {
     store.nextRelativeId = SEED_RELATIVES.length + 1;
   }
   await writeLocalStore(store);
-  return mergeWithDefaults(null);
+  return getSiteConfig("default");
 }
 
 /**
  * Wipes all sample/demo data (family identity, tree, sample_### photos, gallery, and demo households)
- * so the organiser can build their real family tree from a clean slate, with all 4 branches starting as "Not yet linked".
+ * so the organiser can build their real family tree from a clean slate.
  */
-export async function wipeAllDemoData(): Promise<SiteConfig> {
+export async function wipeAllDemoData(
+  explicitClanSlug?: string
+): Promise<SiteConfig> {
+  const activeSlug = await resolveClanSlug(explicitClanSlug);
   const blank = createBlankWipedConfig();
   const wipedOverride: PartialSiteConfig = {
     demoWiped: true,
@@ -733,6 +1356,27 @@ export async function wipeAllDemoData(): Promise<SiteConfig> {
   };
 
   const pool = getPool();
+  if (activeSlug !== "default") {
+    if (pool) {
+      await ensurePgSchema(pool);
+      await pool.query(
+        "UPDATE clan_spaces SET config = $1::jsonb, relatives = '[]'::jsonb, next_relative_id = 1, updated_at = NOW() WHERE slug = $2",
+        [JSON.stringify(wipedOverride), activeSlug]
+      );
+      return getSiteConfig(activeSlug);
+    }
+    const store = await readLocalStore();
+    const rec = store.clans?.[activeSlug];
+    if (rec) {
+      rec.config = wipedOverride;
+      rec.relatives = [];
+      rec.nextRelativeId = 1;
+      rec.updatedAt = new Date().toISOString();
+      await writeLocalStore(store);
+      return getSiteConfig(activeSlug);
+    }
+  }
+
   if (pool) {
     await ensurePgSchema(pool);
     await pool.query(
@@ -743,7 +1387,7 @@ export async function wipeAllDemoData(): Promise<SiteConfig> {
       [JSON.stringify(wipedOverride)]
     );
     await pool.query("DELETE FROM relatives");
-    return mergeWithDefaults(wipedOverride);
+    return getSiteConfig("default");
   }
 
   const store = await readLocalStore();
@@ -751,7 +1395,7 @@ export async function wipeAllDemoData(): Promise<SiteConfig> {
   store.relatives = [];
   store.nextRelativeId = 1;
   await writeLocalStore(store);
-  return mergeWithDefaults(wipedOverride);
+  return getSiteConfig("default");
 }
 
 function mapPgRowToRelative(row: Record<string, unknown>): RelativeRecord {
@@ -781,8 +1425,31 @@ function mapPgRowToRelative(row: Record<string, unknown>): RelativeRecord {
   };
 }
 
-export async function listRelatives(): Promise<RelativeRecord[]> {
+export async function listRelatives(
+  explicitClanSlug?: string
+): Promise<RelativeRecord[]> {
+  const activeSlug = await resolveClanSlug(explicitClanSlug);
   const pool = getPool();
+
+  if (activeSlug !== "default") {
+    if (pool) {
+      await ensurePgSchema(pool);
+      const res = await pool.query(
+        "SELECT relatives FROM clan_spaces WHERE slug = $1 LIMIT 1",
+        [activeSlug]
+      );
+      const arr = (res.rows[0]?.relatives as RelativeRecord[]) || [];
+      return [...arr].sort((a, b) =>
+        b.registeredAt.localeCompare(a.registeredAt)
+      );
+    }
+    const store = await readLocalStore();
+    const arr = store.clans?.[activeSlug]?.relatives || [];
+    return [...arr].sort((a, b) =>
+      b.registeredAt.localeCompare(a.registeredAt)
+    );
+  }
+
   if (pool) {
     await ensurePgSchema(pool);
     const res = await pool.query(
@@ -804,10 +1471,63 @@ export class DuplicateEmailError extends Error {
 }
 
 export async function addRelative(
-  input: Omit<RelativeRecord, "id" | "registeredAt">
+  input: Omit<RelativeRecord, "id" | "registeredAt">,
+  explicitClanSlug?: string
 ): Promise<RelativeRecord> {
+  const activeSlug = await resolveClanSlug(explicitClanSlug);
   const normalizedEmail = input.email.trim().toLowerCase();
   const pool = getPool();
+
+  if (activeSlug !== "default") {
+    if (pool) {
+      await ensurePgSchema(pool);
+      const res = await pool.query(
+        "SELECT relatives, next_relative_id FROM clan_spaces WHERE slug = $1 LIMIT 1",
+        [activeSlug]
+      );
+      if (res.rows[0]) {
+        const list = Array.isArray(res.rows[0].relatives)
+          ? ([...res.rows[0].relatives] as RelativeRecord[])
+          : [];
+        if (list.some((r) => r.email.toLowerCase() === normalizedEmail)) {
+          throw new DuplicateEmailError();
+        }
+        const nextId = Number(res.rows[0].next_relative_id || list.length + 1);
+        const created: RelativeRecord = {
+          ...input,
+          email: normalizedEmail,
+          id: nextId,
+          registeredAt: new Date().toISOString(),
+        };
+        list.push(created);
+        await pool.query(
+          "UPDATE clan_spaces SET relatives = $1::jsonb, next_relative_id = $2, updated_at = NOW() WHERE slug = $3",
+          [JSON.stringify(list), nextId + 1, activeSlug]
+        );
+        return created;
+      }
+    } else {
+      const store = await readLocalStore();
+      const rec = store.clans?.[activeSlug];
+      if (rec) {
+        if (
+          rec.relatives.some((r) => r.email.toLowerCase() === normalizedEmail)
+        ) {
+          throw new DuplicateEmailError();
+        }
+        const created: RelativeRecord = {
+          ...input,
+          email: normalizedEmail,
+          id: rec.nextRelativeId++,
+          registeredAt: new Date().toISOString(),
+        };
+        rec.relatives.push(created);
+        rec.updatedAt = new Date().toISOString();
+        await writeLocalStore(store);
+        return created;
+      }
+    }
+  }
 
   if (pool) {
     await ensurePgSchema(pool);
@@ -871,10 +1591,47 @@ export async function addRelative(
 
 export async function updateRelativePhotoByEmail(
   email: string,
-  avatarUrl: string
+  avatarUrl: string,
+  explicitClanSlug?: string
 ): Promise<RelativeRecord | null> {
+  const activeSlug = await resolveClanSlug(explicitClanSlug);
   const normalizedEmail = email.trim().toLowerCase();
   const pool = getPool();
+
+  if (activeSlug !== "default") {
+    if (pool) {
+      await ensurePgSchema(pool);
+      const res = await pool.query(
+        "SELECT relatives FROM clan_spaces WHERE slug = $1 LIMIT 1",
+        [activeSlug]
+      );
+      if (!res.rows[0]) return null;
+      const list = Array.isArray(res.rows[0].relatives)
+        ? ([...res.rows[0].relatives] as RelativeRecord[])
+        : [];
+      const target = list.find(
+        (r) => r.email.toLowerCase() === normalizedEmail
+      );
+      if (!target) return null;
+      target.avatarUrl = avatarUrl;
+      await pool.query(
+        "UPDATE clan_spaces SET relatives = $1::jsonb, updated_at = NOW() WHERE slug = $2",
+        [JSON.stringify(list), activeSlug]
+      );
+      return target;
+    }
+    const store = await readLocalStore();
+    const rec = store.clans?.[activeSlug];
+    if (!rec) return null;
+    const target = rec.relatives.find(
+      (r) => r.email.toLowerCase() === normalizedEmail
+    );
+    if (!target) return null;
+    target.avatarUrl = avatarUrl;
+    rec.updatedAt = new Date().toISOString();
+    await writeLocalStore(store);
+    return target;
+  }
 
   if (pool) {
     await ensurePgSchema(pool);

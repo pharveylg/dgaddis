@@ -1,11 +1,15 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { getMonogram, SiteConfig } from "@/lib/family";
 import { useFamilyPasscode } from "@/components/PasscodeProvider";
 import { SmartRelativeModal } from "@/components/SmartRelativeModal";
+import {
+  ClanModalTab,
+  ClanSwitcherModal,
+} from "@/components/ClanSwitcherModal";
 
 interface SiteChromeProps {
   config: SiteConfig;
@@ -20,9 +24,15 @@ export function SiteChrome({
 }: SiteChromeProps) {
   const pathname = usePathname();
   const [addRelativeOpen, setAddRelativeOpen] = useState(false);
+  const [clanModalOpen, setClanModalOpen] = useState(false);
+  const [clanModalTab, setClanModalTab] = useState<ClanModalTab>("switch");
   const { enabled: passcodeEnabled, unlocked, openModal, lockSession } =
     useFamilyPasscode();
-  const { family, founders, reunion } = config;
+  const { family, founders, reunion, clan: activeClan, crossClanMatches } = config;
+  const connectedClanCount = useMemo(() => {
+    const s = new Set((crossClanMatches || []).map((m) => m.remoteClanSlug));
+    return s.size;
+  }, [crossClanMatches]);
   const monogram = getMonogram(
     founders.patriarch.shortName,
     founders.matriarch.shortName
@@ -95,6 +105,28 @@ export function SiteChrome({
                 >
                   {family.siteTitle}
                 </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setClanModalTab("switch");
+                    setClanModalOpen(true);
+                  }}
+                  title="Switch Clan, Create New Clan, or Manage Clan Passcode"
+                  className="inline-flex items-center gap-1 rounded-full border border-secondary-container bg-secondary-fixed/60 px-2 py-0.5 text-[10px] font-bold text-primary hover:bg-secondary-fixed transition shrink-0"
+                >
+                  <span className="material-symbols-outlined text-[13px] text-secondary">
+                    swap_horiz
+                  </span>
+                  <span className="hidden sm:inline">Clans</span>
+                  {connectedClanCount > 0 && (
+                    <span
+                      title={`${connectedClanCount} connected clan(s) detected`}
+                      className="rounded-full bg-primary px-1.5 text-[9px] text-on-primary"
+                    >
+                      {connectedClanCount}
+                    </span>
+                  )}
+                </button>
                 <Link
                   href="/edit/family"
                   title="Edit family title, motto & hero portrait"
@@ -295,6 +327,32 @@ export function SiteChrome({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setClanModalTab("create");
+                  setClanModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 font-label-md text-label-md text-on-primary shadow-sm hover:bg-primary-container transition"
+              >
+                <span className="material-symbols-outlined text-[15px]">
+                  add_circle
+                </span>
+                + Create Clan
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setClanModalTab("settings");
+                  setClanModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full bg-surface-container-lowest border border-outline-variant px-3.5 py-1.5 font-label-md text-label-md text-primary shadow-sm hover:bg-surface-container transition"
+              >
+                <span className="material-symbols-outlined text-[15px] text-secondary">
+                  key
+                </span>
+                Clan Passcode
+              </button>
               <Link
                 href="/edit"
                 className="inline-flex items-center gap-1.5 rounded-full bg-surface-container-lowest border border-outline-variant px-3.5 py-1.5 font-label-md text-label-md text-primary shadow-sm hover:bg-surface-container transition"
@@ -358,6 +416,16 @@ export function SiteChrome({
         onClose={() => setAddRelativeOpen(false)}
         tree={config.tree}
         gallery={config.gallery}
+      />
+
+      {/* Multi-Clan Switcher, Creator & Passcode Settings Modal */}
+      <ClanSwitcherModal
+        open={clanModalOpen}
+        initialTab={clanModalTab}
+        onClose={() => setClanModalOpen(false)}
+        activeClan={activeClan}
+        crossClanMatches={crossClanMatches}
+        surname={family.surname}
       />
     </div>
   );

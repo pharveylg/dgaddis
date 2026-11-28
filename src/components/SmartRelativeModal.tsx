@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  composeFullName,
   computeGenerationDepthMap,
   FamilyTreeConfig,
   formatGenerationDepth,
@@ -10,6 +11,7 @@ import {
   formatUnionLabel,
   GalleryPhoto,
   getDisplayNickname,
+  parseStructuredName,
   sortPeopleChronologically,
   TreePerson,
   TreeUnion,
@@ -42,7 +44,9 @@ export function SmartRelativeModal({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [selectedExistingId, setSelectedExistingId] = useState<string>("");
-  const [fullName, setFullName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [middleName, setMiddleName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [nickname, setNickname] = useState("");
   const [born, setBorn] = useState("");
   const [died, setDied] = useState("");
@@ -51,6 +55,11 @@ export function SmartRelativeModal({
   const [location, setLocation] = useState("");
   const [socialHandle, setSocialHandle] = useState("");
   const [notes, setNotes] = useState("");
+
+  const fullName = useMemo(
+    () => composeFullName({ firstName, middleName, lastName }),
+    [firstName, middleName, lastName]
+  );
 
   // Parents state:
   // - "none" -> Not linked yet (lands in Unlinked tray)
@@ -109,8 +118,11 @@ export function SmartRelativeModal({
   function populateFromExisting(personId: string) {
     const p = peopleById.get(personId);
     if (!p) return;
+    const parts = parseStructuredName(p);
     setSelectedExistingId(p.id);
-    setFullName(p.fullName || "");
+    setFirstName(parts.firstName);
+    setMiddleName(parts.middleName);
+    setLastName(parts.lastName);
     setNickname(p.nickname || "");
     setBorn(p.born || "");
     setDied(p.died || "");
@@ -151,7 +163,9 @@ export function SmartRelativeModal({
 
   function resetBlankForm() {
     setSelectedExistingId("");
-    setFullName("");
+    setFirstName("");
+    setMiddleName("");
+    setLastName("");
     setNickname("");
     setBorn("");
     setDied("");
@@ -237,6 +251,9 @@ export function SmartRelativeModal({
 
       const payload = {
         personId: selectedExistingId || undefined,
+        firstName,
+        middleName,
+        lastName,
         fullName,
         nickname,
         born,
@@ -416,17 +433,47 @@ export function SmartRelativeModal({
                 </div>
               </div>
 
-              <div className="grid flex-1 gap-3 sm:grid-cols-2">
-                <div className="sm:col-span-2">
+              <div className="grid flex-1 gap-3 sm:grid-cols-3">
+                <div>
                   <label className="block text-[11px] font-bold uppercase text-bark-muted mb-1">
-                    Full Name *
+                    First Name *
                   </label>
                   <input
                     type="text"
                     required
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="e.g. Antonio S. Dela Cruz"
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    placeholder="e.g. Antonio"
+                    className="w-full rounded-xl border border-outline-variant bg-white px-3 py-2 text-sm text-on-surface focus:border-primary focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    className="block text-[11px] font-bold uppercase text-bark-muted mb-1"
+                    title="Maternal / maiden surname — automatically links relatives across clans!"
+                  >
+                    Middle / Maiden Name
+                  </label>
+                  <input
+                    type="text"
+                    value={middleName}
+                    onChange={(e) => setMiddleName(e.target.value)}
+                    placeholder="e.g. Reyes (links clans!)"
+                    className="w-full rounded-xl border border-outline-variant bg-white px-3 py-2 text-sm text-on-surface focus:border-primary focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-bark-muted mb-1">
+                    Last Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                    placeholder="e.g. Dela Cruz"
                     className="w-full rounded-xl border border-outline-variant bg-white px-3 py-2 text-sm text-on-surface focus:border-primary focus:outline-none"
                   />
                 </div>
@@ -444,31 +491,30 @@ export function SmartRelativeModal({
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-bark-muted mb-1">
-                      Birth Year
-                    </label>
-                    <input
-                      type="text"
-                      value={born}
-                      onChange={(e) => setBorn(e.target.value)}
-                      placeholder="1960"
-                      className="w-full rounded-xl border border-outline-variant bg-white px-2.5 py-2 text-sm focus:border-primary focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-bark-muted mb-1">
-                      Death Year
-                    </label>
-                    <input
-                      type="text"
-                      value={died}
-                      onChange={(e) => setDied(e.target.value)}
-                      placeholder="Living"
-                      className="w-full rounded-xl border border-outline-variant bg-white px-2.5 py-2 text-sm focus:border-primary focus:outline-none"
-                    />
-                  </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-bark-muted mb-1">
+                    Birth Year
+                  </label>
+                  <input
+                    type="text"
+                    value={born}
+                    onChange={(e) => setBorn(e.target.value)}
+                    placeholder="1960"
+                    className="w-full rounded-xl border border-outline-variant bg-white px-2.5 py-2 text-sm focus:border-primary focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-bark-muted mb-1">
+                    Death Year
+                  </label>
+                  <input
+                    type="text"
+                    value={died}
+                    onChange={(e) => setDied(e.target.value)}
+                    placeholder="Living"
+                    className="w-full rounded-xl border border-outline-variant bg-white px-2.5 py-2 text-sm focus:border-primary focus:outline-none"
+                  />
                 </div>
               </div>
             </div>

@@ -14,6 +14,7 @@ import {
   ATTENDANCE_OPTIONS,
   BRANCH_PALETTES,
   BranchSlug,
+  composeFullName,
   computeDynamicBranches,
   computeGenerationDepthMap,
   CONNECTION_OPTIONS,
@@ -23,6 +24,7 @@ import {
   getDisplayNickname,
   isBranchSlug,
   LODGING_OPTIONS,
+  parseStructuredName,
   SiteConfig,
   sortPeopleChronologically,
   TreePerson,
@@ -53,8 +55,15 @@ export function RegisterFormClient({
   const [nickname, setNickname] = useState<string>("");
 
   const [householdName, setHouseholdName] = useState("");
-  const [contactName, setContactName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [middleName, setMiddleName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
+
+  const contactName = useMemo(
+    () => composeFullName({ firstName, middleName, lastName }),
+    [firstName, middleName, lastName]
+  );
   const [phone, setPhone] = useState("");
   const [city, setCity] = useState("");
   const [branch, setBranch] = useState<BranchSlug>(defaultBranch);
@@ -100,7 +109,10 @@ export function RegisterFormClient({
     const person = peopleById.get(pid);
     if (!person) return;
 
-    setContactName(person.fullName);
+    const parts = parseStructuredName(person);
+    setFirstName(parts.firstName);
+    setMiddleName(parts.middleName);
+    setLastName(parts.lastName);
     setNickname(person.nickname || "");
     setBirthYear(person.born || "");
     if (person.location) setCity(person.location);
@@ -135,6 +147,9 @@ export function RegisterFormClient({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             personId: linkedPersonId || undefined,
+            firstName,
+            middleName,
+            lastName,
             fullName: contactName,
             nickname,
             born: birthYear,
@@ -375,6 +390,47 @@ export function RegisterFormClient({
           )}
         </div>
 
+        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+          <div>
+            <label className="block text-xs font-semibold text-ink-800 mb-1">
+              First name *
+            </label>
+            <input
+              type="text"
+              required
+              value={firstName}
+              onChange={(e) => setFirstName(e.target.value)}
+              placeholder="First name"
+              className="w-full rounded-xl border border-parchment-300 px-3.5 py-2.5 text-sm focus:border-gold-500 focus:outline-none focus:ring-2 focus:ring-gold-200"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-ink-800 mb-1">
+              Middle / Maiden name
+            </label>
+            <input
+              type="text"
+              value={middleName}
+              onChange={(e) => setMiddleName(e.target.value)}
+              placeholder="e.g. Reyes (links clans)"
+              className="w-full rounded-xl border border-parchment-300 px-3.5 py-2.5 text-sm focus:border-gold-500 focus:outline-none focus:ring-2 focus:ring-gold-200"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-ink-800 mb-1">
+              Last name *
+            </label>
+            <input
+              type="text"
+              required
+              value={lastName}
+              onChange={(e) => setLastName(e.target.value)}
+              placeholder={`e.g. ${family.surname}`}
+              className="w-full rounded-xl border border-parchment-300 px-3.5 py-2.5 text-sm focus:border-gold-500 focus:outline-none focus:ring-2 focus:ring-gold-200"
+            />
+          </div>
+        </div>
+
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
             <label className="block text-xs font-semibold text-ink-800 mb-1">
@@ -386,19 +442,6 @@ export function RegisterFormClient({
               value={householdName}
               onChange={(e) => setHouseholdName(e.target.value)}
               placeholder={`e.g. Kunle & Sade ${family.surname} Household`}
-              className="w-full rounded-xl border border-parchment-300 px-3.5 py-2.5 text-sm focus:border-gold-500 focus:outline-none focus:ring-2 focus:ring-gold-200"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-ink-800 mb-1">
-              Primary contact name *
-            </label>
-            <input
-              type="text"
-              required
-              value={contactName}
-              onChange={(e) => setContactName(e.target.value)}
-              placeholder="Your full name"
               className="w-full rounded-xl border border-parchment-300 px-3.5 py-2.5 text-sm focus:border-gold-500 focus:outline-none focus:ring-2 focus:ring-gold-200"
             />
           </div>

@@ -7,13 +7,16 @@ import {
   BRANCH_PALETTES,
   BranchConfig,
   BranchSlug,
+  composeFullName,
   computeGenerationDepthMap,
+  CrossClanBridgeMatch,
   FamilyTreeConfig,
   formatGenerationDepth,
   formatPersonYears,
   GalleryPhoto,
   getDisplayNickname,
   parseBirthYearNum,
+  parseStructuredName,
   sortPeopleChronologically,
   TreePerson,
   TreeUnion,
@@ -26,6 +29,7 @@ interface PersonProfileModalProps {
   tree: FamilyTreeConfig;
   branches: Record<BranchSlug, BranchConfig>;
   gallery?: GalleryPhoto[];
+  crossClanMatches?: CrossClanBridgeMatch[];
   onClose: () => void;
   onSelectPerson: (id: string) => void;
   onTreeUpdated?: (nextTree: FamilyTreeConfig) => void;
@@ -37,6 +41,7 @@ export function PersonProfileModal({
   tree,
   branches,
   gallery = [],
+  crossClanMatches = [],
   onClose,
   onSelectPerson,
   onTreeUpdated,
@@ -56,7 +61,9 @@ export function PersonProfileModal({
   } | null>(null);
 
   // Local editable form fields
-  const [fullName, setFullName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [middleName, setMiddleName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [nickname, setNickname] = useState("");
   const [born, setBorn] = useState("");
   const [died, setDied] = useState("");
@@ -68,6 +75,26 @@ export function PersonProfileModal({
   const [linkedin, setLinkedin] = useState("");
   const [notes, setNotes] = useState("");
   const [photoUrl, setPhotoUrl] = useState("");
+  const [liveCrossClanMatches, setLiveCrossClanMatches] = useState<
+    CrossClanBridgeMatch[]
+  >(crossClanMatches);
+
+  useEffect(() => {
+    setLiveCrossClanMatches(crossClanMatches);
+  }, [crossClanMatches]);
+
+  // Fetch cross-clan matches on open if none were passed directly
+  useEffect(() => {
+    if (!personId || crossClanMatches.length > 0) return;
+    fetch("/api/clans", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.ok && Array.isArray(data.crossClanMatches)) {
+          setLiveCrossClanMatches(data.crossClanMatches);
+        }
+      })
+      .catch(() => {});
+  }, [personId, crossClanMatches.length]);
 
   useEffect(() => {
     setLiveGallery(gallery);
@@ -107,7 +134,10 @@ export function PersonProfileModal({
     setShowGalleryPicker(false);
     setFeedback(null);
     if (person) {
-      setFullName(person.fullName || "");
+      const parts = parseStructuredName(person);
+      setFirstName(parts.firstName);
+      setMiddleName(parts.middleName);
+      setLastName(parts.lastName);
       setNickname(person.nickname || "");
       setBorn(person.born || "");
       setDied(person.died || "");
@@ -253,7 +283,10 @@ export function PersonProfileModal({
     e.preventDefault();
     await savePatch(
       {
-        fullName,
+        firstName,
+        middleName,
+        lastName,
+        fullName: composeFullName({ firstName, middleName, lastName }),
         nickname,
         born,
         died,
@@ -460,6 +493,12 @@ export function PersonProfileModal({
                 {person.fullName}
               </h2>
 
+              {person.middleName && (
+                <p className="text-[11px] font-semibold text-secondary mt-0.5">
+                  Middle / Maiden Name: <span className="text-primary">{person.middleName}</span>
+                </p>
+              )}
+
               <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-bark-muted">
                 <span
                   className={
@@ -654,16 +693,42 @@ export function PersonProfileModal({
                 </div>
               </div>
 
-              <div className="grid gap-3.5 sm:grid-cols-2">
+              <div className="grid gap-3.5 sm:grid-cols-3">
                 <div>
                   <label className="block text-[11px] font-bold uppercase text-bark-muted mb-1">
-                    Full Name *
+                    First Name *
                   </label>
                   <input
                     type="text"
                     required
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    className="w-full rounded-xl border border-outline-variant bg-white px-3 py-2 text-sm text-on-surface focus:border-primary focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-bark-muted mb-1">
+                    Middle / Maiden Name
+                  </label>
+                  <input
+                    type="text"
+                    value={middleName}
+                    onChange={(e) => setMiddleName(e.target.value)}
+                    placeholder="e.g. Reyes (links clans)"
+                    className="w-full rounded-xl border border-outline-variant bg-white px-3 py-2 text-sm text-on-surface focus:border-primary focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-bark-muted mb-1">
+                    Last Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
                     className="w-full rounded-xl border border-outline-variant bg-white px-3 py-2 text-sm text-on-surface focus:border-primary focus:outline-none"
                   />
                 </div>
@@ -879,6 +944,53 @@ export function PersonProfileModal({
               )}
             </div>
           )}
+
+          {/* Cross-Clan Bridge Connections for this Member */}
+          {(() => {
+            const personClanBridges = liveCrossClanMatches.filter(
+              (m) => m.localPersonId === person.id
+            );
+            if (personClanBridges.length === 0) return null;
+            return (
+              <div className="rounded-2xl border border-secondary/60 bg-secondary-fixed/40 p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-label-md text-label-md uppercase tracking-wider text-on-secondary-fixed-variant">
+                    <span className="material-symbols-outlined text-[16px] text-secondary">
+                      diversity_2
+                    </span>
+                    Connected Clan{personClanBridges.length > 1 ? "s" : ""} Found
+                  </span>
+                  <span className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-bold text-primary">
+                    Cross-Clan Link
+                  </span>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {personClanBridges.map((bridge) => (
+                    <a
+                      key={`${bridge.remoteClanSlug}:${bridge.matchType}`}
+                      href={`/c/${encodeURIComponent(bridge.remoteClanSlug)}/tree`}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-secondary-container bg-white p-3 text-left shadow-xs hover:border-primary hover:bg-parchment-subtle transition"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-bold text-primary">
+                          The {bridge.remoteClanName} Clan
+                        </p>
+                        <p className="text-[11px] text-bark-muted leading-snug mt-0.5">
+                          {bridge.confidenceLabel} · {bridge.remoteFullName}
+                        </p>
+                      </div>
+                      <span className="inline-flex items-center gap-0.5 shrink-0 rounded-full bg-primary px-2.5 py-1 text-[10px] font-bold text-on-primary">
+                        Visit
+                        <span className="material-symbols-outlined text-[13px]">
+                          arrow_outward
+                        </span>
+                      </span>
+                    </a>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Family Connections: Parents, Spouse(s)/Partner(s), and Children */}
           <div className="space-y-4">

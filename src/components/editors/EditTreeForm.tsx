@@ -5,11 +5,13 @@ import { Camera, Plus, X } from "lucide-react";
 import {
   BranchConfig,
   BranchSlug,
+  composeFullName,
   computeDynamicBranches,
   computeGenerationDepthMap,
   FamilyTreeConfig,
   formatGenerationDepth,
   GalleryPhoto,
+  parseStructuredName,
   sortPeopleChronologically,
   TreePerson,
   TreeUnion,
@@ -79,7 +81,33 @@ export function EditTreeForm({
   function updatePerson(id: string, patch: Partial<TreePerson>) {
     setTree((prev) => ({
       ...prev,
-      people: prev.people.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+      people: prev.people.map((p) => {
+        if (p.id !== id) return p;
+        const merged = { ...p, ...patch };
+        if (
+          patch.firstName !== undefined ||
+          patch.middleName !== undefined ||
+          patch.lastName !== undefined
+        ) {
+          const prevParts = parseStructuredName(p);
+          const f =
+            patch.firstName !== undefined ? patch.firstName : prevParts.firstName;
+          const m =
+            patch.middleName !== undefined ? patch.middleName : prevParts.middleName;
+          const l =
+            patch.lastName !== undefined ? patch.lastName : prevParts.lastName;
+          merged.firstName = f;
+          merged.middleName = m;
+          merged.lastName = l;
+          merged.fullName = composeFullName({
+            firstName: f,
+            middleName: m,
+            lastName: l,
+            fallbackFullName: merged.fullName,
+          });
+        }
+        return merged;
+      }),
     }));
   }
 
@@ -89,7 +117,14 @@ export function EditTreeForm({
       .slice(2, 5)}`;
     const created: TreePerson = {
       id: newId,
-      fullName: "New family member",
+      firstName: "New",
+      middleName: "",
+      lastName: surname || "Member",
+      fullName: composeFullName({
+        firstName: "New",
+        middleName: "",
+        lastName: surname || "Member",
+      }),
       nickname: "",
       born: "",
       died: "",
@@ -352,23 +387,80 @@ export function EditTreeForm({
                     </label>
                   </div>
 
-                  {/* Full Name */}
-                  <div className="sm:col-span-3">
-                    <label className="block text-[10px] font-semibold uppercase text-ink-500 mb-0.5">
-                      Full name
-                    </label>
-                    <input
-                      ref={(el) => {
-                        personNameInputRefs.current[person.id] = el;
-                      }}
-                      type="text"
-                      value={person.fullName}
-                      onChange={(e) =>
-                        updatePerson(person.id, { fullName: e.target.value })
-                      }
-                      className="w-full rounded-lg border border-parchment-300 bg-white px-2.5 py-1.5 text-xs font-medium text-ink-900 focus:border-gold-500 focus:outline-none"
-                    />
-                  </div>
+                  {/* First / Middle / Last Name */}
+                  {(() => {
+                    const pParts = parseStructuredName(person);
+                    return (
+                      <div className="grid grid-cols-3 gap-1.5 sm:col-span-3">
+                        <div>
+                          <label className="block text-[10px] font-semibold uppercase text-ink-500 mb-0.5">
+                            First
+                          </label>
+                          <input
+                            ref={(el) => {
+                              personNameInputRefs.current[person.id] = el;
+                            }}
+                            type="text"
+                            value={
+                              person.firstName !== undefined
+                                ? person.firstName
+                                : pParts.firstName
+                            }
+                            onChange={(e) =>
+                              updatePerson(person.id, {
+                                firstName: e.target.value,
+                              })
+                            }
+                            placeholder="First"
+                            className="w-full rounded-lg border border-parchment-300 bg-white px-2 py-1.5 text-xs font-medium text-ink-900 focus:border-gold-500 focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label
+                            className="block text-[10px] font-semibold uppercase text-ink-500 mb-0.5"
+                            title="Middle / Maiden surname — powers Cross-Clan bridges"
+                          >
+                            Middle
+                          </label>
+                          <input
+                            type="text"
+                            value={
+                              person.middleName !== undefined
+                                ? person.middleName
+                                : pParts.middleName
+                            }
+                            onChange={(e) =>
+                              updatePerson(person.id, {
+                                middleName: e.target.value,
+                              })
+                            }
+                            placeholder="Maiden"
+                            className="w-full rounded-lg border border-parchment-300 bg-white px-2 py-1.5 text-xs font-medium text-ink-900 focus:border-gold-500 focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold uppercase text-ink-500 mb-0.5">
+                            Last
+                          </label>
+                          <input
+                            type="text"
+                            value={
+                              person.lastName !== undefined
+                                ? person.lastName
+                                : pParts.lastName
+                            }
+                            onChange={(e) =>
+                              updatePerson(person.id, {
+                                lastName: e.target.value,
+                              })
+                            }
+                            placeholder="Surname"
+                            className="w-full rounded-lg border border-parchment-300 bg-white px-2 py-1.5 text-xs font-medium text-ink-900 focus:border-gold-500 focus:outline-none"
+                          />
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   {/* Born & Died */}
                   <div className="grid grid-cols-2 gap-2 sm:col-span-2">

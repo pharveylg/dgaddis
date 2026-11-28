@@ -1,7 +1,11 @@
 import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { getSiteConfig, updateSiteConfigSection } from "@/lib/db";
-import { autoPropagateTreeBranches } from "@/lib/family";
+import {
+  autoPropagateTreeBranches,
+  composeFullName,
+  parseStructuredName,
+} from "@/lib/family";
 import { requireWritePasscode } from "@/lib/passcode";
 import { validateImageUrl, validateYearField } from "@/lib/validation";
 
@@ -33,15 +37,53 @@ export async function PATCH(req: NextRequest) {
 
     const current = { ...tree.people[idx] };
 
-    if (body.fullName !== undefined) {
-      const name = String(body.fullName).trim();
-      if (!name) {
+    if (
+      body.firstName !== undefined ||
+      body.middleName !== undefined ||
+      body.lastName !== undefined ||
+      body.fullName !== undefined
+    ) {
+      const prevParts = parseStructuredName(current);
+      const nextFirst =
+        body.firstName !== undefined
+          ? String(body.firstName).trim()
+          : body.fullName !== undefined && body.middleName === undefined && body.lastName === undefined
+          ? parseStructuredName({ fullName: String(body.fullName) }).firstName
+          : prevParts.firstName;
+      const nextMiddle =
+        body.middleName !== undefined
+          ? String(body.middleName).trim()
+          : body.fullName !== undefined && body.firstName === undefined && body.lastName === undefined
+          ? parseStructuredName({ fullName: String(body.fullName) }).middleName
+          : prevParts.middleName;
+      const nextLast =
+        body.lastName !== undefined
+          ? String(body.lastName).trim()
+          : body.fullName !== undefined && body.firstName === undefined && body.middleName === undefined
+          ? parseStructuredName({ fullName: String(body.fullName) }).lastName
+          : prevParts.lastName;
+
+      const composed = composeFullName({
+        firstName: nextFirst,
+        middleName: nextMiddle,
+        lastName: nextLast,
+        fallbackFullName:
+          body.fullName !== undefined
+            ? String(body.fullName).trim()
+            : current.fullName,
+      });
+
+      if (!composed) {
         return NextResponse.json(
-          { ok: false, error: "Full name cannot be empty." },
+          { ok: false, error: "Name cannot be empty." },
           { status: 400 }
         );
       }
-      current.fullName = name;
+
+      current.firstName = nextFirst;
+      current.middleName = nextMiddle;
+      current.lastName = nextLast;
+      current.fullName = composed;
     }
 
     if (body.nickname !== undefined) {

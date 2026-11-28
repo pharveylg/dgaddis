@@ -1,60 +1,74 @@
 import { NextRequest, NextResponse } from "next/server";
+import { ACTIVE_CLAN_COOKIE } from "@/lib/db";
+import { normalizeClanSlug } from "@/lib/family";
 import {
-  computePasscodeToken,
-  getExpectedPasscode,
-  isPasscodeEnabled,
+  getClanExpectedVerifier,
+  getClanPasscodeCookieName,
   isSessionUnlocked,
-  PASSCODE_COOKIE_NAME,
-  timingSafeMatch,
+  verifySubmittedClanPasscode,
 } from "@/lib/passcode";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  const enabled = isPasscodeEnabled();
-  const unlocked = await isSessionUnlocked();
+export async function GET(req: NextRequest) {
+  const activeSlug = normalizeClanSlug(
+    req.cookies.get(ACTIVE_CLAN_COOKIE)?.value
+  );
+  const expected = await getClanExpectedVerifier(activeSlug);
+  const unlocked = await isSessionUnlocked(activeSlug);
   return NextResponse.json({
     ok: true,
-    enabled,
+    clanSlug: activeSlug,
+    enabled: expected.enabled,
     unlocked,
   });
 }
 
 export async function POST(req: NextRequest) {
   try {
-    if (!isPasscodeEnabled()) {
-      return NextResponse.json({ ok: true, enabled: false, unlocked: true });
+    const activeSlug = normalizeClanSlug(
+      req.cookies.get(ACTIVE_CLAN_COOKIE)?.value
+    );
+    const expected = await getClanExpectedVerifier(activeSlug);
+    if (!expected.enabled) {
+      return NextResponse.json({
+        ok: true,
+        clanSlug: activeSlug,
+        enabled: false,
+        unlocked: true,
+      });
     }
 
     const body = await req.json();
     const submitted = String(body.passcode || "").trim();
     if (!submitted) {
       return NextResponse.json(
-        { ok: false, error: "Please enter the family passcode." },
+        { ok: false, error: "Please enter the clan passcode." },
         { status: 400 }
       );
     }
 
-    const expected = getExpectedPasscode();
-    if (!timingSafeMatch(submitted, expected)) {
+    const check = await verifySubmittedClanPasscode(activeSlug, submitted);
+    if (!check.ok) {
       return NextResponse.json(
         {
           ok: false,
           error:
-            "Incorrect family passcode. Ask your clan coordinator or branch elder for the code.",
+            "Incorrect clan passcode. Ask your clan creator or coordinator for this clan's passcode.",
         },
         { status: 401 }
       );
     }
 
-    const token = computePasscodeToken(expected);
+    const cookieName = getClanPasscodeCookieName(activeSlug);
     const res = NextResponse.json({
       ok: true,
+      clanSlug: activeSlug,
       enabled: true,
       unlocked: true,
     });
 
-    res.cookies.set(PASSCODE_COOKIE_NAME, token, {
+    res.cookies.set(cookieName, check.unlockToken, {
       httpOnly: true,
       sameSite: "lax",
       secure: process.env.NODE_ENV === "production",
@@ -75,12 +89,18 @@ export async function POST(req: NextRequest) {
   }
 }
 
-export async function DELETE() {
+export async function DELETE(req: NextRequest) {
+  const activeSlug = normalizeClanSlug(
+    req.cookies.get(ACTIVE_CLAN_COOKIE)?.value
+  );
+  const expected = await getClanExpectedVerifier(activeSlug);
+  const cookieName = getClanPasscodeCookieName(activeSlug);
   const res = NextResponse.json({
     ok: true,
-    enabled: isPasscodeEnabled(),
-    unlocked: !isPasscodeEnabled(),
+    clanSlug: activeSlug,
+    enabled: expected.enabled,
+    unlocked: !expected.enabled,
   });
-  res.cookies.delete(PASSCODE_COOKIE_NAME);
+  res.cookies.delete(cookieName);
   return res;
 }

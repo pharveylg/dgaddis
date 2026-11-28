@@ -14,6 +14,7 @@ interface PasscodeContextValue {
   unlocked: boolean;
   openModal: () => Promise<boolean>;
   lockSession: () => Promise<void>;
+  refreshPasscodeStatus: () => Promise<void>;
 }
 
 const PasscodeContext = createContext<PasscodeContextValue>({
@@ -21,6 +22,7 @@ const PasscodeContext = createContext<PasscodeContextValue>({
   unlocked: false,
   openModal: async () => false,
   lockSession: async () => {},
+  refreshPasscodeStatus: async () => {},
 });
 
 export function useFamilyPasscode() {
@@ -66,18 +68,23 @@ export function PasscodeProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const refreshPasscodeStatus = useCallback(async () => {
+    try {
+      const r = await fetch("/api/auth/passcode", { cache: "no-store" });
+      const data = await r.json();
+      if (data?.ok) {
+        setEnabled(Boolean(data.enabled));
+        setUnlocked(Boolean(data.unlocked));
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
   // Load initial unlock state
   useEffect(() => {
-    fetch("/api/auth/passcode")
-      .then((r) => r.json())
-      .then((data) => {
-        if (data?.ok) {
-          setEnabled(Boolean(data.enabled));
-          setUnlocked(Boolean(data.unlocked));
-        }
-      })
-      .catch(() => {});
-  }, []);
+    refreshPasscodeStatus();
+  }, [refreshPasscodeStatus]);
 
   // Automatically intercept 401 PASSCODE_REQUIRED on any mutating /api/* fetch and retry seamlessly once unlocked
   useEffect(() => {
@@ -194,7 +201,13 @@ export function PasscodeProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <PasscodeContext.Provider
-      value={{ enabled, unlocked, openModal, lockSession }}
+      value={{
+        enabled,
+        unlocked,
+        openModal,
+        lockSession,
+        refreshPasscodeStatus,
+      }}
     >
       {children}
 

@@ -87,6 +87,9 @@ export interface PersonSocialLinks {
 
 export interface TreePerson {
   id: string;
+  firstName?: string;
+  middleName?: string; // e.g. maternal/maiden surname — used for cross-clan bridge matching!
+  lastName?: string;
   fullName: string;
   nickname?: string;
   born: string;
@@ -98,6 +101,32 @@ export interface TreePerson {
   socialHandle?: string; // primary social handle e.g. "@eduardo.delacruz" or "fb.com/..."
   socialLinks?: PersonSocialLinks;
   notes?: string;
+}
+
+export interface ClanMetaInfo {
+  slug: string; // "default" or e.g. "santos-malolos"
+  name: string;
+  ownerEmail: string;
+  isDefault: boolean;
+}
+
+export interface CrossClanBridgeMatch {
+  localPersonId: string;
+  localFullName: string;
+  localFirstName: string;
+  localMiddleName: string;
+  localLastName: string;
+  localBorn: string;
+  remoteClanSlug: string;
+  remoteClanName: string;
+  remotePersonId: string;
+  remoteFullName: string;
+  remoteFirstName: string;
+  remoteMiddleName: string;
+  remoteLastName: string;
+  remoteBorn: string;
+  matchType: "exact_member" | "maiden_bridge" | "clan_surname_bridge";
+  confidenceLabel: string;
 }
 
 export type GalleryCategory =
@@ -161,6 +190,8 @@ export interface ReunionConfig {
 }
 
 export interface SiteConfig {
+  clan?: ClanMetaInfo;
+  crossClanMatches?: CrossClanBridgeMatch[];
   family: FamilyIdentity;
   founders: FoundersConfig;
   branches: Record<BranchSlug, BranchConfig>;
@@ -945,12 +976,276 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
   ],
 };
 
+export const SURNAME_PARTICLES = new Set([
+  "de",
+  "del",
+  "dela",
+  "de la",
+  "delos",
+  "de los",
+  "delas",
+  "de las",
+  "san",
+  "santa",
+  "sta",
+  "sta.",
+  "st",
+  "st.",
+  "van",
+  "von",
+  "da",
+  "dos",
+]);
+
+/**
+ * Composes `fullName` cleanly from separate `firstName`, `middleName`, and `lastName` fields.
+ */
+export function composeFullName(parts: {
+  firstName?: string;
+  middleName?: string;
+  lastName?: string;
+  fallbackFullName?: string;
+}): string {
+  const f = (parts.firstName || "").trim();
+  const m = (parts.middleName || "").trim();
+  const l = (parts.lastName || "").trim();
+  const joined = [f, m, l].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+  if (joined) return joined;
+  return (parts.fallbackFullName || "").trim();
+}
+
+/**
+ * Splits a legacy `fullName` into `{ firstName, middleName, lastName }` if structured name parts
+ * haven't been saved yet (recognizing multi-word surnames like "Dela Cruz", "De Los Reyes", "San Jose").
+ */
+export function parseStructuredName(person: {
+  firstName?: string;
+  middleName?: string;
+  lastName?: string;
+  fullName?: string;
+}): { firstName: string; middleName: string; lastName: string } {
+  const hasExplicit =
+    Boolean(person.firstName?.trim()) ||
+    Boolean(person.middleName?.trim()) ||
+    Boolean(person.lastName?.trim());
+
+  if (hasExplicit) {
+    return {
+      firstName: (person.firstName || "").trim(),
+      middleName: (person.middleName || "").trim(),
+      lastName: (person.lastName || "").trim(),
+    };
+  }
+
+  const raw = (person.fullName || "").trim();
+  if (!raw) return { firstName: "", middleName: "", lastName: "" };
+
+  const tokens = raw.split(/\s+/).filter(Boolean);
+  if (tokens.length === 1) {
+    return { firstName: tokens[0], middleName: "", lastName: "" };
+  }
+
+  // Detect compound surname at the end (e.g. "Dela Cruz", "De Los Santos")
+  let lastStart = tokens.length - 1;
+  if (
+    lastStart >= 2 &&
+    tokens[lastStart - 2].toLowerCase() === "de" &&
+    ["la", "los", "las"].includes(tokens[lastStart - 1].toLowerCase())
+  ) {
+    lastStart -= 2;
+  } else if (
+    lastStart >= 1 &&
+    SURNAME_PARTICLES.has(tokens[lastStart - 1].toLowerCase())
+  ) {
+    lastStart -= 1;
+  }
+
+  const lastName = tokens.slice(lastStart).join(" ");
+  const beforeLast = tokens.slice(0, lastStart);
+
+  if (beforeLast.length === 0) {
+    return { firstName: raw, middleName: "", lastName: "" };
+  }
+  if (beforeLast.length === 1) {
+    return { firstName: beforeLast[0], middleName: "", lastName };
+  }
+
+  // Treat final token(s) before lastName as middleName (or middle initial / maiden surname)
+  let midStart = beforeLast.length - 1;
+  if (
+    midStart >= 2 &&
+    SURNAME_PARTICLES.has(beforeLast[midStart - 1].toLowerCase())
+  ) {
+    midStart -= 1;
+  }
+
+  return {
+    firstName: beforeLast.slice(0, midStart).join(" "),
+    middleName: beforeLast.slice(midStart).join(" "),
+    lastName,
+  };
+}
+
+export function normalizeClanToken(val: string | undefined | null): string {
+  return (val || "")
+    .toLowerCase()
+    .replace(/\./g, "")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function normalizeClanSlug(raw: string | undefined | null): string {
+  const cleaned = (raw || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+  return cleaned || "default";
+}
+
+/**
+ * Detects cross-clan member links & intermarriage bridges between a target clan and other clans!
+ * Uses separate `firstName`, `middleName` (maternal/maiden surname), and `lastName` fields:
+ * 1. `exact_member`: Same person appears in both clans (matching firstName + lastName or maiden swap, with compatible birth year).
+ * 2. `maiden_bridge`: A member's `middleName` or `lastName` matches another clan's family surname & root/branch surname, surfacing intermarriage / maternal lineage links.
+ */
+export function detectCrossClanBridges(
+  currentClanSlug: string,
+  currentConfig: { family: FamilyIdentity; tree: FamilyTreeConfig },
+  otherClans: Array<{
+    slug: string;
+    name: string;
+    config: { family: FamilyIdentity; tree: FamilyTreeConfig };
+  }>
+): CrossClanBridgeMatch[] {
+  const matches: CrossClanBridgeMatch[] = [];
+  const seenKeys = new Set<string>();
+
+  for (const lp of currentConfig.tree.people) {
+    const lParts = parseStructuredName(lp);
+    const lFirst = normalizeClanToken(lParts.firstName);
+    const lMid = normalizeClanToken(lParts.middleName);
+    const lLast = normalizeClanToken(lParts.lastName);
+    if (!lFirst && !lLast) continue;
+    if (/^progenitor\b|^new family member/i.test(lp.fullName)) continue;
+
+    for (const remote of otherClans) {
+      if (remote.slug === currentClanSlug) continue;
+      const remoteClanSurname = normalizeClanToken(remote.config.family.surname);
+
+      // 1. Check person-to-person exact & maiden-name bridge matches
+      let matchedExactPersonInClan = false;
+      for (const rp of remote.config.tree.people) {
+        if (/^progenitor\b|^new family member/i.test(rp.fullName)) continue;
+        const rParts = parseStructuredName(rp);
+        const rFirst = normalizeClanToken(rParts.firstName);
+        const rMid = normalizeClanToken(rParts.middleName);
+        const rLast = normalizeClanToken(rParts.lastName);
+
+        const yearsCompatible =
+          !lp.born.trim() ||
+          !rp.born.trim() ||
+          Math.abs(parseBirthYearNum(lp.born) - parseBirthYearNum(rp.born)) <= 2;
+
+        // Same first name + (same last name OR married surname swap where middleName == maiden lastName)
+        const sameFirst = lFirst.length >= 2 && lFirst === rFirst;
+        const exactSurnameMatch = lLast.length >= 2 && lLast === rLast;
+        const maidenSwapMatch =
+          (lMid.length >= 2 && lMid === rLast) ||
+          (rMid.length >= 2 && rMid === lLast);
+
+        if (sameFirst && yearsCompatible && (exactSurnameMatch || maidenSwapMatch)) {
+          const key = `${lp.id}::${remote.slug}::${rp.id}`;
+          if (!seenKeys.has(key)) {
+            seenKeys.add(key);
+            matchedExactPersonInClan = true;
+            matches.push({
+              localPersonId: lp.id,
+              localFullName: lp.fullName,
+              localFirstName: lParts.firstName,
+              localMiddleName: lParts.middleName,
+              localLastName: lParts.lastName,
+              localBorn: lp.born,
+              remoteClanSlug: remote.slug,
+              remoteClanName: remote.name,
+              remotePersonId: rp.id,
+              remoteFullName: rp.fullName,
+              remoteFirstName: rParts.firstName,
+              remoteMiddleName: rParts.middleName,
+              remoteLastName: rParts.lastName,
+              remoteBorn: rp.born,
+              matchType: exactSurnameMatch ? "exact_member" : "maiden_bridge",
+              confidenceLabel: exactSurnameMatch
+                ? "Shared Member Across Clans"
+                : "Maiden / Middle Name Bridge",
+            });
+          }
+        }
+      }
+
+      // 2. Check if this member's separate Middle Name (or Last Name if married-in spouse) matches the other clan's primary surname!
+      if (
+        !matchedExactPersonInClan &&
+        remoteClanSurname.length >= 3 &&
+        remoteClanSurname !== "our family" &&
+        (lMid === remoteClanSurname ||
+          (lLast === remoteClanSurname &&
+            normalizeClanToken(currentConfig.family.surname) !== remoteClanSurname))
+      ) {
+        const remoteRootUnion =
+          remote.config.tree.unions.find(
+            (u) => u.id === remote.config.tree.rootUnionId
+          ) || remote.config.tree.unions[0];
+        const remoteRep =
+          remote.config.tree.people.find(
+            (p) => p.id === remoteRootUnion?.personAId
+          ) || remote.config.tree.people[0];
+
+        if (remoteRep) {
+          const rParts = parseStructuredName(remoteRep);
+          const key = `${lp.id}::${remote.slug}::clan-surname`;
+          if (!seenKeys.has(key)) {
+            seenKeys.add(key);
+            matches.push({
+              localPersonId: lp.id,
+              localFullName: lp.fullName,
+              localFirstName: lParts.firstName,
+              localMiddleName: lParts.middleName,
+              localLastName: lParts.lastName,
+              localBorn: lp.born,
+              remoteClanSlug: remote.slug,
+              remoteClanName: remote.name,
+              remotePersonId: remoteRep.id,
+              remoteFullName: remoteRep.fullName,
+              remoteFirstName: rParts.firstName,
+              remoteMiddleName: rParts.middleName,
+              remoteLastName: rParts.lastName,
+              remoteBorn: remoteRep.born,
+              matchType: "clan_surname_bridge",
+              confidenceLabel:
+                lMid === remoteClanSurname
+                  ? `Middle Name "${lParts.middleName}" Links to ${remote.name}`
+                  : `Surname "${lParts.lastName}" Links to ${remote.name}`,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  return matches;
+}
+
 export function getDisplayNickname(person: {
+  firstName?: string;
   nickname?: string;
   fullName: string;
 }): string {
   const nick = (person.nickname || "").trim();
   if (nick) return nick;
+  if (person.firstName?.trim()) return person.firstName.trim();
   const cleaned = person.fullName
     .replace(
       /^(Don|Doña|Papa|Mama|Col\.|Dr\.|Engr\.|Prof\.|Mr\.|Mrs\.|Ms\.)\s+/i,

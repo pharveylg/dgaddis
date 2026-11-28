@@ -1,13 +1,19 @@
 import crypto from "crypto";
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
+import {
+  ACTIVE_CLAN_COOKIE,
+  getClanSecurityRecord,
+  hashClanPasscode,
+} from "@/lib/db";
+import { normalizeClanSlug } from "@/lib/family";
 
 export const PASSCODE_COOKIE_NAME = "clanroots_family_unlock";
 
-// Default built-in passcode when FAMILY_PASSCODE is not overridden in environment variables
+// Default built-in passcode for the primary ("default") clan when FAMILY_PASSCODE is not overridden
 const DEFAULT_FAMILY_PASSCODE = "delacruz1928";
 
-export function getExpectedPasscode(): string {
+export function getExpectedDefaultPasscode(): string {
   const envVal = process.env.FAMILY_PASSCODE;
   if (envVal !== undefined) {
     return envVal.trim();
@@ -15,17 +21,11 @@ export function getExpectedPasscode(): string {
   return DEFAULT_FAMILY_PASSCODE;
 }
 
-export function isPasscodeEnabled(): boolean {
-  return getExpectedPasscode().length > 0;
-}
-
-export function computePasscodeToken(passcode: string): string {
-  const secretSalt =
-    process.env.PASSCODE_SIGNING_SECRET || "clanroots-family-hmac-v1";
-  return crypto
-    .createHmac("sha256", secretSalt)
-    .update(`unlocked:${passcode}`)
-    .digest("hex");
+export function getClanPasscodeCookieName(clanSlug: string): string {
+  const slug = normalizeClanSlug(clanSlug);
+  return slug === "default"
+    ? PASSCODE_COOKIE_NAME
+    : `clanroots_unlock_${slug}`;
 }
 
 export function timingSafeMatch(candidate: string, expected: string): boolean {
@@ -35,35 +35,134 @@ export function timingSafeMatch(candidate: string, expected: string): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
-export async function isSessionUnlocked(): Promise<boolean> {
-  if (!isPasscodeEnabled()) return true;
-  const expectedToken = computePasscodeToken(getExpectedPasscode());
-  const store = await cookies();
-  const cookieVal = store.get(PASSCODE_COOKIE_NAME)?.value || "";
-  return timingSafeMatch(cookieVal, expectedToken);
+export function computeClanUnlockToken(
+  clanSlug: string,
+  secretVerifier: string
+): string {
+  const secretSalt =
+    process.env.PASSCODE_SIGNING_SECRET || "clanroots-family-hmac-v1";
+  const slug = normalizeClanSlug(clanSlug);
+  return crypto
+    .createHmac("sha256", secretSalt)
+    .update(`unlocked:${slug}:${secretVerifier}`)
+    .digest("hex");
 }
 
 /**
- * Verifies that an incoming mutating API request is authorized either via:
- * 1. The signed HTTP-only family unlock cookie, OR
- * 2. An explicit `x-family-passcode` header (handy for scripts/tests).
+ * Resolves the secret verifier string for a given clan:
+ * - If the clan has a custom `passcodeHash` stored in DB (all newly created clans, or default clan if customized), uses that hash.
+ * - Otherwise for `"default"`, uses `FAMILY_PASSCODE` / `delacruz1928`.
+ */
+export async function getClanExpectedVerifier(clanSlug: string): Promise<{
+  enabled: boolean;
+  verifier: string;
+  usesCustomHash: boolean;
+}> {
+  const sec = await getClanSecurityRecord(clanSlug);
+  if (sec.passcodeHash) {
+    return {
+      enabled: true,
+      verifier: sec.passcodeHash,
+      usesCustomHash: true,
+    };
+  }
+  if (sec.isDefault) {
+    const defPw = getExpectedDefaultPasscode();
+    return {
+      enabled: defPw.length > 0,
+      verifier: defPw,
+      usesCustomHash: false,
+    };
+  }
+  return {
+    enabled: true,
+    verifier: "",
+    usesCustomHash: true,
+  };
+}
+
+export async function verifySubmittedClanPasscode(
+  clanSlug: string,
+  submittedPasscode: string
+): Promise<{ ok: boolean; unlockToken: string }> {
+  const trimmed = submittedPasscode.trim();
+  if (!trimmed) return { ok: false, unlockToken: "" };
+
+  const expected = await getClanExpectedVerifier(clanSlug);
+  if (!expected.enabled) {
+    return { ok: true, unlockToken: "" };
+  }
+
+  // Master admin override via FAMILY_PASSCODE always works if set
+  const masterPw = getExpectedDefaultPasscode();
+  const matchesMaster =
+    masterPw.length > 0 && timingSafeMatch(trimmed, masterPw);
+
+  if (expected.usesCustomHash) {
+    const candidateHash = hashClanPasscode(trimmed);
+    const matchesClan =
+      expected.verifier.length > 0 &&
+      timingSafeMatch(candidateHash, expected.verifier);
+    if (!matchesClan && !matchesMaster) {
+      return { ok: false, unlockToken: "" };
+    }
+    return {
+      ok: true,
+      unlockToken: computeClanUnlockToken(clanSlug, expected.verifier),
+    };
+  }
+
+  if (!timingSafeMatch(trimmed, expected.verifier)) {
+    return { ok: false, unlockToken: "" };
+  }
+
+  return {
+    ok: true,
+    unlockToken: computeClanUnlockToken(clanSlug, expected.verifier),
+  };
+}
+
+export async function isSessionUnlocked(explicitClanSlug?: string): Promise<boolean> {
+  const store = await cookies();
+  const slug = normalizeClanSlug(
+    explicitClanSlug ?? store.get(ACTIVE_CLAN_COOKIE)?.value
+  );
+  const expected = await getClanExpectedVerifier(slug);
+  if (!expected.enabled) return true;
+  if (!expected.verifier) return false;
+
+  const expectedToken = computeClanUnlockToken(slug, expected.verifier);
+  const cookieName = getClanPasscodeCookieName(slug);
+  const cookieVal = store.get(cookieName)?.value || "";
+  return Boolean(cookieVal) && timingSafeMatch(cookieVal, expectedToken);
+}
+
+/**
+ * Verifies that an incoming mutating API request is authorized for its active clan either via:
+ * 1. The signed HTTP-only clan unlock cookie, OR
+ * 2. An explicit `x-family-passcode` header.
  *
  * Returns `null` if authorized, or a `401 NextResponse` if locked.
  */
 export async function requireWritePasscode(
   req: NextRequest
 ): Promise<NextResponse | null> {
-  if (!isPasscodeEnabled()) return null;
+  const activeSlug = normalizeClanSlug(
+    req.cookies.get(ACTIVE_CLAN_COOKIE)?.value
+  );
+  const expected = await getClanExpectedVerifier(activeSlug);
+  if (!expected.enabled) return null;
 
-  const expectedPasscode = getExpectedPasscode();
   const headerCode = req.headers.get("x-family-passcode");
-  if (headerCode && timingSafeMatch(headerCode, expectedPasscode)) {
-    return null;
+  if (headerCode) {
+    const check = await verifySubmittedClanPasscode(activeSlug, headerCode);
+    if (check.ok) return null;
   }
 
-  const expectedToken = computePasscodeToken(expectedPasscode);
-  const cookieVal = req.cookies.get(PASSCODE_COOKIE_NAME)?.value || "";
-  if (cookieVal && timingSafeMatch(cookieVal, expectedToken)) {
+  const cookieName = getClanPasscodeCookieName(activeSlug);
+  const cookieVal = req.cookies.get(cookieName)?.value || "";
+  const expectedToken = computeClanUnlockToken(activeSlug, expected.verifier);
+  if (cookieVal && expected.verifier && timingSafeMatch(cookieVal, expectedToken)) {
     return null;
   }
 
@@ -71,8 +170,9 @@ export async function requireWritePasscode(
     {
       ok: false,
       code: "PASSCODE_REQUIRED",
+      clanSlug: activeSlug,
       error:
-        "Family passcode required to edit profiles, upload photos, or register.",
+        "Clan passcode required to edit profiles, upload photos, or register.",
     },
     { status: 401 }
   );
