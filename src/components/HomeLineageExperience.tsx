@@ -26,6 +26,7 @@ import { FamilyTreeExplorer } from "./FamilyTreeExplorer";
 import { PersonProfileModal } from "./PersonProfileModal";
 import { SmartRelativeModal } from "./SmartRelativeModal";
 import { UnlinkedRelativesTray } from "./UnlinkedRelativesTray";
+import { requestCreateClan } from "@/lib/ui-events";
 
 interface HomeLineageExperienceProps {
   config: SiteConfig;
@@ -93,6 +94,18 @@ export function HomeLineageExperience({
   );
 
   useEffect(() => {
+    // Arriving from the "Create a New Clan" link (?action=create-clan) means the
+    // choice is already made, so the welcome prompt would only stack on top of
+    // the dialog that is opening.
+    let wantsCreate = false;
+    try {
+      wantsCreate =
+        new URLSearchParams(window.location.search).get("action") ===
+        "create-clan";
+    } catch {
+      wantsCreate = false;
+    }
+    if (wantsCreate) return;
     try {
       if (sessionStorage.getItem("cr_welcome_choice_done") !== "1") {
         setWelcomePromptOpen(true);
@@ -101,6 +114,19 @@ export function HomeLineageExperience({
       setWelcomePromptOpen(true);
     }
   }, []);
+
+  // "Create a New Clan" opens the clan dialog owned by SiteChrome. Keep the
+  // real href so middle-click / open-in-new-tab still work (the shell reads the
+  // param on load), but handle a plain click in-page.
+  function onCreateClanClick(event: React.MouseEvent<HTMLAnchorElement>) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
+      completeWelcomeChoice();
+      return;
+    }
+    event.preventDefault();
+    completeWelcomeChoice();
+    requestCreateClan();
+  }
 
   function completeWelcomeChoice() {
     setWelcomePromptOpen(false);
@@ -334,8 +360,7 @@ export function HomeLineageExperience({
                     Add / Update Member
                   </p>
                   <p className="text-xs text-bark-muted leading-snug">
-                    Add a new relative, update an existing member’s details or
-                    photo, or link parents, spouse &amp; children.
+                    Add, edit or remove a member.
                   </p>
                 </div>
                 <span className="material-symbols-outlined text-[18px] text-secondary group-hover:translate-x-0.5 transition">
@@ -369,8 +394,7 @@ export function HomeLineageExperience({
                     View Tree
                   </p>
                   <p className="text-xs text-bark-muted leading-snug">
-                    Explore our {liveTree.people.length} family members across
-                    generations in mobile cards or full-tree view.
+                    Jump to {liveTree.people.length} family members.
                   </p>
                 </div>
                 <span className="material-symbols-outlined text-[18px] text-secondary group-hover:translate-x-0.5 transition">
@@ -394,8 +418,31 @@ export function HomeLineageExperience({
                     Register to Reunion
                   </p>
                   <p className="text-xs text-bark-muted leading-snug">
-                    Register your household, RSVP attendance, party size &amp;
-                    contact details ({householdCount} households registered).
+                    RSVP your household ({householdCount} joined).
+                  </p>
+                </div>
+                <span className="material-symbols-outlined text-[18px] text-secondary group-hover:translate-x-0.5 transition">
+                  arrow_forward
+                </span>
+              </Link>
+
+              {/* 4. Create a New Clan — starts a separate clan tree. */}
+              <Link
+                href="/?action=create-clan"
+                onClick={onCreateClanClick}
+                className="w-full flex items-center gap-3.5 rounded-2xl border-2 border-dashed border-secondary-container bg-white hover:border-primary hover:bg-parchment-subtle p-4 text-left shadow-2xs transition group"
+              >
+                <div className="h-11 w-11 rounded-xl bg-surface-container-high text-primary flex items-center justify-center shrink-0 shadow-xs">
+                  <span className="material-symbols-outlined text-[22px]">
+                    add_home_work
+                  </span>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="font-title-md text-sm sm:text-base font-bold text-primary">
+                    Create a New Clan
+                  </p>
+                  <p className="text-xs text-bark-muted leading-snug">
+                    Start a separate clan tree.
                   </p>
                 </div>
                 <span className="material-symbols-outlined text-[18px] text-secondary group-hover:translate-x-0.5 transition">
@@ -412,7 +459,7 @@ export function HomeLineageExperience({
         </div>
       )}
 
-      {/* Persistent Simple 3-Choice Quick Action Strip at the very top of Home */}
+      {/* Persistent Quick Action Strip at the very top of Home (4 choices) */}
       <section className="pt-space-md pb-1 min-w-0">
         <div className="rounded-3xl border border-secondary-container bg-parchment-canvas p-4 sm:p-5 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -430,7 +477,7 @@ export function HomeLineageExperience({
             </span>
           </div>
 
-          <div className="grid gap-2.5 sm:grid-cols-3">
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
             <button
               type="button"
               onClick={() => {
@@ -447,8 +494,8 @@ export function HomeLineageExperience({
                 <p className="text-xs sm:text-sm font-bold leading-tight">
                   Add / Update Member
                 </p>
-                <p className="text-[11px] text-on-primary/80 truncate">
-                  Add, edit, or remove relative
+                <p className="text-[11px] text-on-primary/80 leading-snug">
+                  Add or edit a member
                 </p>
               </div>
             </button>
@@ -472,8 +519,8 @@ export function HomeLineageExperience({
                 <p className="text-xs sm:text-sm font-bold leading-tight">
                   View Tree
                 </p>
-                <p className="text-[11px] text-bark-muted truncate">
-                  Jump to {liveTree.people.length} family members
+                <p className="text-[11px] text-bark-muted leading-snug">
+                  {liveTree.people.length} family members
                 </p>
               </div>
             </button>
@@ -489,8 +536,28 @@ export function HomeLineageExperience({
                 <p className="text-xs sm:text-sm font-bold leading-tight">
                   Register to Reunion
                 </p>
-                <p className="text-[11px] text-bark-muted truncate">
-                  RSVP household ({householdCount} joined)
+                <p className="text-[11px] text-bark-muted leading-snug">
+                  {householdCount} households joined
+                </p>
+              </div>
+            </Link>
+
+            {/* Fourth option: start a brand-new clan rather than working inside
+                the one currently loaded. */}
+            <Link
+              href="/?action=create-clan"
+              onClick={onCreateClanClick}
+              className="flex items-center gap-3 rounded-2xl border border-dashed border-secondary-container bg-white text-primary px-4 py-3 text-left shadow-xs hover:border-primary hover:bg-parchment-subtle transition active:scale-[0.99]"
+            >
+              <span className="material-symbols-outlined text-[22px] text-secondary shrink-0">
+                add_home_work
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-bold leading-tight">
+                  Create a New Clan
+                </p>
+                <p className="text-[11px] text-bark-muted leading-snug">
+                  Separate tree &amp; link
                 </p>
               </div>
             </Link>

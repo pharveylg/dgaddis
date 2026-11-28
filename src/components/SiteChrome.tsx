@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { CREATE_CLAN_EVENT } from "@/lib/ui-events";
 import { formatClanName, getMonogram, SiteConfig } from "@/lib/family";
 import { useFamilyPasscode } from "@/components/PasscodeProvider";
 import { SmartRelativeModal } from "@/components/SmartRelativeModal";
@@ -26,6 +27,38 @@ export function SiteChrome({
   const [addRelativeOpen, setAddRelativeOpen] = useState(false);
   const [clanModalOpen, setClanModalOpen] = useState(false);
   const [clanModalTab, setClanModalTab] = useState<ClanModalTab>("switch");
+
+  // Full page loads and new tabs arrive as /?action=create-clan.
+  //
+  // NOTE: the param must NOT be called "clan" — middleware.ts claims every
+  // `?clan=` as a clan slug, 307-redirects to strip it, and would even
+  // normalize "create" into a clan named "create". Hence ?action=.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("action") !== "create-clan") return;
+    setClanModalTab("create");
+    setClanModalOpen(true);
+    // Drop the param so a refresh does not re-open the dialog. History API
+    // directly: a router.replace here raced the initial render.
+    params.delete("action");
+    const qs = params.toString();
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`
+    );
+  }, []);
+
+  // In-app clicks stay on the page and just open the dialog.
+  useEffect(() => {
+    const onRequest = () => {
+      setClanModalTab("create");
+      setClanModalOpen(true);
+    };
+    window.addEventListener(CREATE_CLAN_EVENT, onRequest);
+    return () => window.removeEventListener(CREATE_CLAN_EVENT, onRequest);
+  }, []);
+
   const [isStandaloneApp, setIsStandaloneApp] = useState(true);
 
   useEffect(() => {
