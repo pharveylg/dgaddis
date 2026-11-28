@@ -1,14 +1,19 @@
 import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import {
+  ACTIVE_CLAN_COOKIE,
   getSiteConfig,
   PartialSiteConfig,
   resetSiteConfig,
   updateSiteConfigSection,
   wipeAllDemoData,
 } from "@/lib/db";
-import { isBranchSlug } from "@/lib/family";
-import { requireWritePasscode } from "@/lib/passcode";
+import { isBranchSlug, normalizeClanSlug } from "@/lib/family";
+import {
+  getClanExpectedVerifier,
+  requireWritePasscode,
+  verifySubmittedClanPasscode,
+} from "@/lib/passcode";
 import { validateImageUrl, validateYearField } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
@@ -252,13 +257,59 @@ export async function PUT(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const denied = await requireWritePasscode(req);
-  if (denied) return denied;
+  const mode = req.nextUrl.searchParams.get("mode");
+  const activeSlug = normalizeClanSlug(
+    req.cookies.get(ACTIVE_CLAN_COOKIE)?.value
+  );
 
   try {
-    const mode = req.nextUrl.searchParams.get("mode");
+    // Destructive Wipe/Reset ALWAYS requires explicit live passcode confirmation (even if session cookie is already unlocked)
+    let submittedPasscode = "";
+    try {
+      const body = await req.json();
+      if (body && typeof body.passcode === "string") {
+        submittedPasscode = body.passcode.trim();
+      }
+    } catch {
+      // No JSON body supplied
+    }
+
+    const expected = await getClanExpectedVerifier(activeSlug);
+    if (expected.enabled) {
+      if (!submittedPasscode) {
+        return NextResponse.json(
+          {
+            ok: false,
+            code: "EXPLICIT_PASSCODE_REQUIRED",
+            error: "Please enter the clan passcode to confirm wiping or resetting data.",
+          },
+          { status: 401 }
+        );
+      }
+
+      const check = await verifySubmittedClanPasscode(
+        activeSlug,
+        submittedPasscode
+      );
+      if (!check.ok) {
+        return NextResponse.json(
+          {
+            ok: false,
+            code: "INVALID_PASSCODE",
+            error: "Incorrect passcode. Data was not wiped.",
+          },
+          { status: 401 }
+        );
+      }
+    } else {
+      const denied = await requireWritePasscode(req);
+      if (denied) return denied;
+    }
+
     const config =
-      mode === "wipe" ? await wipeAllDemoData() : await resetSiteConfig();
+      mode === "wipe"
+        ? await wipeAllDemoData(activeSlug)
+        : await resetSiteConfig(activeSlug);
     revalidateAllPages();
     return NextResponse.json({
       ok: true,
