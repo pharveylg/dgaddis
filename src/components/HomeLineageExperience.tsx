@@ -81,8 +81,14 @@ export function HomeLineageExperience({
   const [fitTreeKey, setFitTreeKey] = useState(0);
   const userToggledCanvasRef = React.useRef(false);
 
-  // Quick-Action Welcome Prompt ("What would you like to do today?")
+  // Quick-Action Welcome Prompt ("What would you like to do today?") + Step-by-Step Guide Prompts
   const [welcomePromptOpen, setWelcomePromptOpen] = useState(false);
+  const [activeGuideStep, setActiveGuideStep] = useState<
+    "tree" | "member_saved" | null
+  >(null);
+  const [lastSavedMember, setLastSavedMember] = useState<TreePerson | null>(
+    null
+  );
 
   useEffect(() => {
     try {
@@ -340,6 +346,7 @@ export function HomeLineageExperience({
                 type="button"
                 onClick={() => {
                   completeWelcomeChoice();
+                  setActiveGuideStep("tree");
                   setCanvasBranchFilter("all");
                   setFitTreeKey((k) => k + 1);
                   setTimeout(() => {
@@ -394,6 +401,11 @@ export function HomeLineageExperience({
                 </span>
               </Link>
             </div>
+
+            <p className="text-[11px] text-center text-bark-muted pt-1">
+              Tip: Not sure where to start? Pick <strong>View Tree</strong> to
+              look around first — we’ll guide you step by step!
+            </p>
           </div>
         </div>
       )}
@@ -441,6 +453,7 @@ export function HomeLineageExperience({
             <button
               type="button"
               onClick={() => {
+                setActiveGuideStep("tree");
                 setCanvasBranchFilter("all");
                 setFitTreeKey((k) => k + 1);
                 document
@@ -1348,6 +1361,150 @@ export function HomeLineageExperience({
 
       {/* Full Interactive Lineage Tree Canvas (Botanical Tree w/ Avatars + Nicknames + Years OR Detailed Cards) */}
       <section id="canvas" className="mb-space-xl scroll-mt-20 space-y-3 min-w-0">
+        {/* Post-Save Next-Steps Guide Banner (After Adding or Updating a Member) */}
+        {activeGuideStep === "member_saved" && (
+          <div className="rounded-2xl border-2 border-primary/30 bg-primary-fixed/45 p-4 sm:p-5 shadow-xs space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start gap-2.5">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary mt-0.5">
+                  <span className="material-symbols-outlined text-[16px]">
+                    check
+                  </span>
+                </span>
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-primary">
+                    Member Saved! · Suggested Next Steps
+                  </p>
+                  <p className="text-xs sm:text-sm text-on-surface mt-0.5 leading-snug">
+                    <strong>
+                      {lastSavedMember?.fullName || "Your family member"}
+                    </strong>{" "}
+                    is now updated on the tree below. What would you like to do
+                    next?
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Dismiss guide"
+                onClick={() => setActiveGuideStep(null)}
+                className="text-bark-muted hover:text-on-surface"
+              >
+                <span className="material-symbols-outlined text-[18px]">
+                  close
+                </span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {lastSavedMember && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedPersonId(lastSavedMember.id)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white border border-primary/30 px-3.5 py-1.5 text-xs font-bold text-primary shadow-2xs hover:bg-parchment-subtle transition"
+                >
+                  <span className="material-symbols-outlined text-[15px] text-secondary">
+                    badge
+                  </span>
+                  Open {lastSavedMember.firstName || "Member"}’s Profile / Add
+                  Child
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setSmartModalPersonId(null);
+                  setSmartDefaultParentUnionId(null);
+                  setSmartModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-xs font-bold text-on-primary shadow-2xs hover:bg-primary-container transition"
+              >
+                <span className="material-symbols-outlined text-[15px]">
+                  person_add
+                </span>
+                + Add Another Relative
+              </button>
+              <Link
+                href="/register"
+                className="inline-flex items-center gap-1.5 rounded-full bg-secondary text-on-secondary px-3.5 py-1.5 text-xs font-bold shadow-2xs hover:opacity-95 transition"
+              >
+                <span className="material-symbols-outlined text-[15px]">
+                  celebration
+                </span>
+                Next: Register Household to Reunion →
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {/* Guided Tree Coach Banner (Shown when user chooses "View Tree") */}
+        {activeGuideStep === "tree" && (
+          <div className="rounded-2xl border-2 border-secondary-container bg-secondary-fixed/40 p-4 sm:p-5 shadow-xs space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start gap-2.5">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-secondary text-on-secondary mt-0.5">
+                  <span className="material-symbols-outlined text-[16px]">
+                    lightbulb
+                  </span>
+                </span>
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-on-secondary-fixed-variant">
+                    Viewing the Family Tree · How It Works &amp; Next Steps
+                  </p>
+                  <ul className="mt-1 space-y-1 text-xs text-on-surface leading-snug list-disc pl-4">
+                    <li>
+                      <strong>Tap any relative’s card or photo</strong> below to
+                      view their story, upload a portrait, or{" "}
+                      <strong>+ Add Child</strong> directly under them.
+                    </li>
+                    <li>
+                      Switch between <strong>Mobile / Cards</strong> (easiest
+                      reading on phones) and{" "}
+                      <strong>View Full Tree (Fit to Screen)</strong> anytime.
+                    </li>
+                  </ul>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Dismiss guide"
+                onClick={() => setActiveGuideStep(null)}
+                className="text-bark-muted hover:text-on-surface"
+              >
+                <span className="material-symbols-outlined text-[18px]">
+                  close
+                </span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setSmartModalPersonId(null);
+                  setSmartDefaultParentUnionId(null);
+                  setSmartModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-xs font-bold text-on-primary shadow-2xs hover:bg-primary-container transition"
+              >
+                <span className="material-symbols-outlined text-[15px]">
+                  person_add
+                </span>
+                Don’t see yourself yet? + Add / Update Member
+              </button>
+              <Link
+                href="/register"
+                className="inline-flex items-center gap-1.5 rounded-full bg-white border border-secondary-container px-3.5 py-1.5 text-xs font-bold text-primary shadow-2xs hover:bg-parchment-subtle transition"
+              >
+                <span className="material-symbols-outlined text-[15px] text-secondary">
+                  celebration
+                </span>
+                Next: Register to Reunion →
+              </Link>
+            </div>
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="font-headline-sm sm:text-headline-md text-primary">
@@ -1609,7 +1766,16 @@ export function HomeLineageExperience({
         gallery={config.gallery}
         initialPersonId={smartModalPersonId}
         defaultParentUnionId={smartDefaultParentUnionId}
-        onSaved={(nextTree) => setLiveTree(nextTree)}
+        onSaved={(nextTree, savedPerson) => {
+          setLiveTree(nextTree);
+          setLastSavedMember(savedPerson || null);
+          setActiveGuideStep("member_saved");
+          setTimeout(() => {
+            document
+              .getElementById("canvas")
+              ?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }, 80);
+        }}
       />
     </div>
   );

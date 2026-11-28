@@ -273,11 +273,17 @@ export function RegisterFormClient({
             View in Family Directory
           </Link>
           <Link
-            href="/#tree"
+            href="/tree"
             className="inline-flex items-center gap-1.5 rounded-full border border-parchment-300 px-4 py-2.5 text-sm font-semibold text-ink-800 hover:bg-parchment-100 transition"
           >
-            Back to Family Tree
+            Next: View Yourself on Family Tree
             <ArrowRight className="h-4 w-4" />
+          </Link>
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 rounded-full border border-parchment-300 px-4 py-2.5 text-sm font-semibold text-ink-800 hover:bg-parchment-100 transition"
+          >
+            Add Spouses / Children on Home →
           </Link>
         </div>
       </div>
@@ -289,6 +295,28 @@ export function RegisterFormClient({
       onSubmit={handleSubmit}
       className="mx-auto max-w-3xl space-y-8 rounded-3xl border border-parchment-200 bg-white p-6 sm:p-10 shadow-sm"
     >
+      {/* Clear 3-Step Reunion Registration Roadmap */}
+      <div className="rounded-2xl border border-gold-300/70 bg-parchment-50 p-4 space-y-2.5">
+        <p className="text-[11px] font-bold uppercase tracking-widest text-gold-700">
+          Simple 3-Step Registration Guide
+        </p>
+        <div className="grid gap-2 sm:grid-cols-3 text-xs text-ink-800">
+          <div className="rounded-xl bg-white p-2.5 border border-parchment-200">
+            <span className="font-bold text-forest-800">1. Match or Add:</span>{" "}
+            Pick your name if you’re already on the tree, or type your name to
+            add yourself automatically.
+          </div>
+          <div className="rounded-xl bg-white p-2.5 border border-parchment-200">
+            <span className="font-bold text-forest-800">2. Household Info:</span>{" "}
+            Enter your contact email, city, and optional household photo.
+          </div>
+          <div className="rounded-xl bg-white p-2.5 border border-parchment-200">
+            <span className="font-bold text-forest-800">3. Reunion RSVP:</span>{" "}
+            Choose your attendance &amp; party size (no payment collected now!).
+          </div>
+        </div>
+      </div>
+
       {/* Step 1: Household & Photo */}
       <div>
         <span className="text-xs font-semibold uppercase tracking-widest text-gold-700">

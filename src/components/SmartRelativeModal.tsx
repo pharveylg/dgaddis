@@ -420,6 +420,50 @@ export function SmartRelativeModal({
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-5">
+          {/* Clear 3-Step Visual Guide Strip so users know exactly what to do */}
+          <div className="rounded-2xl border border-primary/20 bg-primary-fixed/35 p-3.5">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-primary mb-2">
+              <span className="material-symbols-outlined text-[15px] text-secondary">
+                assistant_direction
+              </span>
+              Quick 3-Step Guide
+            </div>
+            <div className="grid gap-2 sm:grid-cols-3 text-xs text-on-surface">
+              <div className="flex items-start gap-2 rounded-xl bg-white/85 p-2.5 border border-primary/10">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-on-primary">
+                  1
+                </span>
+                <p className="leading-snug">
+                  <strong>Pick or Add:</strong> Choose an existing relative
+                  below to edit, or leave as <em>New</em> and type First, Middle
+                  &amp; Last Name.
+                </p>
+              </div>
+              <div className="flex items-start gap-2 rounded-xl bg-white/85 p-2.5 border border-primary/10">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-on-primary">
+                  2
+                </span>
+                <p className="leading-snug">
+                  <strong>Connect Family:</strong> Pick their{" "}
+                  <strong>Parents</strong>, <strong>Spouse</strong>, or{" "}
+                  <strong>Children</strong> (anything unknown can stay{" "}
+                  <em>Not linked</em>).
+                </p>
+              </div>
+              <div className="flex items-start gap-2 rounded-xl bg-white/85 p-2.5 border border-primary/10">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-on-primary">
+                  3
+                </span>
+                <p className="leading-snug">
+                  <strong>Save:</strong> Tap{" "}
+                  <strong>Save Member &amp; Connections</strong> at the bottom —
+                  we’ll ask if you’d like to add another, view the tree, or
+                  register!
+                </p>
+              </div>
+            </div>
+          </div>
+
           {/* Existing Person Selector (Prevents Duplicates!) */}
           <div className="rounded-2xl border border-branch-connector/80 bg-parchment-surface p-3.5 space-y-2">
             <div className="flex items-center justify-between gap-2">

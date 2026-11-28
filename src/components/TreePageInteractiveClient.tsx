@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import {
   BranchConfig,
   BranchSlug,
@@ -55,6 +56,46 @@ export function TreePageInteractiveClient({
 
   return (
     <div className="space-y-5 w-full min-w-0 max-w-full">
+      {/* Clear Guide & Next-Steps Strip */}
+      <div className="rounded-2xl border border-secondary-container bg-parchment-canvas p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-start gap-2.5 text-xs text-on-surface">
+          <span className="material-symbols-outlined text-[18px] text-secondary shrink-0 mt-0.5">
+            assistant_direction
+          </span>
+          <p className="leading-relaxed">
+            <strong>Guide:</strong> Tap any relative’s card or medallion below
+            to view their story, upload a photo, or <strong>+ Add Child</strong>.
+            Don’t see someone yet? Tap{" "}
+            <strong>+ Add / Update Member</strong>, or continue to{" "}
+            <strong>Register to Reunion</strong>.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setSmartModalPersonId(null);
+              setSmartModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1 rounded-full bg-primary px-3.5 py-1.5 text-xs font-bold text-on-primary shadow-2xs hover:bg-primary-container transition"
+          >
+            <span className="material-symbols-outlined text-[15px]">
+              person_add
+            </span>
+            + Add / Update Member
+          </button>
+          <Link
+            href="/register"
+            className="inline-flex items-center gap-1 rounded-full border border-secondary-container bg-white px-3.5 py-1.5 text-xs font-bold text-primary hover:bg-parchment-subtle transition"
+          >
+            <span className="material-symbols-outlined text-[15px] text-secondary">
+              celebration
+            </span>
+            Register to Reunion →
+          </Link>
+        </div>
+      </div>
+
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <span className="font-label-sm text-label-sm uppercase tracking-widest text-secondary">
@@ -146,37 +187,36 @@ export function TreePageInteractiveClient({
           onTreeChanged={(nextTree) => setLiveTree(nextTree)}
         />
       ) : (
-        <>
-          <FamilyTreeExplorer
-            tree={liveTree}
-            surname={surname}
-            onPersonClick={(id) => setSelectedPersonId(id)}
-          />
-          <PersonProfileModal
-            personId={selectedPersonId}
-            tree={liveTree}
-            branches={branches}
-            gallery={gallery}
-            crossClanMatches={crossClanMatches}
-            onClose={() => setSelectedPersonId(null)}
-            onSelectPerson={(nextId) => setSelectedPersonId(nextId)}
-            onTreeUpdated={(nextTree) => setLiveTree(nextTree)}
-            onEditConnections={(id) => {
-              setSelectedPersonId(null);
-              setSmartModalPersonId(id);
-              setSmartModalOpen(true);
-            }}
-          />
-          <SmartRelativeModal
-            open={smartModalOpen}
-            onClose={() => setSmartModalOpen(false)}
-            tree={liveTree}
-            gallery={gallery}
-            initialPersonId={smartModalPersonId}
-            onSaved={(nextTree) => setLiveTree(nextTree)}
-          />
-        </>
+        <FamilyTreeExplorer
+          tree={liveTree}
+          surname={surname}
+          onPersonClick={(id) => setSelectedPersonId(id)}
+        />
       )}
+
+      <PersonProfileModal
+        personId={selectedPersonId}
+        tree={liveTree}
+        branches={branches}
+        gallery={gallery}
+        crossClanMatches={crossClanMatches}
+        onClose={() => setSelectedPersonId(null)}
+        onSelectPerson={(nextId) => setSelectedPersonId(nextId)}
+        onTreeUpdated={(nextTree) => setLiveTree(nextTree)}
+        onEditConnections={(id) => {
+          setSelectedPersonId(null);
+          setSmartModalPersonId(id);
+          setSmartModalOpen(true);
+        }}
+      />
+      <SmartRelativeModal
+        open={smartModalOpen}
+        onClose={() => setSmartModalOpen(false)}
+        tree={liveTree}
+        gallery={gallery}
+        initialPersonId={smartModalPersonId}
+        onSaved={(nextTree) => setLiveTree(nextTree)}
+      />
     </div>
   );
 }
