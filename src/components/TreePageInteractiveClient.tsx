@@ -86,6 +86,17 @@ export function TreePageInteractiveClient({
             View Full Tree (Fit to Screen)
           </button>
 
+          <a
+            href="/api/export?dataset=members&format=csv"
+            download
+            className="inline-flex items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-lowest px-3.5 py-2 text-xs font-bold text-primary shadow-xs hover:bg-surface-container transition"
+          >
+            <span className="material-symbols-outlined text-[16px] text-secondary">
+              download
+            </span>
+            Export CSV
+          </a>
+
           <div className="inline-flex rounded-full border border-surface-variant bg-surface-container-low p-1">
             <button
               type="button"

@@ -9,7 +9,7 @@ import {
   Sparkles,
   Camera,
 } from "lucide-react";
-import { getSiteConfig } from "@/lib/db";
+import { getSiteConfig, listRelatives, listRestorePoints } from "@/lib/db";
 import {
   BRANCH_PALETTES,
   computeDynamicBranches,
@@ -17,11 +17,16 @@ import {
 } from "@/lib/family";
 import { SiteChrome } from "@/components/SiteChrome";
 import { DemoDataManager } from "@/components/DemoDataManager";
+import { DataVaultAndExport } from "@/components/DataVaultAndExport";
 
 export const dynamic = "force-dynamic";
 
 export default async function EditIndexPage() {
-  const config = await getSiteConfig();
+  const [config, relatives, restorePoints] = await Promise.all([
+    getSiteConfig(),
+    listRelatives(),
+    listRestorePoints(),
+  ]);
   const hasSampleData =
     isSampleImageUrl(config.family.heroPortrait) ||
     config.gallery.some((g) => isSampleImageUrl(g.imageUrl));
@@ -201,6 +206,14 @@ export default async function EditIndexPage() {
             Go to Directory →
           </Link>
         </div>
+
+        {/* Extract Data (CSV / JSON) + Restore Points Vault */}
+        <DataVaultAndExport
+          initialRestorePoints={restorePoints}
+          peopleCount={config.tree.people.length}
+          unionsCount={config.tree.unions.length}
+          householdsCount={relatives.length}
+        />
 
         {/* Wipe Demo Data / Restore Demo Data */}
         <DemoDataManager hasSampleData={hasSampleData} />

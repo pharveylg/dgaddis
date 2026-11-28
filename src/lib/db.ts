@@ -89,6 +89,24 @@ function getPool(): Pool | null {
 const LOCAL_DATA_DIR = path.join(process.cwd(), "data");
 const LOCAL_STORE_FILE = path.join(LOCAL_DATA_DIR, "local-db.json");
 
+export interface RestorePointMeta {
+  id: string;
+  clanSlug: string;
+  label: string;
+  trigger: "manual" | "auto-before-wipe" | "auto-before-restore";
+  peopleCount: number;
+  unionsCount: number;
+  householdsCount: number;
+  galleryCount: number;
+  createdAt: string;
+}
+
+export interface RestorePointRecord extends RestorePointMeta {
+  configSnapshot: PartialSiteConfig | null;
+  relativesSnapshot: RelativeRecord[];
+  nextRelativeId: number;
+}
+
 interface LocalStoreShape {
   siteConfigOverride: PartialSiteConfig | null;
   defaultClanOwnerEmail?: string;
@@ -96,6 +114,7 @@ interface LocalStoreShape {
   relatives: RelativeRecord[];
   nextRelativeId: number;
   clans?: Record<string, ClanSpaceRecord>;
+  restorePoints?: RestorePointRecord[];
 }
 
 export interface PartialSiteConfig {
@@ -677,20 +696,27 @@ async function isPgDuplicateCreateRace(err: unknown): Promise<boolean> {
 }
 
 async function runPgSchemaInit(pool: Pool): Promise<void> {
-  // Fast path: if all three tables already exist in public schema, skip DDL completely!
+  // Fast path: if all four tables already exist in public schema, skip DDL completely!
   const existsRes = await pool.query<{
     has_site_config: boolean;
     has_relatives: boolean;
     has_clan_spaces: boolean;
+    has_restore_points: boolean;
   }>(`
     SELECT
       to_regclass('public.site_config') IS NOT NULL AS has_site_config,
       to_regclass('public.relatives') IS NOT NULL AS has_relatives,
-      to_regclass('public.clan_spaces') IS NOT NULL AS has_clan_spaces
+      to_regclass('public.clan_spaces') IS NOT NULL AS has_clan_spaces,
+      to_regclass('public.clan_restore_points') IS NOT NULL AS has_restore_points
   `);
 
   const row = existsRes.rows[0];
-  if (row?.has_site_config && row?.has_relatives && row?.has_clan_spaces) {
+  if (
+    row?.has_site_config &&
+    row?.has_relatives &&
+    row?.has_clan_spaces &&
+    row?.has_restore_points
+  ) {
     globalForDb.pgInitDone = true;
     return;
   }
@@ -752,6 +778,31 @@ async function runPgSchemaInit(pool: Pool): Promise<void> {
       await client.query(`
         CREATE INDEX IF NOT EXISTS idx_clan_spaces_owner_email
         ON clan_spaces (LOWER(owner_email));
+      `);
+    } catch (err) {
+      if (!(await isPgDuplicateCreateRace(err))) throw err;
+    }
+
+    try {
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS clan_restore_points (
+          id TEXT PRIMARY KEY,
+          clan_slug TEXT NOT NULL,
+          label TEXT NOT NULL,
+          trigger_type TEXT NOT NULL DEFAULT 'manual',
+          people_count INTEGER NOT NULL DEFAULT 0,
+          unions_count INTEGER NOT NULL DEFAULT 0,
+          households_count INTEGER NOT NULL DEFAULT 0,
+          gallery_count INTEGER NOT NULL DEFAULT 0,
+          config_snapshot JSONB,
+          relatives_snapshot JSONB NOT NULL DEFAULT '[]'::jsonb,
+          next_relative_id INTEGER NOT NULL DEFAULT 1,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+      `);
+      await client.query(`
+        CREATE INDEX IF NOT EXISTS idx_clan_restore_points_slug_created
+        ON clan_restore_points (clan_slug, created_at DESC);
       `);
     } catch (err) {
       if (!(await isPgDuplicateCreateRace(err))) throw err;
@@ -1409,6 +1460,12 @@ export async function resetSiteConfig(
     return wipeAllDemoData(activeSlug);
   }
 
+  await createRestorePoint({
+    clanSlug: "default",
+    label: "Auto-checkpoint before Reset to Demo Defaults",
+    trigger: "auto-before-wipe",
+  }).catch(() => undefined);
+
   const pool = getPool();
   if (pool) {
     await ensurePgSchema(pool);
@@ -1470,6 +1527,13 @@ export async function wipeAllDemoData(
   explicitClanSlug?: string
 ): Promise<SiteConfig> {
   const activeSlug = await resolveClanSlug(explicitClanSlug);
+
+  await createRestorePoint({
+    clanSlug: activeSlug,
+    label: "Auto-checkpoint before Wipe Data",
+    trigger: "auto-before-wipe",
+  }).catch(() => undefined);
+
   const blank = createBlankWipedConfig();
   const wipedOverride: PartialSiteConfig = {
     demoWiped: true,
@@ -1780,6 +1844,411 @@ export async function updateRelativePhotoByEmail(
   target.avatarUrl = avatarUrl;
   await writeLocalStore(store);
   return target;
+}
+
+const MAX_RESTORE_POINTS_PER_CLAN = 25;
+
+async function captureClanRawSnapshot(clanSlug: string): Promise<{
+  configSnapshot: PartialSiteConfig | null;
+  relativesSnapshot: RelativeRecord[];
+  nextRelativeId: number;
+  resolvedConfig: SiteConfig;
+}> {
+  const slug = normalizeClanSlug(clanSlug);
+  const pool = getPool();
+
+  if (slug !== "default") {
+    if (pool) {
+      await ensurePgSchema(pool);
+      const res = await pool.query(
+        "SELECT config, relatives, next_relative_id FROM clan_spaces WHERE slug = $1 LIMIT 1",
+        [slug]
+      );
+      if (!res.rows[0]) {
+        throw new Error(`Clan "${slug}" not found.`);
+      }
+      const cfgOverride = (res.rows[0].config as PartialSiteConfig) || null;
+      const rels = Array.isArray(res.rows[0].relatives)
+        ? (deepClone(res.rows[0].relatives) as RelativeRecord[])
+        : [];
+      const nextId = Number(res.rows[0].next_relative_id || rels.length + 1);
+      return {
+        configSnapshot: deepClone(cfgOverride),
+        relativesSnapshot: rels,
+        nextRelativeId: nextId,
+        resolvedConfig: mergeWithDefaults(cfgOverride),
+      };
+    }
+
+    const store = await readLocalStore();
+    const rec = store.clans?.[slug];
+    if (!rec) {
+      throw new Error(`Clan "${slug}" not found.`);
+    }
+    return {
+      configSnapshot: deepClone(rec.config),
+      relativesSnapshot: deepClone(rec.relatives),
+      nextRelativeId: rec.nextRelativeId || rec.relatives.length + 1,
+      resolvedConfig: mergeWithDefaults(rec.config),
+    };
+  }
+
+  // Primary ("default") clan
+  if (pool) {
+    await ensurePgSchema(pool);
+    const [cfgRes, relRes] = await Promise.all([
+      pool.query("SELECT config FROM site_config WHERE id = 1 LIMIT 1"),
+      pool.query("SELECT * FROM relatives ORDER BY id ASC"),
+    ]);
+    const cfgOverride = (cfgRes.rows[0]?.config as PartialSiteConfig) || null;
+    const rels = relRes.rows.map(mapPgRowToRelative);
+    const maxId = rels.reduce((acc, r) => Math.max(acc, r.id), 0);
+    return {
+      configSnapshot: deepClone(cfgOverride),
+      relativesSnapshot: rels,
+      nextRelativeId: maxId + 1,
+      resolvedConfig: mergeWithDefaults(cfgOverride),
+    };
+  }
+
+  const store = await readLocalStore();
+  return {
+    configSnapshot: deepClone(store.siteConfigOverride),
+    relativesSnapshot: deepClone(store.relatives),
+    nextRelativeId: store.nextRelativeId || store.relatives.length + 1,
+    resolvedConfig: mergeWithDefaults(store.siteConfigOverride),
+  };
+}
+
+export async function listRestorePoints(
+  explicitClanSlug?: string
+): Promise<RestorePointMeta[]> {
+  const activeSlug = await resolveClanSlug(explicitClanSlug);
+  const pool = getPool();
+
+  if (pool) {
+    await ensurePgSchema(pool);
+    const res = await pool.query(
+      `SELECT id, clan_slug, label, trigger_type, people_count, unions_count, households_count, gallery_count, created_at
+       FROM clan_restore_points
+       WHERE clan_slug = $1
+       ORDER BY created_at DESC
+       LIMIT $2`,
+      [activeSlug, MAX_RESTORE_POINTS_PER_CLAN]
+    );
+    return res.rows.map((r) => ({
+      id: String(r.id),
+      clanSlug: String(r.clan_slug),
+      label: String(r.label),
+      trigger:
+        r.trigger_type === "auto-before-wipe" ||
+        r.trigger_type === "auto-before-restore"
+          ? r.trigger_type
+          : "manual",
+      peopleCount: Number(r.people_count || 0),
+      unionsCount: Number(r.unions_count || 0),
+      householdsCount: Number(r.households_count || 0),
+      galleryCount: Number(r.gallery_count || 0),
+      createdAt:
+        r.created_at instanceof Date
+          ? r.created_at.toISOString()
+          : String(r.created_at || new Date().toISOString()),
+    }));
+  }
+
+  const store = await readLocalStore();
+  const list = (store.restorePoints || [])
+    .filter((rp) => rp.clanSlug === activeSlug)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, MAX_RESTORE_POINTS_PER_CLAN);
+
+  return list.map(
+    ({
+      id,
+      clanSlug,
+      label,
+      trigger,
+      peopleCount,
+      unionsCount,
+      householdsCount,
+      galleryCount,
+      createdAt,
+    }) => ({
+      id,
+      clanSlug,
+      label,
+      trigger,
+      peopleCount,
+      unionsCount,
+      householdsCount,
+      galleryCount,
+      createdAt,
+    })
+  );
+}
+
+export async function createRestorePoint(input?: {
+  clanSlug?: string;
+  label?: string;
+  trigger?: "manual" | "auto-before-wipe" | "auto-before-restore";
+}): Promise<RestorePointMeta> {
+  const activeSlug = await resolveClanSlug(input?.clanSlug);
+  const snap = await captureClanRawSnapshot(activeSlug);
+  const now = new Date().toISOString();
+  const id = `rp-${Date.now().toString(36)}-${Math.random()
+    .toString(36)
+    .slice(2, 6)}`;
+  const trigger = input?.trigger || "manual";
+  const label =
+    (input?.label || "").trim() ||
+    `Restore Point · ${new Date(now).toLocaleString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    })}`;
+
+  const meta: RestorePointMeta = {
+    id,
+    clanSlug: activeSlug,
+    label,
+    trigger,
+    peopleCount: snap.resolvedConfig.tree.people.length,
+    unionsCount: snap.resolvedConfig.tree.unions.length,
+    householdsCount: snap.relativesSnapshot.length,
+    galleryCount: snap.resolvedConfig.gallery.length,
+    createdAt: now,
+  };
+
+  const pool = getPool();
+  if (pool) {
+    await ensurePgSchema(pool);
+    await pool.query(
+      `INSERT INTO clan_restore_points (
+        id, clan_slug, label, trigger_type,
+        people_count, unions_count, households_count, gallery_count,
+        config_snapshot, relatives_snapshot, next_relative_id, created_at
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11,$12)`,
+      [
+        meta.id,
+        meta.clanSlug,
+        meta.label,
+        meta.trigger,
+        meta.peopleCount,
+        meta.unionsCount,
+        meta.householdsCount,
+        meta.galleryCount,
+        snap.configSnapshot === null
+          ? null
+          : JSON.stringify(snap.configSnapshot),
+        JSON.stringify(snap.relativesSnapshot),
+        snap.nextRelativeId,
+        meta.createdAt,
+      ]
+    );
+    // Prune older restore points beyond MAX_RESTORE_POINTS_PER_CLAN
+    await pool.query(
+      `DELETE FROM clan_restore_points
+       WHERE clan_slug = $1
+         AND id NOT IN (
+           SELECT id FROM clan_restore_points
+           WHERE clan_slug = $1
+           ORDER BY created_at DESC
+           LIMIT $2
+         )`,
+      [activeSlug, MAX_RESTORE_POINTS_PER_CLAN]
+    );
+    return meta;
+  }
+
+  const store = await readLocalStore();
+  const fullRecord: RestorePointRecord = {
+    ...meta,
+    configSnapshot: snap.configSnapshot,
+    relativesSnapshot: snap.relativesSnapshot,
+    nextRelativeId: snap.nextRelativeId,
+  };
+  const others = (store.restorePoints || []).filter(
+    (r) => r.clanSlug !== activeSlug
+  );
+  const sameClan = [
+    fullRecord,
+    ...(store.restorePoints || []).filter((r) => r.clanSlug === activeSlug),
+  ]
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, MAX_RESTORE_POINTS_PER_CLAN);
+  store.restorePoints = [...sameClan, ...others];
+  await writeLocalStore(store);
+  return meta;
+}
+
+export async function applyRestorePoint(input: {
+  id: string;
+  clanSlug?: string;
+}): Promise<{ restoredMeta: RestorePointMeta; config: SiteConfig }> {
+  const activeSlug = await resolveClanSlug(input.clanSlug);
+  const pool = getPool();
+
+  let target: RestorePointRecord | null = null;
+  if (pool) {
+    await ensurePgSchema(pool);
+    const res = await pool.query(
+      `SELECT * FROM clan_restore_points WHERE id = $1 AND clan_slug = $2 LIMIT 1`,
+      [input.id, activeSlug]
+    );
+    if (res.rows[0]) {
+      const r = res.rows[0];
+      target = {
+        id: String(r.id),
+        clanSlug: String(r.clan_slug),
+        label: String(r.label),
+        trigger:
+          r.trigger_type === "auto-before-wipe" ||
+          r.trigger_type === "auto-before-restore"
+            ? r.trigger_type
+            : "manual",
+        peopleCount: Number(r.people_count || 0),
+        unionsCount: Number(r.unions_count || 0),
+        householdsCount: Number(r.households_count || 0),
+        galleryCount: Number(r.gallery_count || 0),
+        configSnapshot:
+          r.config_snapshot === null || r.config_snapshot === undefined
+            ? null
+            : (r.config_snapshot as PartialSiteConfig),
+        relativesSnapshot: Array.isArray(r.relatives_snapshot)
+          ? (r.relatives_snapshot as RelativeRecord[])
+          : [],
+        nextRelativeId: Number(r.next_relative_id || 1),
+        createdAt:
+          r.created_at instanceof Date
+            ? r.created_at.toISOString()
+            : String(r.created_at || new Date().toISOString()),
+      };
+    }
+  } else {
+    const store = await readLocalStore();
+    target =
+      (store.restorePoints || []).find(
+        (r) => r.id === input.id && r.clanSlug === activeSlug
+      ) || null;
+  }
+
+  if (!target) {
+    throw new Error("Restore point not found for this clan.");
+  }
+
+  // Save a safety checkpoint right before rolling back
+  await createRestorePoint({
+    clanSlug: activeSlug,
+    label: `Auto-checkpoint before restoring "${target.label}"`,
+    trigger: "auto-before-restore",
+  }).catch(() => undefined);
+
+  if (activeSlug !== "default") {
+    if (pool) {
+      await ensurePgSchema(pool);
+      await pool.query(
+        `UPDATE clan_spaces
+         SET config = $1::jsonb, relatives = $2::jsonb, next_relative_id = $3, updated_at = NOW()
+         WHERE slug = $4`,
+        [
+          JSON.stringify(target.configSnapshot || {}),
+          JSON.stringify(target.relativesSnapshot),
+          target.nextRelativeId,
+          activeSlug,
+        ]
+      );
+    } else {
+      const store = await readLocalStore();
+      const rec = store.clans?.[activeSlug];
+      if (!rec) throw new Error("Clan not found.");
+      rec.config = deepClone(target.configSnapshot || {});
+      rec.relatives = deepClone(target.relativesSnapshot);
+      rec.nextRelativeId = target.nextRelativeId;
+      rec.updatedAt = new Date().toISOString();
+      await writeLocalStore(store);
+    }
+  } else {
+    if (pool) {
+      await ensurePgSchema(pool);
+      if (target.configSnapshot === null) {
+        await pool.query("DELETE FROM site_config WHERE id = 1");
+      } else {
+        await pool.query(
+          `INSERT INTO site_config (id, config, updated_at)
+           VALUES (1, $1::jsonb, NOW())
+           ON CONFLICT (id)
+           DO UPDATE SET config = EXCLUDED.config, updated_at = NOW()`,
+          [JSON.stringify(target.configSnapshot)]
+        );
+      }
+      await pool.query("DELETE FROM relatives");
+      for (const rel of target.relativesSnapshot) {
+        await pool.query(
+          `INSERT INTO relatives (
+            household_name, contact_name, email, phone, city, branch,
+            connection, attendance, party_size, lodging_preference,
+            dietary_notes, message, avatar_url, registered_at
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+          ON CONFLICT (email) DO NOTHING`,
+          [
+            rel.householdName,
+            rel.contactName,
+            rel.email.toLowerCase(),
+            rel.phone,
+            rel.city,
+            rel.branch,
+            rel.connection,
+            rel.attendance,
+            rel.partySize,
+            rel.lodgingPreference,
+            rel.dietaryNotes,
+            rel.message,
+            rel.avatarUrl,
+            rel.registeredAt,
+          ]
+        );
+      }
+    } else {
+      const store = await readLocalStore();
+      store.siteConfigOverride = deepClone(target.configSnapshot);
+      store.relatives = deepClone(target.relativesSnapshot);
+      store.nextRelativeId = target.nextRelativeId;
+      await writeLocalStore(store);
+    }
+  }
+
+  const config = await getSiteConfig(activeSlug);
+  const { configSnapshot: _c, relativesSnapshot: _r, nextRelativeId: _n, ...meta } =
+    target;
+  void _c;
+  void _r;
+  void _n;
+  return { restoredMeta: meta, config };
+}
+
+export async function deleteRestorePoint(input: {
+  id: string;
+  clanSlug?: string;
+}): Promise<void> {
+  const activeSlug = await resolveClanSlug(input.clanSlug);
+  const pool = getPool();
+
+  if (pool) {
+    await ensurePgSchema(pool);
+    await pool.query(
+      `DELETE FROM clan_restore_points WHERE id = $1 AND clan_slug = $2`,
+      [input.id, activeSlug]
+    );
+    return;
+  }
+
+  const store = await readLocalStore();
+  store.restorePoints = (store.restorePoints || []).filter(
+    (r) => !(r.id === input.id && r.clanSlug === activeSlug)
+  );
+  await writeLocalStore(store);
 }
 
 export async function checkDatabaseHealth(): Promise<{
