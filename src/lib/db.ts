@@ -24,6 +24,7 @@ import { RelativeRecord, SEED_RELATIVES } from "./seed";
 const globalForDb = globalThis as unknown as {
   pgPool?: Pool;
   pgInitDone?: boolean;
+  pgInitPromise?: Promise<void>;
 };
 
 function getPool(): Pool | null {
@@ -419,73 +420,133 @@ export function mergePartialOverrides(
 }
 
 // ============================================================================
-// PostgreSQL Schema Initialization & Seed
+// PostgreSQL Schema Initialization & Seed (Concurrency-Safe across Build Workers)
 // ============================================================================
+
+async function isPgDuplicateCreateRace(err: unknown): Promise<boolean> {
+  if (!err || typeof err !== "object") return false;
+  const code = (err as { code?: string }).code;
+  const constraint = (err as { constraint?: string }).constraint || "";
+  // 23505 on pg_type / pg_class or 42P07 duplicate_table happens when two parallel
+  // Next.js build/serverless workers run CREATE TABLE IF NOT EXISTS simultaneously.
+  return (
+    code === "42P07" ||
+    (code === "23505" &&
+      (constraint.includes("pg_type") ||
+        constraint.includes("pg_class") ||
+        constraint.includes("pg_namespace")))
+  );
+}
+
+async function runPgSchemaInit(pool: Pool): Promise<void> {
+  // Fast path: if both tables already exist in public schema, skip DDL completely!
+  const existsRes = await pool.query<{
+    has_site_config: boolean;
+    has_relatives: boolean;
+  }>(`
+    SELECT
+      to_regclass('public.site_config') IS NOT NULL AS has_site_config,
+      to_regclass('public.relatives') IS NOT NULL AS has_relatives
+  `);
+
+  const row = existsRes.rows[0];
+  if (row?.has_site_config && row?.has_relatives) {
+    globalForDb.pgInitDone = true;
+    return;
+  }
+
+  const client = await pool.connect();
+  try {
+    // Serialize schema creation across all concurrent Next.js build/serverless workers
+    await client.query("SELECT pg_advisory_lock(728192801)");
+    try {
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS site_config (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          config JSONB NOT NULL DEFAULT '{}'::jsonb,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+      `);
+    } catch (err) {
+      if (!(await isPgDuplicateCreateRace(err))) throw err;
+    }
+
+    try {
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS relatives (
+          id SERIAL PRIMARY KEY,
+          household_name TEXT NOT NULL,
+          contact_name TEXT NOT NULL,
+          email TEXT NOT NULL UNIQUE,
+          phone TEXT NOT NULL DEFAULT '',
+          city TEXT NOT NULL DEFAULT '',
+          branch TEXT NOT NULL,
+          connection TEXT NOT NULL DEFAULT '',
+          attendance TEXT NOT NULL DEFAULT 'attending',
+          party_size INTEGER NOT NULL DEFAULT 1,
+          lodging_preference TEXT NOT NULL DEFAULT '',
+          dietary_notes TEXT NOT NULL DEFAULT '',
+          message TEXT NOT NULL DEFAULT '',
+          avatar_url TEXT NOT NULL DEFAULT '',
+          registered_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+      `);
+    } catch (err) {
+      if (!(await isPgDuplicateCreateRace(err))) throw err;
+    }
+
+    // Seed demo households on a fresh database
+    const countRes = await client.query(
+      "SELECT COUNT(*)::int AS cnt FROM relatives"
+    );
+    const count = countRes.rows[0]?.cnt ?? 0;
+    if (count === 0) {
+      for (const rel of SEED_RELATIVES) {
+        await client.query(
+          `INSERT INTO relatives (
+            household_name, contact_name, email, phone, city, branch,
+            connection, attendance, party_size, lodging_preference,
+            dietary_notes, message, avatar_url, registered_at
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+          ON CONFLICT (email) DO NOTHING`,
+          [
+            rel.householdName,
+            rel.contactName,
+            rel.email.toLowerCase(),
+            rel.phone,
+            rel.city,
+            rel.branch,
+            rel.connection,
+            rel.attendance,
+            rel.partySize,
+            rel.lodgingPreference,
+            rel.dietaryNotes,
+            rel.message,
+            rel.avatarUrl,
+            rel.registeredAt,
+          ]
+        );
+      }
+    }
+
+    globalForDb.pgInitDone = true;
+  } finally {
+    await client
+      .query("SELECT pg_advisory_unlock(728192801)")
+      .catch(() => undefined);
+    client.release();
+  }
+}
 
 async function ensurePgSchema(pool: Pool): Promise<void> {
   if (globalForDb.pgInitDone) return;
-
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS site_config (
-      id INTEGER PRIMARY KEY CHECK (id = 1),
-      config JSONB NOT NULL DEFAULT '{}'::jsonb,
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-  `);
-
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS relatives (
-      id SERIAL PRIMARY KEY,
-      household_name TEXT NOT NULL,
-      contact_name TEXT NOT NULL,
-      email TEXT NOT NULL UNIQUE,
-      phone TEXT NOT NULL DEFAULT '',
-      city TEXT NOT NULL DEFAULT '',
-      branch TEXT NOT NULL,
-      connection TEXT NOT NULL DEFAULT '',
-      attendance TEXT NOT NULL DEFAULT 'attending',
-      party_size INTEGER NOT NULL DEFAULT 1,
-      lodging_preference TEXT NOT NULL DEFAULT '',
-      dietary_notes TEXT NOT NULL DEFAULT '',
-      message TEXT NOT NULL DEFAULT '',
-      avatar_url TEXT NOT NULL DEFAULT '',
-      registered_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-  `);
-
-  // Seed demo households on a fresh database
-  const countRes = await pool.query("SELECT COUNT(*)::int AS cnt FROM relatives");
-  const count = countRes.rows[0]?.cnt ?? 0;
-  if (count === 0) {
-    for (const rel of SEED_RELATIVES) {
-      await pool.query(
-        `INSERT INTO relatives (
-          household_name, contact_name, email, phone, city, branch,
-          connection, attendance, party_size, lodging_preference,
-          dietary_notes, message, avatar_url, registered_at
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
-        ON CONFLICT (email) DO NOTHING`,
-        [
-          rel.householdName,
-          rel.contactName,
-          rel.email.toLowerCase(),
-          rel.phone,
-          rel.city,
-          rel.branch,
-          rel.connection,
-          rel.attendance,
-          rel.partySize,
-          rel.lodgingPreference,
-          rel.dietaryNotes,
-          rel.message,
-          rel.avatarUrl,
-          rel.registeredAt,
-        ]
-      );
-    }
+  if (!globalForDb.pgInitPromise) {
+    globalForDb.pgInitPromise = runPgSchemaInit(pool).catch((err) => {
+      globalForDb.pgInitPromise = undefined;
+      throw err;
+    });
   }
-
-  globalForDb.pgInitDone = true;
+  await globalForDb.pgInitPromise;
 }
 
 // ============================================================================

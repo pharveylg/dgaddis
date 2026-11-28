@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { getSiteConfig } from "@/lib/db";
+import { DEFAULT_SITE_CONFIG } from "@/lib/family";
 import { PwaProvider } from "@/components/PwaProvider";
 import { PasscodeProvider } from "@/components/PasscodeProvider";
 
@@ -12,7 +13,12 @@ export const viewport: Viewport = {
 };
 
 export async function generateMetadata(): Promise<Metadata> {
-  const config = await getSiteConfig();
+  let config = DEFAULT_SITE_CONFIG;
+  try {
+    config = await getSiteConfig();
+  } catch {
+    // Fallback cleanly to DEFAULT_SITE_CONFIG during static error-page builds if DB is unreachable
+  }
   return {
     title: {
       default: `${config.family.siteTitle} · ${config.family.surname} Lineage & Branches`,
