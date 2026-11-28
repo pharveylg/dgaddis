@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   BRANCH_PALETTES,
@@ -81,6 +81,8 @@ export function BotanicalTreeView({
   // Dynamic 1st Gen headPerson.id filter (or "all")
   const [branchHeadFilter, setBranchHeadFilter] = useState<string>("all");
   const [zoom, setZoom] = useState(1);
+  const userAdjustedZoomRef = useRef(false);
+  const canvasWrapRef = useRef<HTMLDivElement>(null);
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
   const [smartModalOpen, setSmartModalOpen] = useState(false);
   const [smartModalPersonId, setSmartModalPersonId] = useState<string | null>(
@@ -229,13 +231,12 @@ export function BotanicalTreeView({
       }
     }
 
-    const horizontalPadding = 80;
-    assignPositions(rootNode, horizontalPadding);
-
+    const horizontalPadding = 32;
     const canvasWidth = Math.max(
-      920,
+      340,
       rootNode.width + horizontalPadding * 2
     );
+    assignPositions(rootNode, (canvasWidth - rootNode.width) / 2);
     const canvasHeight = 165 + (maxDepth + 1) * LEVEL_HEIGHT;
 
     const allNodes: LayoutNode[] = [];
@@ -275,6 +276,30 @@ export function BotanicalTreeView({
       maxDepth,
     };
   }, [rootUnion, peopleById, unionsByParent, branchHeadFilter]);
+
+  const computeAutoFitZoom = (containerWidth?: number) => {
+    if (!layout) return 1;
+    const avail =
+      (containerWidth ??
+        canvasWrapRef.current?.clientWidth ??
+        (typeof window !== "undefined" ? window.innerWidth - 40 : 1024)) - 24;
+    if (avail <= 0 || layout.canvasWidth <= avail) return 1;
+    // Scale down smoothly to fit screen width (down to 0.42x on narrow phones)
+    return Math.max(0.42, Math.min(1, Number((avail / layout.canvasWidth).toFixed(2))));
+  };
+
+  // Screen-sensitive auto-fit: fit the botanical tree into the viewport on load & resize
+  useEffect(() => {
+    if (!layout || userAdjustedZoomRef.current) return;
+    const applyFit = () => {
+      if (userAdjustedZoomRef.current) return;
+      setZoom(computeAutoFitZoom());
+    };
+    applyFit();
+    window.addEventListener("resize", applyFit);
+    return () => window.removeEventListener("resize", applyFit);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layout]);
 
   function renderCompactMemberMedallion(person: TreePerson, isRoot = false) {
     const nickname = getDisplayNickname(person);
@@ -325,9 +350,9 @@ export function BotanicalTreeView({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 w-full min-w-0 max-w-full">
       {/* Controls Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-surface-variant bg-surface-container-lowest p-4 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-surface-variant bg-surface-container-lowest p-3.5 sm:p-4 shadow-sm min-w-0">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
@@ -367,34 +392,58 @@ export function BotanicalTreeView({
         </div>
 
         {/* Zoom & Quick Links */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex items-center rounded-full border border-outline-variant bg-parchment-subtle px-1.5 py-0.5">
             <button
               type="button"
               aria-label="Zoom out"
-              onClick={() =>
-                setZoom((z) => Math.max(0.65, Number((z - 0.1).toFixed(2))))
-              }
+              onClick={() => {
+                userAdjustedZoomRef.current = true;
+                setZoom((z) => Math.max(0.4, Number((z - 0.1).toFixed(2))));
+              }}
               className="w-7 h-7 rounded-full flex items-center justify-center text-primary hover:bg-surface-container"
             >
               <span className="material-symbols-outlined text-[16px]">
                 remove
               </span>
             </button>
-            <span className="px-2 text-xs font-bold text-bark-muted">
+            <button
+              type="button"
+              onClick={() => {
+                userAdjustedZoomRef.current = false;
+                setZoom(computeAutoFitZoom());
+              }}
+              title="Tap to auto-fit tree to screen width"
+              className="px-2 text-xs font-bold text-bark-muted hover:text-primary"
+            >
               {Math.round(zoom * 100)}%
-            </span>
+            </button>
             <button
               type="button"
               aria-label="Zoom in"
-              onClick={() =>
-                setZoom((z) => Math.min(1.35, Number((z + 0.1).toFixed(2))))
-              }
+              onClick={() => {
+                userAdjustedZoomRef.current = true;
+                setZoom((z) => Math.min(1.4, Number((z + 0.1).toFixed(2))));
+              }}
               className="w-7 h-7 rounded-full flex items-center justify-center text-primary hover:bg-surface-container"
             >
               <span className="material-symbols-outlined text-[16px]">add</span>
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              userAdjustedZoomRef.current = false;
+              setZoom(computeAutoFitZoom());
+            }}
+            className="inline-flex items-center gap-1 rounded-full border border-outline-variant bg-surface-container-lowest px-3 py-1.5 font-label-md text-label-md text-primary hover:bg-surface-container transition"
+          >
+            <span className="material-symbols-outlined text-[15px] text-secondary">
+              fit_screen
+            </span>
+            Fit Screen
+          </button>
 
           <Link
             href="/gallery"
@@ -423,7 +472,10 @@ export function BotanicalTreeView({
       </div>
 
       {/* Illustrated Living Tree Canvas */}
-      <div className="relative overflow-x-auto rounded-3xl border-2 border-branch-connector/80 bg-gradient-to-b from-[#F4F7F2] via-[#FBF9F4] to-[#EFE7D8] shadow-inner">
+      <div
+        ref={canvasWrapRef}
+        className="relative w-full max-w-full overflow-x-auto rounded-3xl border-2 border-branch-connector/80 bg-gradient-to-b from-[#F4F7F2] via-[#FBF9F4] to-[#EFE7D8] shadow-inner"
+      >
         {/* Subtle Canopy Watermark Header */}
         <div className="pointer-events-none sticky left-0 top-0 flex items-center justify-between px-5 pt-4 text-xs text-bark-muted">
           <span className="inline-flex items-center gap-1 rounded-full bg-white/80 backdrop-blur-xs px-3 py-1 font-label-sm uppercase tracking-wider text-primary shadow-xs">
@@ -438,7 +490,7 @@ export function BotanicalTreeView({
         </div>
 
         {layout ? (
-          <div className="mx-auto flex justify-center py-4 px-4">
+          <div className="mx-auto flex justify-start sm:justify-center py-4 px-3">
             <div
               style={{
                 width: `${Math.round(layout.canvasWidth * zoom)}px`,

@@ -77,6 +77,15 @@ export function HomeLineageExperience({
   const [canvasStyle, setCanvasStyle] = useState<"botanical" | "cards">(
     "botanical"
   );
+  const userToggledCanvasRef = React.useRef(false);
+
+  // Default to mobile-friendly Detailed Cards view on phone screens (< 768px) unless the user explicitly toggled views
+  useEffect(() => {
+    if (userToggledCanvasRef.current) return;
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      setCanvasStyle("cards");
+    }
+  }, []);
 
   const peopleById = useMemo(() => {
     const map = new Map<string, TreePerson>();
@@ -230,14 +239,14 @@ export function HomeLineageExperience({
   const normalizedSearch = searchTerm.trim().toLowerCase();
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col px-margin lg:px-margin-desktop">
+    <div className="mx-auto flex w-full min-w-0 max-w-7xl flex-col px-margin lg:px-margin-desktop">
       {/* Responsive Top Section: Narrative/Search on Left, Root / Progenitors Card on Right */}
       <section
         id="search"
-        className="pt-space-md lg:pt-space-xl pb-space-md grid gap-6 lg:grid-cols-12 lg:items-stretch"
+        className="pt-space-md lg:pt-space-xl pb-space-md grid gap-6 lg:grid-cols-12 lg:items-stretch min-w-0"
       >
         {/* Left Column (7 cols on lg) */}
-        <div className="lg:col-span-7 flex flex-col justify-between">
+        <div className="lg:col-span-7 flex flex-col justify-between min-w-0">
           <div>
             <div className="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
               <Link
@@ -383,7 +392,7 @@ export function HomeLineageExperience({
         </div>
 
         {/* Right Column (5 cols on lg): Root / Progenitors Milestone Card */}
-        <div id="roots-card" className="lg:col-span-5 flex">
+        <div id="roots-card" className="lg:col-span-5 flex min-w-0">
           <div className="w-full bg-parchment-surface rounded-2xl p-space-md sm:p-space-lg shadow-sm border border-branch-connector/70 relative overflow-hidden flex flex-col justify-between">
             <div className="absolute -right-6 -bottom-6 w-36 h-36 rounded-full bg-secondary-fixed/35 pointer-events-none blur-xl" />
 
@@ -611,7 +620,7 @@ export function HomeLineageExperience({
       ) : (
         <section
           id="branchesContainer"
-          className="grid grid-cols-1 lg:grid-cols-2 lg:items-start gap-space-sm lg:gap-space-md mb-space-xl"
+          className="grid grid-cols-1 lg:grid-cols-2 lg:items-start gap-space-sm lg:gap-space-md mb-space-xl min-w-0"
         >
           {dynamicBranches.map((dyn, idx) => {
             const palette = BRANCH_PALETTES[dyn.paletteSlug];
@@ -660,7 +669,7 @@ export function HomeLineageExperience({
             return (
               <article
                 key={dyn.id}
-                className={`bg-surface-container-lowest rounded-2xl border border-surface-variant/80 overflow-hidden transition-all duration-300 ${
+                className={`min-w-0 bg-surface-container-lowest rounded-2xl border border-surface-variant/80 overflow-hidden transition-all duration-300 ${
                   isExpanded ? "shadow-md" : "shadow-sm hover:shadow-md"
                 }`}
               >
@@ -1054,15 +1063,15 @@ export function HomeLineageExperience({
       )}
 
       {/* Full Interactive Lineage Tree Canvas (Botanical Tree w/ Avatars + Nicknames + Years OR Detailed Cards) */}
-      <section id="canvas" className="mb-space-xl scroll-mt-20 space-y-3">
+      <section id="canvas" className="mb-space-xl scroll-mt-20 space-y-3 min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="font-headline-sm sm:text-headline-md text-primary">
               Full Family Tree View
             </h2>
             <p className="text-xs text-bark-muted">
-              Switch between the living botanical tree (avatars, nicknames &amp;
-              years) and detailed lineage cards, or{" "}
+              Defaults to mobile-friendly view on phones — switch anytime between
+              Detailed Cards and the Botanical Tree, or{" "}
               <Link href="/tree" className="font-semibold text-secondary underline">
                 open the dedicated full-screen tree
               </Link>
@@ -1073,8 +1082,28 @@ export function HomeLineageExperience({
           <div className="inline-flex rounded-full border border-surface-variant bg-surface-container-low p-1">
             <button
               type="button"
-              onClick={() => setCanvasStyle("botanical")}
-              className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+              onClick={() => {
+                userToggledCanvasRef.current = true;
+                setCanvasStyle("cards");
+              }}
+              className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                canvasStyle === "cards"
+                  ? "bg-primary text-on-primary shadow-xs"
+                  : "text-on-surface-variant hover:text-primary"
+              }`}
+            >
+              <span className="material-symbols-outlined text-[15px]">
+                view_agenda
+              </span>
+              Mobile / Cards
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                userToggledCanvasRef.current = true;
+                setCanvasStyle("botanical");
+              }}
+              className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold transition ${
                 canvasStyle === "botanical"
                   ? "bg-primary text-on-primary shadow-xs"
                   : "text-on-surface-variant hover:text-primary"
@@ -1084,20 +1113,6 @@ export function HomeLineageExperience({
                 park
               </span>
               Botanical Tree
-            </button>
-            <button
-              type="button"
-              onClick={() => setCanvasStyle("cards")}
-              className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                canvasStyle === "cards"
-                  ? "bg-primary text-on-primary shadow-xs"
-                  : "text-on-surface-variant hover:text-primary"
-              }`}
-            >
-              <span className="material-symbols-outlined text-[15px]">
-                view_agenda
-              </span>
-              Detailed Cards
             </button>
           </div>
         </div>

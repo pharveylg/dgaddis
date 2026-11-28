@@ -341,7 +341,7 @@ export function FamilyTreeExplorer({
   );
 
   return (
-    <div className="rounded-2xl border border-branch-connector/70 bg-parchment-canvas p-4 sm:p-6 shadow-sm">
+    <div className="w-full min-w-0 max-w-full rounded-2xl border border-branch-connector/70 bg-parchment-canvas p-4 sm:p-6 shadow-sm overflow-hidden">
       {/* Canvas Header */}
       <div className="flex flex-col gap-3 border-b border-branch-connector/60 pb-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
@@ -453,9 +453,9 @@ export function FamilyTreeExplorer({
         </div>
       </div>
 
-      {/* Scrollable Tree Canvas */}
-      <div className="mt-6 overflow-x-auto pb-3">
-        <div className="min-w-fit mx-auto flex justify-center px-2">
+      {/* Scrollable Tree Canvas — Fits mobile width cleanly via flex-wrap; scrolls horizontally on wide desktop trees */}
+      <div className="mt-6 w-full max-w-full overflow-x-auto pb-3">
+        <div className="w-full lg:w-auto lg:min-w-fit mx-auto flex justify-center px-1 sm:px-2">
           {treeContent || (
             <div className="py-10 text-center text-sm text-bark-muted">
               No Root / Progenitor union selected yet.{" "}

@@ -81,27 +81,27 @@ export function SiteChrome({
   ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-background text-on-surface">
+    <div className="min-h-screen w-full max-w-[100vw] overflow-x-clip flex flex-col bg-background text-on-surface">
       {/* ClanRoots Top Fixed App Bar — Responsive Mobile App Header -> Wide Desktop Navigation Bar */}
-      <header className="fixed top-0 inset-x-0 z-50 bg-surface/90 backdrop-blur-xl shadow-[0_1px_8px_rgba(42,29,21,0.06)] pt-safe border-b border-surface-variant/70">
-        <div className="mx-auto max-w-7xl h-16 px-margin lg:px-margin-desktop flex items-center justify-between gap-gutter">
+      <header className="fixed top-0 inset-x-0 z-50 w-full max-w-[100vw] bg-surface/90 backdrop-blur-xl shadow-[0_1px_8px_rgba(42,29,21,0.06)] pt-safe border-b border-surface-variant/70">
+        <div className="mx-auto max-w-7xl h-16 px-3 sm:px-margin lg:px-margin-desktop flex items-center justify-between gap-2 sm:gap-gutter">
           {/* Left: Monogram Badge + Site Title & Founders Subtitle */}
-          <div className="flex items-center gap-space-sm min-w-0">
+          <div className="flex items-center gap-2 sm:gap-space-sm min-w-0 flex-1">
             <Link
               href="/"
-              className="w-10 h-10 rounded-xl bg-primary-container flex items-center justify-center flex-shrink-0 shadow-[0_2px_6px_rgba(24,59,49,0.18)] hover:opacity-95 transition"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-primary-container flex items-center justify-center flex-shrink-0 shadow-[0_2px_6px_rgba(24,59,49,0.18)] hover:opacity-95 transition"
               title="Back to ClanRoots Home"
             >
-              <span className="text-bronze-burnished font-headline-sm text-headline-sm italic leading-none select-none">
+              <span className="text-bronze-burnished font-headline-sm text-base sm:text-headline-sm italic leading-none select-none">
                 {monogram}
               </span>
             </Link>
 
-            <div className="flex flex-col min-w-0">
-              <div className="flex items-center gap-1.5">
+            <div className="flex flex-col min-w-0 flex-1">
+              <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
                 <Link
                   href="/"
-                  className="font-headline-sm text-headline-sm text-primary truncate leading-tight hover:underline decoration-bronze-burnished/60 underline-offset-2"
+                  className="font-headline-sm text-base sm:text-headline-sm text-primary truncate leading-tight hover:underline decoration-bronze-burnished/60 underline-offset-2"
                 >
                   {family.siteTitle}
                 </Link>
@@ -130,7 +130,7 @@ export function SiteChrome({
                 <Link
                   href="/edit/family"
                   title="Edit family title, motto & hero portrait"
-                  className="inline-flex items-center justify-center rounded-full p-0.5 text-secondary hover:bg-secondary-fixed/50 transition"
+                  className="hidden sm:inline-flex items-center justify-center rounded-full p-0.5 text-secondary hover:bg-secondary-fixed/50 transition shrink-0"
                 >
                   <span className="material-symbols-outlined text-[14px]">
                     edit
@@ -189,14 +189,14 @@ export function SiteChrome({
           </nav>
 
           {/* Right Action Controls (Mobile Icon Targets + Desktop Quick CTA Buttons) */}
-          <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
             <Link
               href="/#search"
               aria-label="Search Lineage"
               title="Search Lineage"
-              className="w-10 h-10 rounded-full flex items-center justify-center text-on-surface-variant hover:text-primary hover:bg-surface-container active:scale-95 transition-all"
+              className="w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-on-surface-variant hover:text-primary hover:bg-surface-container active:scale-95 transition-all"
             >
-              <span className="material-symbols-outlined text-[21px]">
+              <span className="material-symbols-outlined text-[19px] sm:text-[21px]">
                 search
               </span>
             </Link>
@@ -230,9 +230,9 @@ export function SiteChrome({
               onClick={() => setAddRelativeOpen(true)}
               aria-label="Add or link relative"
               title="Add or link relative"
-              className="sm:hidden w-10 h-10 rounded-full flex items-center justify-center text-on-surface-variant hover:text-primary hover:bg-surface-container active:scale-95 transition-all"
+              className="sm:hidden w-8 h-8 rounded-full flex items-center justify-center text-on-surface-variant hover:text-primary hover:bg-surface-container active:scale-95 transition-all"
             >
-              <span className="material-symbols-outlined text-[21px]">
+              <span className="material-symbols-outlined text-[19px]">
                 person_add
               </span>
             </button>
@@ -241,13 +241,13 @@ export function SiteChrome({
               href="/edit"
               aria-label="Edit site details"
               title="Option A — All Click-to-Edit Screens"
-              className={`w-9 h-9 rounded-full flex items-center justify-center shadow-sm transition ${
+              className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center shadow-sm transition ${
                 isEditRoute
                   ? "bg-secondary text-on-secondary ring-2 ring-secondary-fixed"
                   : "bg-primary-container text-bronze-burnished hover:bg-primary"
               }`}
             >
-              <span className="material-symbols-outlined text-[18px]">
+              <span className="material-symbols-outlined text-[16px] sm:text-[18px]">
                 tune
               </span>
             </Link>
@@ -270,13 +270,13 @@ export function SiteChrome({
                 aria-label={
                   unlocked ? "Edits unlocked (click to lock)" : "Unlock edits"
                 }
-                className={`w-9 h-9 rounded-full flex items-center justify-center border transition ${
+                className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center border transition ${
                   unlocked
                     ? "border-primary/30 bg-primary-fixed/60 text-primary hover:bg-primary-fixed"
                     : "border-outline-variant bg-surface-container-lowest text-bark-muted hover:text-primary hover:border-secondary"
                 }`}
               >
-                <span className="material-symbols-outlined text-[17px]">
+                <span className="material-symbols-outlined text-[16px] sm:text-[17px]">
                   {unlocked ? "lock_open" : "lock"}
                 </span>
               </button>
@@ -287,7 +287,7 @@ export function SiteChrome({
 
       {/* Main Content Container — Bottom padding adapts cleanly between mobile tab bar & desktop */}
       <main
-        className={`flex-1 flex flex-col relative w-full pt-16 bg-background ${
+        className={`flex-1 flex flex-col relative w-full min-w-0 max-w-full pt-16 bg-background ${
           isEditRoute
             ? "pb-28"
             : hideBottomDock
@@ -295,7 +295,7 @@ export function SiteChrome({
             : "pb-24 lg:pb-12"
         }`}
       >
-        <div className="flex-1 flex flex-col w-full">{children}</div>
+        <div className="flex-1 flex flex-col w-full min-w-0 max-w-full">{children}</div>
 
         {/* Heritage Footer */}
         <footer className="mt-12 border-t border-surface-variant bg-parchment-surface/70 px-margin lg:px-margin-desktop py-8">
