@@ -59,19 +59,19 @@ export async function getClanExpectedVerifier(clanSlug: string): Promise<{
   usesCustomHash: boolean;
 }> {
   const sec = await getClanSecurityRecord(clanSlug);
-  if (sec.passcodeHash) {
-    return {
-      enabled: true,
-      verifier: sec.passcodeHash,
-      usesCustomHash: true,
-    };
-  }
   if (sec.isDefault) {
     const defPw = getExpectedDefaultPasscode();
     return {
       enabled: defPw.length > 0,
       verifier: defPw,
       usesCustomHash: false,
+    };
+  }
+  if (sec.passcodeHash) {
+    return {
+      enabled: true,
+      verifier: sec.passcodeHash,
+      usesCustomHash: true,
     };
   }
   return {

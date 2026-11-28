@@ -422,6 +422,78 @@ export function mergeWithDefaults(
   // Automatically propagate branch colors/tags from the Root union down through every 1st Gen subtree
   base.tree = autoPropagateTreeBranches(base.tree);
 
+  // Bidirectional sync between the Root Union TreePerson nodes (`p-root-a`/`p-root-b` or custom root union)
+  // and `base.founders.patriarch` / `base.founders.matriarch` so editing Progenitor names in either place
+  // (tree modals, `/edit/tree`, or `/edit/founders`) always displays real names everywhere!
+  const rootUnion =
+    base.tree.unions.find((u) => u.id === base.tree.rootUnionId) ||
+    base.tree.unions[0];
+  if (rootUnion) {
+    const isPlaceholderFounder = (val: string | undefined, roleLabel: string) => {
+      const clean = (val || "").trim().toLowerCase();
+      return (
+        !clean ||
+        clean === roleLabel ||
+        clean.startsWith(`${roleLabel} `)
+      );
+    };
+
+    const syncFounderSlot = (
+      personId: string,
+      role: "patriarch" | "matriarch"
+    ) => {
+      if (!personId) return;
+      const pIdx = base.tree.people.findIndex((p) => p.id === personId);
+      if (pIdx === -1) return;
+      const person = base.tree.people[pIdx];
+      const fObj = base.founders[role];
+
+      const personIsGeneric = isPlaceholderFounder(person.fullName, role);
+      const founderIsGeneric =
+        isPlaceholderFounder(fObj.shortName, role) &&
+        isPlaceholderFounder(fObj.fullName, role);
+
+      if (!personIsGeneric) {
+        // Tree root person has a real name -> keep `founders[role]` in sync unless explicitly customized to a non-generic label
+        const parts = parseStructuredName(person);
+        if (founderIsGeneric || fObj.fullName !== person.fullName) {
+          // If override explicitly set founders AND tree wasn't the one changed, check which is newer in mergePartialOverrides;
+          // here in mergeWithDefaults, prefer non-generic real name:
+          if (founderIsGeneric) {
+            fObj.fullName = person.fullName;
+            fObj.shortName =
+              person.nickname?.trim() || parts.firstName || person.fullName;
+          }
+        }
+        if (!fObj.birthYear && person.born) {
+          fObj.birthYear = person.born;
+        }
+        if (!fObj.photoUrl && person.photoUrl) {
+          fObj.photoUrl = person.photoUrl;
+        }
+      } else if (!founderIsGeneric && fObj.fullName.trim()) {
+        // `founders[role]` was edited via `/edit/founders`, while tree root node was still generic -> sync tree node!
+        const parts = parseStructuredName({ fullName: fObj.fullName });
+        base.tree.people[pIdx] = {
+          ...person,
+          firstName: parts.firstName,
+          middleName: parts.middleName,
+          lastName: parts.lastName,
+          fullName: fObj.fullName.trim(),
+          nickname:
+            fObj.shortName && !isPlaceholderFounder(fObj.shortName, role)
+              ? fObj.shortName.trim()
+              : parts.firstName,
+          born: person.born || fObj.birthYear || "",
+          photoUrl: person.photoUrl || fObj.photoUrl || "",
+        };
+      }
+    };
+
+    syncFounderSlot(rootUnion.personAId, "patriarch");
+    syncFounderSlot(rootUnion.personBId, "matriarch");
+  }
+
   // Sync legacy 4 branch records for backwards-compatible Option A screens
   for (const slug of BRANCH_SLUGS) {
     const derived = deriveBranchLineage(
@@ -467,6 +539,42 @@ export function mergePartialOverrides(
         ...(incoming.founders.matriarch || {}),
       },
     };
+
+    // If founders were updated directly (e.g. via /edit/founders) without incoming.tree,
+    // propagate their updated names/birthYear/photoUrl onto the Root Union people in `next.tree`!
+    if (!incoming.tree && next.tree) {
+      const rUnion =
+        next.tree.unions.find((u) => u.id === next.tree?.rootUnionId) ||
+        next.tree.unions[0];
+      if (rUnion) {
+        const applyFounderToPerson = (
+          pid: string,
+          fPatch: Partial<FoundersConfig["patriarch"]> | undefined
+        ) => {
+          if (!pid || !fPatch) return;
+          const idx = next.tree!.people.findIndex((p) => p.id === pid);
+          if (idx === -1) return;
+          const cur = next.tree!.people[idx];
+          const updatedFull = fPatch.fullName?.trim() || cur.fullName;
+          const parts = parseStructuredName({ fullName: updatedFull });
+          next.tree!.people[idx] = {
+            ...cur,
+            firstName: parts.firstName,
+            middleName: parts.middleName,
+            lastName: parts.lastName,
+            fullName: updatedFull,
+            nickname: fPatch.shortName?.trim() || cur.nickname,
+            born: fPatch.birthYear !== undefined ? fPatch.birthYear : cur.born,
+            photoUrl:
+              fPatch.photoUrl !== undefined && fPatch.photoUrl
+                ? fPatch.photoUrl
+                : cur.photoUrl,
+          };
+        };
+        applyFounderToPerson(rUnion.personAId, incoming.founders.patriarch);
+        applyFounderToPerson(rUnion.personBId, incoming.founders.matriarch);
+      }
+    }
   }
 
   if (incoming.branches) {
@@ -484,6 +592,52 @@ export function mergePartialOverrides(
 
   if (incoming.tree) {
     next.tree = cleanTreeConfig(incoming.tree, DEFAULT_SITE_CONFIG.tree);
+
+    // Whenever the tree is saved (via PersonProfileModal, SmartRelativeModal, or /edit/tree),
+    // keep `next.founders.patriarch` and `next.founders.matriarch` synced with the Root Union people!
+    if (!incoming.founders) {
+      const rUnion =
+        next.tree.unions.find((u) => u.id === next.tree?.rootUnionId) ||
+        next.tree.unions[0];
+      if (rUnion) {
+        const pA = rUnion.personAId
+          ? next.tree.people.find((p) => p.id === rUnion.personAId)
+          : undefined;
+        const pB = rUnion.personBId
+          ? next.tree.people.find((p) => p.id === rUnion.personBId)
+          : undefined;
+        next.founders = {
+          patriarch: {
+            ...(next.founders?.patriarch || {}),
+            ...(pA
+              ? {
+                  fullName: pA.fullName,
+                  shortName:
+                    pA.nickname?.trim() ||
+                    parseStructuredName(pA).firstName ||
+                    pA.fullName,
+                  ...(pA.born ? { birthYear: pA.born } : {}),
+                  ...(pA.photoUrl ? { photoUrl: pA.photoUrl } : {}),
+                }
+              : {}),
+          },
+          matriarch: {
+            ...(next.founders?.matriarch || {}),
+            ...(pB
+              ? {
+                  fullName: pB.fullName,
+                  shortName:
+                    pB.nickname?.trim() ||
+                    parseStructuredName(pB).firstName ||
+                    pB.fullName,
+                  ...(pB.born ? { birthYear: pB.born } : {}),
+                  ...(pB.photoUrl ? { photoUrl: pB.photoUrl } : {}),
+                }
+              : {}),
+          },
+        };
+      }
+    }
   }
 
   if (incoming.reunion) {
@@ -1117,37 +1271,9 @@ export async function updateClanOwnerPasscode(input: {
   const pool = getPool();
 
   if (slug === "default") {
-    if (pool) {
-      await ensurePgSchema(pool);
-      const existing = await pool.query(
-        "SELECT owner_email FROM clan_spaces WHERE slug = 'default' LIMIT 1"
-      );
-      if (
-        existing.rows[0]?.owner_email &&
-        String(existing.rows[0].owner_email).toLowerCase() !== email
-      ) {
-        throw new Error("Owner email does not match the registered email for this clan.");
-      }
-      await pool.query(
-        `INSERT INTO clan_spaces (slug, name, owner_email, passcode_hash)
-         VALUES ('default', 'Primary Clan', $1, $2)
-         ON CONFLICT (slug)
-         DO UPDATE SET owner_email = EXCLUDED.owner_email, passcode_hash = EXCLUDED.passcode_hash, updated_at = NOW()`,
-        [email, nextHash]
-      );
-      return;
-    }
-    const store = await readLocalStore();
-    if (
-      store.defaultClanOwnerEmail &&
-      store.defaultClanOwnerEmail.toLowerCase() !== email
-    ) {
-      throw new Error("Owner email does not match the registered email for this clan.");
-    }
-    store.defaultClanOwnerEmail = email;
-    store.defaultClanPasscodeHash = nextHash;
-    await writeLocalStore(store);
-    return;
+    throw new Error(
+      "The Primary Clan passcode can only be updated via the FAMILY_PASSCODE environment variable."
+    );
   }
 
   if (pool) {

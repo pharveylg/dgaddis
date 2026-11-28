@@ -263,6 +263,18 @@ export async function PATCH(req: NextRequest) {
     const activeSlug = normalizeClanSlug(
       body.slug || req.cookies.get(ACTIVE_CLAN_COOKIE)?.value
     );
+
+    if (activeSlug === "default") {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "The Primary Clan passcode is managed exclusively via the FAMILY_PASSCODE environment variable.",
+        },
+        { status: 403 }
+      );
+    }
+
     const ownerEmail = String(body.ownerEmail || "").trim().toLowerCase();
     const currentPasscode = String(body.currentPasscode || "").trim();
     const newPasscode = String(body.newPasscode || "").trim();

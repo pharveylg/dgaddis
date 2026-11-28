@@ -811,16 +811,21 @@ export function ClanSwitcherModal({
             <div className="space-y-4">
               {currentSlug === "default" ? (
                 <div className="rounded-2xl border border-surface-variant bg-parchment-surface/70 p-4 space-y-2">
-                  <h3 className="text-sm font-bold text-primary">
-                    Primary Founding Clan Passcode
-                  </h3>
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-primary">
+                      Primary Clan Passcode (Environment Managed)
+                    </h3>
+                    <span className="rounded-full bg-surface-container px-2.5 py-0.5 text-[10px] font-bold tracking-widest text-bark-muted">
+                      ••••••••
+                    </span>
+                  </div>
                   <p className="text-xs text-bark-muted leading-relaxed">
-                    The default Primary Clan uses the deployment’s{" "}
-                    <code>FAMILY_PASSCODE</code> environment variable (or{" "}
-                    <code>delacruz1928</code> by default). Any new clan created
-                    with <strong>+ Create Clan</strong> has its own self-service
-                    owner email &amp; custom passcode that you can change right
-                    here anytime!
+                    For security, the Primary Clan passcode is hidden and can
+                    only be updated through the server’s{" "}
+                    <code>FAMILY_PASSCODE</code> environment variable. Any
+                    additional clan created with <strong>+ Create Clan</strong>{" "}
+                    has its own self-service owner passcode that can be changed
+                    here.
                   </p>
                 </div>
               ) : (

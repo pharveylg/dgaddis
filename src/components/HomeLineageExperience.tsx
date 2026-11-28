@@ -9,7 +9,9 @@ import {
   computeUnlinkedPeople,
   FamilyTreeConfig,
   formatPersonYears,
+  getDisplayNickname,
   getInitials,
+  getMonogram,
   getSampleImageLabel,
   SiteConfig,
   TreePerson,
@@ -112,6 +114,62 @@ export function HomeLineageExperience({
     rootUnion && rootUnion.personBId
       ? peopleById.get(rootUnion.personBId)
       : undefined;
+
+  const isGenericProgenitorLabel = (
+    val: string | undefined,
+    role: "patriarch" | "matriarch"
+  ) => {
+    const clean = (val || "").trim().toLowerCase();
+    return !clean || clean === role || clean.startsWith(`${role} `);
+  };
+
+  // Resolve live display names for Progenitor A & Progenitor B so the Progenitor tile
+  // always displays their actual names (and updates immediately when edited in any modal)!
+  const progenitorNameA = useMemo(() => {
+    if (rootPersonA && !isGenericProgenitorLabel(rootPersonA.fullName, "patriarch")) {
+      return rootPersonA.fullName;
+    }
+    if (!isGenericProgenitorLabel(founders.patriarch.fullName, "patriarch")) {
+      return founders.patriarch.fullName;
+    }
+    if (!isGenericProgenitorLabel(founders.patriarch.shortName, "patriarch")) {
+      return founders.patriarch.shortName;
+    }
+    return rootPersonA?.fullName || founders.patriarch.fullName || founders.patriarch.shortName || "Set Patriarch Name";
+  }, [rootPersonA, founders.patriarch]);
+
+  const progenitorNameB = useMemo(() => {
+    if (rootPersonB && !isGenericProgenitorLabel(rootPersonB.fullName, "matriarch")) {
+      return rootPersonB.fullName;
+    }
+    if (!isGenericProgenitorLabel(founders.matriarch.fullName, "matriarch")) {
+      return founders.matriarch.fullName;
+    }
+    if (!isGenericProgenitorLabel(founders.matriarch.shortName, "matriarch")) {
+      return founders.matriarch.shortName;
+    }
+    return rootPersonB?.fullName || founders.matriarch.fullName || founders.matriarch.shortName || "Set Matriarch Name";
+  }, [rootPersonB, founders.matriarch]);
+
+  const progenitorShortA = useMemo(() => {
+    if (rootPersonA && !isGenericProgenitorLabel(rootPersonA.fullName, "patriarch")) {
+      return getDisplayNickname(rootPersonA) || rootPersonA.fullName;
+    }
+    if (!isGenericProgenitorLabel(founders.patriarch.shortName, "patriarch")) {
+      return founders.patriarch.shortName;
+    }
+    return progenitorNameA;
+  }, [rootPersonA, founders.patriarch, progenitorNameA]);
+
+  const progenitorShortB = useMemo(() => {
+    if (rootPersonB && !isGenericProgenitorLabel(rootPersonB.fullName, "matriarch")) {
+      return getDisplayNickname(rootPersonB) || rootPersonB.fullName;
+    }
+    if (!isGenericProgenitorLabel(founders.matriarch.shortName, "matriarch")) {
+      return founders.matriarch.shortName;
+    }
+    return progenitorNameB;
+  }, [rootPersonB, founders.matriarch, progenitorNameB]);
 
   function toggleBranch(branchId: string) {
     setOpenBranches((prev) => ({
@@ -221,10 +279,10 @@ export function HomeLineageExperience({
                   onClick={() => setSelectedPersonId(rootPersonA.id)}
                   className="font-semibold text-primary underline decoration-bronze-burnished/60 decoration-dotted underline-offset-4 hover:text-secondary"
                 >
-                  {founders.patriarch.shortName}
+                  {progenitorShortA}
                 </button>
               ) : (
-                founders.patriarch.shortName
+                progenitorShortA
               )}{" "}
               &amp;{" "}
               {rootPersonB ? (
@@ -233,10 +291,10 @@ export function HomeLineageExperience({
                   onClick={() => setSelectedPersonId(rootPersonB.id)}
                   className="font-semibold text-primary underline decoration-bronze-burnished/60 decoration-dotted underline-offset-4 hover:text-secondary"
                 >
-                  {founders.matriarch.shortName}
+                  {progenitorShortB}
                 </button>
               ) : (
-                founders.matriarch.shortName
+                progenitorShortB
               )}{" "}
               down through <strong>1st Gen</strong> branches,{" "}
               <Link
@@ -345,7 +403,7 @@ export function HomeLineageExperience({
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={family.heroPortrait}
-                        alt={`${founders.patriarch.shortName} & ${founders.matriarch.shortName}`}
+                        alt={`${progenitorNameA} & ${progenitorNameB}`}
                         className="w-full h-full object-cover"
                       />
                       {getSampleImageLabel(family.heroPortrait) && (
@@ -356,7 +414,7 @@ export function HomeLineageExperience({
                     </div>
                   ) : (
                     <div className="w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24 rounded-xl bg-primary-container text-bronze-burnished flex items-center justify-center font-headline-md shadow-sm ring-2 ring-white">
-                      {getInitials(founders.patriarch.shortName)}
+                      {getMonogram(progenitorShortA, progenitorShortB)}
                     </div>
                   )}
                 </button>
@@ -378,17 +436,22 @@ export function HomeLineageExperience({
                   </Link>
                 </div>
 
-                <div className="mt-0.5 flex flex-wrap items-center gap-1 font-headline-sm sm:text-headline-md text-primary leading-tight">
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-headline-sm sm:text-headline-md text-primary leading-tight">
                   {rootPersonA ? (
                     <button
                       type="button"
                       onClick={() => setSelectedPersonId(rootPersonA.id)}
                       className="hover:underline decoration-bronze-burnished underline-offset-4 text-left"
                     >
-                      {founders.patriarch.shortName}
+                      {progenitorNameA}
                     </button>
                   ) : (
-                    <span>{founders.patriarch.shortName}</span>
+                    <Link
+                      href="/edit/founders"
+                      className="hover:underline decoration-bronze-burnished underline-offset-4"
+                    >
+                      {progenitorNameA}
+                    </Link>
                   )}
                   <span>&amp;</span>
                   {rootPersonB ? (
@@ -397,10 +460,15 @@ export function HomeLineageExperience({
                       onClick={() => setSelectedPersonId(rootPersonB.id)}
                       className="hover:underline decoration-bronze-burnished underline-offset-4 text-left"
                     >
-                      {founders.matriarch.shortName}
+                      {progenitorNameB}
                     </button>
                   ) : (
-                    <span>{founders.matriarch.shortName}</span>
+                    <Link
+                      href="/edit/founders"
+                      className="hover:underline decoration-bronze-burnished underline-offset-4"
+                    >
+                      {progenitorNameB}
+                    </Link>
                   )}
                 </div>
 
