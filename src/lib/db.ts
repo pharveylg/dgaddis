@@ -1,0 +1,767 @@
+import fs from "fs/promises";
+import path from "path";
+import { Pool } from "pg";
+import {
+  BRANCH_SLUGS,
+  BranchConfig,
+  BranchSlug,
+  DEFAULT_SITE_CONFIG,
+  FamilyIdentity,
+  FamilyTreeConfig,
+  FoundersConfig,
+  GalleryCategory,
+  GalleryPhoto,
+  isBranchSlug,
+  PersonBranch,
+  ReunionConfig,
+  SiteConfig,
+  TreePerson,
+  TreeUnion,
+} from "./family";
+import { RelativeRecord, SEED_RELATIVES } from "./seed";
+
+// Singleton PostgreSQL pool when DATABASE_URL is configured
+const globalForDb = globalThis as unknown as {
+  pgPool?: Pool;
+  pgInitDone?: boolean;
+};
+
+function getPool(): Pool | null {
+  const url = process.env.DATABASE_URL;
+  if (!url || !url.trim()) return null;
+  if (!globalForDb.pgPool) {
+    globalForDb.pgPool = new Pool({
+      connectionString: url,
+      ssl:
+        url.includes("localhost") || url.includes("127.0.0.1")
+          ? false
+          : { rejectUnauthorized: false },
+      max: 5,
+    });
+  }
+  return globalForDb.pgPool;
+}
+
+const LOCAL_DATA_DIR = path.join(process.cwd(), "data");
+const LOCAL_STORE_FILE = path.join(LOCAL_DATA_DIR, "local-db.json");
+
+interface LocalStoreShape {
+  siteConfigOverride: PartialSiteConfig | null;
+  relatives: RelativeRecord[];
+  nextRelativeId: number;
+}
+
+export interface PartialSiteConfig {
+  family?: Partial<FamilyIdentity>;
+  founders?: {
+    patriarch?: Partial<FoundersConfig["patriarch"]>;
+    matriarch?: Partial<FoundersConfig["matriarch"]>;
+  };
+  branches?: Partial<Record<BranchSlug, Partial<BranchConfig>>>;
+  tree?: FamilyTreeConfig;
+  reunion?: Partial<ReunionConfig>;
+  gallery?: GalleryPhoto[];
+}
+
+function deepClone<T>(obj: T): T {
+  return JSON.parse(JSON.stringify(obj));
+}
+
+function cleanTreeConfig(
+  input: FamilyTreeConfig | undefined,
+  fallback: FamilyTreeConfig
+): FamilyTreeConfig {
+  if (!input || !Array.isArray(input.people) || !Array.isArray(input.unions)) {
+    return deepClone(fallback);
+  }
+
+  const validBranches: PersonBranch[] = ["root", ...BRANCH_SLUGS];
+  const seenPersonIds = new Set<string>();
+  const people: TreePerson[] = [];
+
+  for (const p of input.people) {
+    if (!p || typeof p.id !== "string" || !p.id.trim()) continue;
+    const id = p.id.trim();
+    if (seenPersonIds.has(id)) continue;
+    seenPersonIds.add(id);
+
+    const branch: PersonBranch = validBranches.includes(
+      p.branch as PersonBranch
+    )
+      ? (p.branch as PersonBranch)
+      : "root";
+
+    const socialLinks =
+      p.socialLinks && typeof p.socialLinks === "object"
+        ? {
+            facebook:
+              typeof p.socialLinks.facebook === "string"
+                ? p.socialLinks.facebook.trim()
+                : undefined,
+            instagram:
+              typeof p.socialLinks.instagram === "string"
+                ? p.socialLinks.instagram.trim()
+                : undefined,
+            linkedin:
+              typeof p.socialLinks.linkedin === "string"
+                ? p.socialLinks.linkedin.trim()
+                : undefined,
+            other:
+              typeof p.socialLinks.other === "string"
+                ? p.socialLinks.other.trim()
+                : undefined,
+          }
+        : undefined;
+
+    people.push({
+      id,
+      fullName:
+        typeof p.fullName === "string" && p.fullName.trim()
+          ? p.fullName.trim()
+          : "New family member",
+      nickname: typeof p.nickname === "string" ? p.nickname.trim() : "",
+      born: typeof p.born === "string" ? p.born.trim() : "",
+      died: typeof p.died === "string" ? p.died.trim() : "",
+      branch,
+      photoUrl: typeof p.photoUrl === "string" ? p.photoUrl.trim() : "",
+      roleOrOccupation:
+        typeof p.roleOrOccupation === "string"
+          ? p.roleOrOccupation.trim()
+          : "",
+      location: typeof p.location === "string" ? p.location.trim() : "",
+      socialHandle:
+        typeof p.socialHandle === "string" ? p.socialHandle.trim() : "",
+      socialLinks,
+      notes: typeof p.notes === "string" ? p.notes.trim() : "",
+    });
+  }
+
+  if (people.length === 0) {
+    return deepClone(fallback);
+  }
+
+  const unions: TreeUnion[] = [];
+  const seenUnionIds = new Set<string>();
+
+  for (const u of input.unions) {
+    if (!u || typeof u.id !== "string" || !u.id.trim()) continue;
+    const id = u.id.trim();
+    if (seenUnionIds.has(id)) continue;
+
+    const personAId = typeof u.personAId === "string" ? u.personAId.trim() : "";
+    if (!seenPersonIds.has(personAId)) continue;
+
+    let personBId = typeof u.personBId === "string" ? u.personBId.trim() : "";
+    if (!seenPersonIds.has(personBId) || personBId === personAId) {
+      personBId = "";
+    }
+
+    const childrenIds: string[] = [];
+    const seenChild = new Set<string>();
+    if (Array.isArray(u.childrenIds)) {
+      for (const cid of u.childrenIds) {
+        if (typeof cid !== "string") continue;
+        const c = cid.trim();
+        if (
+          seenPersonIds.has(c) &&
+          c !== personAId &&
+          c !== personBId &&
+          !seenChild.has(c)
+        ) {
+          seenChild.add(c);
+          childrenIds.push(c);
+        }
+      }
+    }
+
+    seenUnionIds.add(id);
+    unions.push({
+      id,
+      personAId,
+      personBId,
+      marriedYear:
+        typeof u.marriedYear === "string" ? u.marriedYear.trim() : "",
+      childrenIds,
+    });
+  }
+
+  let rootUnionId =
+    typeof input.rootUnionId === "string" ? input.rootUnionId.trim() : "";
+  if (!seenUnionIds.has(rootUnionId)) {
+    rootUnionId = unions[0]?.id ?? "";
+  }
+
+  return {
+    rootUnionId,
+    people,
+    unions,
+  };
+}
+
+function cleanGalleryConfig(
+  input: GalleryPhoto[] | undefined,
+  fallback: GalleryPhoto[]
+): GalleryPhoto[] {
+  if (!Array.isArray(input)) {
+    return deepClone(fallback);
+  }
+  const validBranches: (PersonBranch | "all")[] = [
+    "all",
+    "root",
+    ...BRANCH_SLUGS,
+  ];
+  const validCategories: GalleryCategory[] = [
+    "portrait",
+    "heirloom",
+    "gathering",
+    "homestead",
+  ];
+  const seen = new Set<string>();
+  const cleaned: GalleryPhoto[] = [];
+
+  for (const item of input) {
+    if (!item || typeof item.id !== "string" || !item.id.trim()) continue;
+    const id = item.id.trim();
+    if (seen.has(id)) continue;
+    const imageUrl =
+      typeof item.imageUrl === "string" ? item.imageUrl.trim() : "";
+    if (!imageUrl) continue;
+    seen.add(id);
+
+    cleaned.push({
+      id,
+      title:
+        typeof item.title === "string" && item.title.trim()
+          ? item.title.trim()
+          : "Family Photo",
+      caption: typeof item.caption === "string" ? item.caption.trim() : "",
+      imageUrl,
+      yearTaken:
+        typeof item.yearTaken === "string" ? item.yearTaken.trim() : "",
+      branch: validBranches.includes(item.branch as PersonBranch | "all")
+        ? (item.branch as PersonBranch | "all")
+        : "all",
+      category: validCategories.includes(item.category as GalleryCategory)
+        ? (item.category as GalleryCategory)
+        : "gathering",
+      uploadedBy:
+        typeof item.uploadedBy === "string" && item.uploadedBy.trim()
+          ? item.uploadedBy.trim()
+          : "Clan Member",
+      createdAt:
+        typeof item.createdAt === "string" && item.createdAt.trim()
+          ? item.createdAt.trim()
+          : new Date().toISOString(),
+    });
+  }
+
+  return cleaned;
+}
+
+export function mergeWithDefaults(
+  override: PartialSiteConfig | null | undefined
+): SiteConfig {
+  const base = deepClone(DEFAULT_SITE_CONFIG);
+  if (!override) return base;
+
+  if (override.family) {
+    base.family = {
+      ...base.family,
+      ...override.family,
+      heroPortrait:
+        override.family.heroPortrait && override.family.heroPortrait.trim()
+          ? override.family.heroPortrait.trim()
+          : DEFAULT_SITE_CONFIG.family.heroPortrait,
+    };
+  }
+
+  if (override.founders) {
+    if (override.founders.patriarch) {
+      base.founders.patriarch = {
+        ...base.founders.patriarch,
+        ...override.founders.patriarch,
+      };
+    }
+    if (override.founders.matriarch) {
+      base.founders.matriarch = {
+        ...base.founders.matriarch,
+        ...override.founders.matriarch,
+      };
+    }
+  }
+
+  if (override.branches) {
+    for (const slug of BRANCH_SLUGS) {
+      const bOverride = override.branches[slug];
+      if (bOverride) {
+        base.branches[slug] = {
+          ...base.branches[slug],
+          ...bOverride,
+          slug,
+        };
+      }
+    }
+  }
+
+  if (override.tree) {
+    base.tree = cleanTreeConfig(override.tree, DEFAULT_SITE_CONFIG.tree);
+  }
+
+  if (override.reunion) {
+    const r = override.reunion;
+    const defaultRowCount = DEFAULT_SITE_CONFIG.reunion.plannedActivities.length;
+    let planned = base.reunion.plannedActivities;
+    if (Array.isArray(r.plannedActivities)) {
+      planned = Array.from({ length: defaultRowCount }, (_, idx) =>
+        typeof r.plannedActivities?.[idx] === "string"
+          ? r.plannedActivities[idx]
+          : base.reunion.plannedActivities[idx]
+      );
+    }
+
+    let headlines = base.reunion.headlines;
+    if (Array.isArray(r.headlines)) {
+      headlines = base.reunion.headlines.map((defCard) => {
+        const match = r.headlines?.find((h) => h && h.key === defCard.key);
+        if (!match) return defCard;
+        return {
+          key: defCard.key,
+          label:
+            typeof match.label === "string" && match.label.trim()
+              ? match.label.trim()
+              : defCard.label,
+          value: typeof match.value === "string" ? match.value : defCard.value,
+          note: typeof match.note === "string" ? match.note : defCard.note,
+        };
+      });
+    }
+
+    base.reunion = {
+      ...base.reunion,
+      ...r,
+      headlines,
+      plannedActivities: planned,
+      coverPhoto:
+        r.coverPhoto && r.coverPhoto.trim()
+          ? r.coverPhoto.trim()
+          : DEFAULT_SITE_CONFIG.reunion.coverPhoto,
+    };
+  }
+
+  if (override.gallery) {
+    base.gallery = cleanGalleryConfig(
+      override.gallery,
+      DEFAULT_SITE_CONFIG.gallery
+    );
+  }
+
+  return base;
+}
+
+export function mergePartialOverrides(
+  existing: PartialSiteConfig | null | undefined,
+  incoming: PartialSiteConfig
+): PartialSiteConfig {
+  const next: PartialSiteConfig = deepClone(existing || {});
+
+  if (incoming.family) {
+    next.family = {
+      ...(next.family || {}),
+      ...incoming.family,
+    };
+  }
+
+  if (incoming.founders) {
+    next.founders = {
+      patriarch: {
+        ...(next.founders?.patriarch || {}),
+        ...(incoming.founders.patriarch || {}),
+      },
+      matriarch: {
+        ...(next.founders?.matriarch || {}),
+        ...(incoming.founders.matriarch || {}),
+      },
+    };
+  }
+
+  if (incoming.branches) {
+    next.branches = { ...(next.branches || {}) };
+    for (const [slug, val] of Object.entries(incoming.branches)) {
+      if (isBranchSlug(slug) && val) {
+        next.branches[slug] = {
+          ...(next.branches[slug] || {}),
+          ...val,
+          slug,
+        };
+      }
+    }
+  }
+
+  if (incoming.tree) {
+    next.tree = cleanTreeConfig(incoming.tree, DEFAULT_SITE_CONFIG.tree);
+  }
+
+  if (incoming.reunion) {
+    next.reunion = {
+      ...(next.reunion || {}),
+      ...incoming.reunion,
+    };
+  }
+
+  if (incoming.gallery) {
+    next.gallery = cleanGalleryConfig(
+      incoming.gallery,
+      DEFAULT_SITE_CONFIG.gallery
+    );
+  }
+
+  return next;
+}
+
+// ============================================================================
+// PostgreSQL Schema Initialization & Seed
+// ============================================================================
+
+async function ensurePgSchema(pool: Pool): Promise<void> {
+  if (globalForDb.pgInitDone) return;
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS site_config (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      config JSONB NOT NULL DEFAULT '{}'::jsonb,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS relatives (
+      id SERIAL PRIMARY KEY,
+      household_name TEXT NOT NULL,
+      contact_name TEXT NOT NULL,
+      email TEXT NOT NULL UNIQUE,
+      phone TEXT NOT NULL DEFAULT '',
+      city TEXT NOT NULL DEFAULT '',
+      branch TEXT NOT NULL,
+      connection TEXT NOT NULL DEFAULT '',
+      attendance TEXT NOT NULL DEFAULT 'attending',
+      party_size INTEGER NOT NULL DEFAULT 1,
+      lodging_preference TEXT NOT NULL DEFAULT '',
+      dietary_notes TEXT NOT NULL DEFAULT '',
+      message TEXT NOT NULL DEFAULT '',
+      avatar_url TEXT NOT NULL DEFAULT '',
+      registered_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+
+  // Seed demo households on a fresh database
+  const countRes = await pool.query("SELECT COUNT(*)::int AS cnt FROM relatives");
+  const count = countRes.rows[0]?.cnt ?? 0;
+  if (count === 0) {
+    for (const rel of SEED_RELATIVES) {
+      await pool.query(
+        `INSERT INTO relatives (
+          household_name, contact_name, email, phone, city, branch,
+          connection, attendance, party_size, lodging_preference,
+          dietary_notes, message, avatar_url, registered_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+        ON CONFLICT (email) DO NOTHING`,
+        [
+          rel.householdName,
+          rel.contactName,
+          rel.email.toLowerCase(),
+          rel.phone,
+          rel.city,
+          rel.branch,
+          rel.connection,
+          rel.attendance,
+          rel.partySize,
+          rel.lodgingPreference,
+          rel.dietaryNotes,
+          rel.message,
+          rel.avatarUrl,
+          rel.registeredAt,
+        ]
+      );
+    }
+  }
+
+  globalForDb.pgInitDone = true;
+}
+
+// ============================================================================
+// Local JSON Store Fallback (when DATABASE_URL is not provided)
+// ============================================================================
+
+async function readLocalStore(): Promise<LocalStoreShape> {
+  try {
+    const raw = await fs.readFile(LOCAL_STORE_FILE, "utf8");
+    const parsed = JSON.parse(raw) as LocalStoreShape;
+    if (!Array.isArray(parsed.relatives)) {
+      throw new Error("Invalid local store");
+    }
+    return parsed;
+  } catch {
+    const initial: LocalStoreShape = {
+      siteConfigOverride: null,
+      relatives: SEED_RELATIVES.map((r, idx) => ({
+        ...r,
+        email: r.email.toLowerCase(),
+        id: idx + 1,
+      })),
+      nextRelativeId: SEED_RELATIVES.length + 1,
+    };
+    await writeLocalStore(initial);
+    return initial;
+  }
+}
+
+async function writeLocalStore(store: LocalStoreShape): Promise<void> {
+  await fs.mkdir(LOCAL_DATA_DIR, { recursive: true });
+  await fs.writeFile(LOCAL_STORE_FILE, JSON.stringify(store, null, 2), "utf8");
+}
+
+// ============================================================================
+// Public Repository Functions
+// ============================================================================
+
+export async function getSiteConfig(): Promise<SiteConfig> {
+  const pool = getPool();
+  if (pool) {
+    await ensurePgSchema(pool);
+    const res = await pool.query(
+      "SELECT config FROM site_config WHERE id = 1 LIMIT 1"
+    );
+    const override = (res.rows[0]?.config as PartialSiteConfig) || null;
+    return mergeWithDefaults(override);
+  }
+
+  const store = await readLocalStore();
+  return mergeWithDefaults(store.siteConfigOverride);
+}
+
+export async function updateSiteConfigSection(
+  partial: PartialSiteConfig
+): Promise<SiteConfig> {
+  const pool = getPool();
+  if (pool) {
+    await ensurePgSchema(pool);
+    const currentRes = await pool.query(
+      "SELECT config FROM site_config WHERE id = 1 LIMIT 1"
+    );
+    const existing = (currentRes.rows[0]?.config as PartialSiteConfig) || null;
+    const mergedOverride = mergePartialOverrides(existing, partial);
+
+    await pool.query(
+      `INSERT INTO site_config (id, config, updated_at)
+       VALUES (1, $1::jsonb, NOW())
+       ON CONFLICT (id)
+       DO UPDATE SET config = EXCLUDED.config, updated_at = NOW()`,
+      [JSON.stringify(mergedOverride)]
+    );
+
+    return mergeWithDefaults(mergedOverride);
+  }
+
+  const store = await readLocalStore();
+  store.siteConfigOverride = mergePartialOverrides(
+    store.siteConfigOverride,
+    partial
+  );
+  await writeLocalStore(store);
+  return mergeWithDefaults(store.siteConfigOverride);
+}
+
+export async function resetSiteConfig(): Promise<SiteConfig> {
+  const pool = getPool();
+  if (pool) {
+    await ensurePgSchema(pool);
+    await pool.query("DELETE FROM site_config WHERE id = 1");
+    return mergeWithDefaults(null);
+  }
+
+  const store = await readLocalStore();
+  store.siteConfigOverride = null;
+  await writeLocalStore(store);
+  return mergeWithDefaults(null);
+}
+
+function mapPgRowToRelative(row: Record<string, unknown>): RelativeRecord {
+  const branchRaw = String(row.branch || "daniel");
+  return {
+    id: Number(row.id),
+    householdName: String(row.household_name || ""),
+    contactName: String(row.contact_name || ""),
+    email: String(row.email || ""),
+    phone: String(row.phone || ""),
+    city: String(row.city || ""),
+    branch: isBranchSlug(branchRaw) ? branchRaw : "daniel",
+    connection: String(row.connection || ""),
+    attendance:
+      row.attendance === "maybe" || row.attendance === "unable"
+        ? row.attendance
+        : "attending",
+    partySize: Number(row.party_size || 1),
+    lodgingPreference: String(row.lodging_preference || ""),
+    dietaryNotes: String(row.dietary_notes || ""),
+    message: String(row.message || ""),
+    avatarUrl: String(row.avatar_url || ""),
+    registeredAt:
+      row.registered_at instanceof Date
+        ? row.registered_at.toISOString()
+        : String(row.registered_at || new Date().toISOString()),
+  };
+}
+
+export async function listRelatives(): Promise<RelativeRecord[]> {
+  const pool = getPool();
+  if (pool) {
+    await ensurePgSchema(pool);
+    const res = await pool.query(
+      "SELECT * FROM relatives ORDER BY registered_at DESC, id DESC"
+    );
+    return res.rows.map(mapPgRowToRelative);
+  }
+
+  const store = await readLocalStore();
+  return [...store.relatives].sort((a, b) =>
+    b.registeredAt.localeCompare(a.registeredAt)
+  );
+}
+
+export class DuplicateEmailError extends Error {
+  constructor() {
+    super("DUPLICATE_EMAIL");
+  }
+}
+
+export async function addRelative(
+  input: Omit<RelativeRecord, "id" | "registeredAt">
+): Promise<RelativeRecord> {
+  const normalizedEmail = input.email.trim().toLowerCase();
+  const pool = getPool();
+
+  if (pool) {
+    await ensurePgSchema(pool);
+    const existing = await pool.query(
+      "SELECT id FROM relatives WHERE LOWER(email) = $1 LIMIT 1",
+      [normalizedEmail]
+    );
+    if (existing.rows.length > 0) {
+      throw new DuplicateEmailError();
+    }
+
+    try {
+      const res = await pool.query(
+        `INSERT INTO relatives (
+          household_name, contact_name, email, phone, city, branch,
+          connection, attendance, party_size, lodging_preference,
+          dietary_notes, message, avatar_url
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+        RETURNING *`,
+        [
+          input.householdName,
+          input.contactName,
+          normalizedEmail,
+          input.phone,
+          input.city,
+          input.branch,
+          input.connection,
+          input.attendance,
+          input.partySize,
+          input.lodgingPreference,
+          input.dietaryNotes,
+          input.message,
+          input.avatarUrl,
+        ]
+      );
+      return mapPgRowToRelative(res.rows[0]);
+    } catch (err: unknown) {
+      const pgErr = err as { code?: string };
+      if (pgErr && pgErr.code === "23505") {
+        throw new DuplicateEmailError();
+      }
+      throw err;
+    }
+  }
+
+  const store = await readLocalStore();
+  if (store.relatives.some((r) => r.email.toLowerCase() === normalizedEmail)) {
+    throw new DuplicateEmailError();
+  }
+
+  const created: RelativeRecord = {
+    ...input,
+    email: normalizedEmail,
+    id: store.nextRelativeId++,
+    registeredAt: new Date().toISOString(),
+  };
+  store.relatives.push(created);
+  await writeLocalStore(store);
+  return created;
+}
+
+export async function updateRelativePhotoByEmail(
+  email: string,
+  avatarUrl: string
+): Promise<RelativeRecord | null> {
+  const normalizedEmail = email.trim().toLowerCase();
+  const pool = getPool();
+
+  if (pool) {
+    await ensurePgSchema(pool);
+    const res = await pool.query(
+      `UPDATE relatives
+       SET avatar_url = $1
+       WHERE LOWER(email) = $2
+       RETURNING *`,
+      [avatarUrl, normalizedEmail]
+    );
+    if (res.rows.length === 0) return null;
+    return mapPgRowToRelative(res.rows[0]);
+  }
+
+  const store = await readLocalStore();
+  const target = store.relatives.find(
+    (r) => r.email.toLowerCase() === normalizedEmail
+  );
+  if (!target) return null;
+  target.avatarUrl = avatarUrl;
+  await writeLocalStore(store);
+  return target;
+}
+
+export async function checkDatabaseHealth(): Promise<{
+  ok: boolean;
+  driver: "postgresql" | "local-json-fallback";
+  timestamp: string;
+  details?: string;
+}> {
+  const pool = getPool();
+  if (pool) {
+    try {
+      await ensurePgSchema(pool);
+      await pool.query("SELECT 1");
+      return {
+        ok: true,
+        driver: "postgresql",
+        timestamp: new Date().toISOString(),
+      };
+    } catch (err: unknown) {
+      return {
+        ok: false,
+        driver: "postgresql",
+        timestamp: new Date().toISOString(),
+        details: err instanceof Error ? err.message : "Database check failed",
+      };
+    }
+  }
+
+  await readLocalStore();
+  return {
+    ok: true,
+    driver: "local-json-fallback",
+    timestamp: new Date().toISOString(),
+    details:
+      "Running with local JSON persistence (set DATABASE_URL to use PostgreSQL).",
+  };
+}

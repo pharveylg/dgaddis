@@ -1,0 +1,353 @@
+"use client";
+
+import React from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { getMonogram, SiteConfig } from "@/lib/family";
+import { useFamilyPasscode } from "@/components/PasscodeProvider";
+
+interface SiteChromeProps {
+  config: SiteConfig;
+  children: React.ReactNode;
+  hideBottomDock?: boolean;
+}
+
+export function SiteChrome({
+  config,
+  children,
+  hideBottomDock = false,
+}: SiteChromeProps) {
+  const pathname = usePathname();
+  const { enabled: passcodeEnabled, unlocked, openModal, lockSession } =
+    useFamilyPasscode();
+  const { family, founders, reunion } = config;
+  const monogram = getMonogram(
+    founders.patriarch.shortName,
+    founders.matriarch.shortName
+  );
+
+  const isEditRoute = pathname?.startsWith("/edit");
+
+  const navItems = [
+    {
+      label: "Branches",
+      desktopLabel: "Branches",
+      href: "/",
+      icon: "diversity_2",
+      active: pathname === "/",
+    },
+    {
+      label: "Tree",
+      desktopLabel: "Botanical Tree",
+      href: "/tree",
+      icon: "park",
+      active: pathname === "/tree",
+    },
+    {
+      label: "Gallery",
+      desktopLabel: "Gallery",
+      href: "/gallery",
+      icon: "photo_library",
+      active: pathname === "/gallery",
+    },
+    {
+      label: "Reunion",
+      desktopLabel: "Reunion",
+      href: "/reunion",
+      icon: "event",
+      active: pathname === "/reunion",
+      badge: reunion.status === "confirmed" ? "Confirmed" : "TBA",
+      badgeConfirmed: reunion.status === "confirmed",
+    },
+    {
+      label: "Records",
+      desktopLabel: "Directory",
+      href: "/family",
+      icon: "menu_book",
+      active: pathname === "/family" || pathname === "/register",
+    },
+  ];
+
+  return (
+    <div className="min-h-screen flex flex-col bg-background text-on-surface">
+      {/* ClanRoots Top Fixed App Bar — Responsive Mobile App Header -> Wide Desktop Navigation Bar */}
+      <header className="fixed top-0 inset-x-0 z-50 bg-surface/90 backdrop-blur-xl shadow-[0_1px_8px_rgba(42,29,21,0.06)] pt-safe border-b border-surface-variant/70">
+        <div className="mx-auto max-w-7xl h-16 px-margin lg:px-margin-desktop flex items-center justify-between gap-gutter">
+          {/* Left: Monogram Badge + Site Title & Founders Subtitle */}
+          <div className="flex items-center gap-space-sm min-w-0">
+            <Link
+              href="/"
+              className="w-10 h-10 rounded-xl bg-primary-container flex items-center justify-center flex-shrink-0 shadow-[0_2px_6px_rgba(24,59,49,0.18)] hover:opacity-95 transition"
+              title="Back to ClanRoots Home"
+            >
+              <span className="text-bronze-burnished font-headline-sm text-headline-sm italic leading-none select-none">
+                {monogram}
+              </span>
+            </Link>
+
+            <div className="flex flex-col min-w-0">
+              <div className="flex items-center gap-1.5">
+                <Link
+                  href="/"
+                  className="font-headline-sm text-headline-sm text-primary truncate leading-tight hover:underline decoration-bronze-burnished/60 underline-offset-2"
+                >
+                  {family.siteTitle}
+                </Link>
+                <Link
+                  href="/edit/family"
+                  title="Edit family title, motto & hero portrait"
+                  className="inline-flex items-center justify-center rounded-full p-0.5 text-secondary hover:bg-secondary-fixed/50 transition"
+                >
+                  <span className="material-symbols-outlined text-[14px]">
+                    edit
+                  </span>
+                </Link>
+              </div>
+              <Link
+                href="/edit/founders"
+                title="Click to edit Patriarch & Matriarch"
+                className="font-label-sm text-label-sm text-bark-muted uppercase tracking-wider truncate hover:text-primary transition"
+              >
+                {founders.patriarch.shortName} &amp;{" "}
+                {founders.matriarch.shortName} • {family.establishedYear}
+              </Link>
+            </div>
+          </div>
+
+          {/* Center Desktop Navigation Rail (Visible on lg+ screens where bottom mobile tab bar hides) */}
+          <nav
+            aria-label="Desktop Primary Navigation"
+            className="hidden lg:flex items-center gap-1 bg-surface-container-low p-1 rounded-full border border-surface-variant/70"
+          >
+            {navItems.map((item) => (
+              <Link
+                key={item.label}
+                href={item.href}
+                className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full font-label-md text-label-md transition-all ${
+                  item.active
+                    ? "bg-primary text-on-primary shadow-xs"
+                    : "text-on-surface-variant hover:text-primary hover:bg-surface-container-lowest"
+                }`}
+              >
+                <span
+                  className={`material-symbols-outlined text-[17px] ${
+                    item.active ? "material-symbols-filled" : ""
+                  }`}
+                >
+                  {item.icon}
+                </span>
+                <span>{item.desktopLabel}</span>
+                {item.badge && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.2 text-[9px] uppercase font-bold ${
+                      item.badgeConfirmed
+                        ? "bg-primary-fixed text-on-primary-fixed"
+                        : item.active
+                        ? "bg-secondary-fixed text-on-secondary-fixed"
+                        : "bg-secondary-fixed/80 text-on-secondary-fixed-variant"
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+              </Link>
+            ))}
+          </nav>
+
+          {/* Right Action Controls (Mobile Icon Targets + Desktop Quick CTA Buttons) */}
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+            <Link
+              href="/#search"
+              aria-label="Search Lineage"
+              title="Search Lineage"
+              className="w-10 h-10 rounded-full flex items-center justify-center text-on-surface-variant hover:text-primary hover:bg-surface-container active:scale-95 transition-all"
+            >
+              <span className="material-symbols-outlined text-[21px]">
+                search
+              </span>
+            </Link>
+
+            {/* Desktop Primary CTAs (replaces mobile floating bottom dock on lg+) */}
+            <Link
+              href="/register"
+              className="hidden lg:inline-flex items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-lowest px-3.5 py-2 font-label-md text-label-md text-primary shadow-xs hover:bg-surface-container transition"
+            >
+              <span className="material-symbols-outlined text-[16px] text-secondary">
+                how_to_reg
+              </span>
+              Register Household
+            </Link>
+
+            <Link
+              href="/edit/tree"
+              title="Add or edit people on the family tree"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-2 font-label-md text-label-md text-on-primary shadow-xs hover:bg-primary-container transition"
+            >
+              <span className="material-symbols-outlined text-[16px]">
+                person_add
+              </span>
+              <span className="hidden xl:inline">Add Relative</span>
+              <span className="xl:hidden">Tree Editor</span>
+            </Link>
+
+            {/* Mobile Tree Editor Icon */}
+            <Link
+              href="/edit/tree"
+              aria-label="Open Tree Editor"
+              title="Open Tree Editor"
+              className="sm:hidden w-10 h-10 rounded-full flex items-center justify-center text-on-surface-variant hover:text-primary hover:bg-surface-container active:scale-95 transition-all"
+            >
+              <span className="material-symbols-outlined text-[21px]">
+                filter_vintage
+              </span>
+            </Link>
+
+            <Link
+              href="/edit"
+              aria-label="Edit site details"
+              title="Option A — All Click-to-Edit Screens"
+              className={`w-9 h-9 rounded-full flex items-center justify-center shadow-sm transition ${
+                isEditRoute
+                  ? "bg-secondary text-on-secondary ring-2 ring-secondary-fixed"
+                  : "bg-primary-container text-bronze-burnished hover:bg-primary"
+              }`}
+            >
+              <span className="material-symbols-outlined text-[18px]">
+                tune
+              </span>
+            </Link>
+
+            {passcodeEnabled && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (unlocked) {
+                    lockSession();
+                  } else {
+                    openModal();
+                  }
+                }}
+                title={
+                  unlocked
+                    ? "Edits unlocked on this device — click to lock"
+                    : "Enter Family Passcode to unlock edits & uploads"
+                }
+                aria-label={
+                  unlocked ? "Edits unlocked (click to lock)" : "Unlock edits"
+                }
+                className={`w-9 h-9 rounded-full flex items-center justify-center border transition ${
+                  unlocked
+                    ? "border-primary/30 bg-primary-fixed/60 text-primary hover:bg-primary-fixed"
+                    : "border-outline-variant bg-surface-container-lowest text-bark-muted hover:text-primary hover:border-secondary"
+                }`}
+              >
+                <span className="material-symbols-outlined text-[17px]">
+                  {unlocked ? "lock_open" : "lock"}
+                </span>
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content Container — Bottom padding adapts cleanly between mobile tab bar & desktop */}
+      <main
+        className={`flex-1 flex flex-col relative w-full pt-16 bg-background ${
+          isEditRoute
+            ? "pb-28"
+            : hideBottomDock
+            ? "pb-12"
+            : "pb-24 lg:pb-12"
+        }`}
+      >
+        <div className="flex-1 flex flex-col w-full">{children}</div>
+
+        {/* Heritage Footer */}
+        <footer className="mt-12 border-t border-surface-variant bg-parchment-surface/70 px-margin lg:px-margin-desktop py-8">
+          <div className="mx-auto max-w-7xl flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
+            <div className="max-w-lg">
+              <Link
+                href="/edit/family"
+                title="Click to edit family identity"
+                className="inline-flex items-center gap-1.5 font-headline-sm text-headline-sm text-primary hover:underline decoration-bronze-burnished underline-offset-4"
+              >
+                {family.siteTitle} · The {family.surname} Clan
+                <span className="material-symbols-outlined text-[15px] text-secondary">
+                  edit
+                </span>
+              </Link>
+              <p className="font-label-sm text-label-sm uppercase tracking-wider text-bark-muted mt-0.5">
+                Est. {family.establishedYear} • {family.origin}
+              </p>
+              <Link
+                href="/edit/family"
+                title="Click to edit family motto"
+                className="mt-2 block font-body-sm text-body-sm italic text-bark-muted hover:text-primary transition"
+              >
+                “{family.motto}”{" "}
+                <span className="not-italic font-semibold text-secondary text-[11px] underline">
+                  Edit motto
+                </span>
+              </Link>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href="/edit"
+                className="inline-flex items-center gap-1.5 rounded-full bg-surface-container-lowest border border-outline-variant px-3.5 py-1.5 font-label-md text-label-md text-primary shadow-sm hover:bg-surface-container transition"
+              >
+                <span className="material-symbols-outlined text-[15px] text-secondary">
+                  edit_note
+                </span>
+                Edit site details
+              </Link>
+              <Link
+                href="/edit/reunion"
+                className="inline-flex items-center gap-1.5 rounded-full bg-surface-container-lowest border border-outline-variant px-3.5 py-1.5 font-label-md text-label-md text-bark-muted hover:text-primary transition"
+              >
+                Coordinator: {reunion.coordinatorName}
+              </Link>
+            </div>
+          </div>
+        </footer>
+      </main>
+
+      {/* Mobile & Tablet PWA Bottom Tab Navigation (`lg:hidden` so desktop uses the top rail without wasted bottom chrome) */}
+      {!isEditRoute && !hideBottomDock && (
+        <nav
+          aria-label="Mobile Bottom Tab Navigation"
+          className="lg:hidden fixed bottom-0 inset-x-0 z-40 pb-safe bg-surface/95 backdrop-blur-xl shadow-[0_-2px_12px_rgba(42,29,21,0.06)] border-t border-surface-variant/80"
+        >
+          <div className="mx-auto max-w-md grid grid-cols-5 items-center h-16 px-1">
+            {navItems.map((tab) => (
+              <Link
+                key={tab.label}
+                href={tab.href}
+                aria-current={tab.active ? "page" : undefined}
+                className={`relative flex flex-col items-center justify-center gap-0.5 h-12 rounded-xl transition-colors active:scale-95 ${
+                  tab.active
+                    ? "text-primary font-bold"
+                    : "text-on-surface-variant hover:text-primary"
+                }`}
+              >
+                <span
+                  className={`material-symbols-outlined text-[23px] ${
+                    tab.active ? "material-symbols-filled" : ""
+                  }`}
+                >
+                  {tab.icon}
+                </span>
+                <span className="font-label-sm text-label-sm leading-none">
+                  {tab.label}
+                </span>
+                {tab.badge && (
+                  <span className="absolute top-1 right-3 h-2 w-2 rounded-full bg-bronze-burnished" />
+                )}
+              </Link>
+            ))}
+          </div>
+        </nav>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,476 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  BRANCH_PALETTES,
+  BRANCH_ROMAN,
+  BranchSlug,
+  computeGenerationDepthMap,
+  FamilyTreeConfig,
+  formatGenerationDepth,
+  formatPersonYears,
+  getDisplayNickname,
+  TreePerson,
+  TreeUnion,
+} from "@/lib/family";
+import { Avatar } from "./Avatar";
+
+interface FamilyTreeExplorerProps {
+  tree: FamilyTreeConfig;
+  surname: string;
+  activeBranchFilter?: BranchSlug | "all";
+  onBranchFilterChange?: (branch: BranchSlug | "all") => void;
+  /**
+   * When provided (e.g. on the Home page), clicking a person opens their rich Profile Drawer/Modal.
+   * When omitted (e.g. inside /edit/tree preview), clicking jumps/highlights in the tree editor.
+   */
+  onPersonClick?: (personId: string) => void;
+}
+
+function PersonNodeCard({
+  person,
+  generationDepth,
+  highlightMatch,
+  onPersonClick,
+}: {
+  person: TreePerson;
+  generationDepth?: number;
+  highlightMatch?: boolean;
+  onPersonClick?: (personId: string) => void;
+}) {
+  const years = formatPersonYears(person.born, person.died);
+  const genLabel = formatGenerationDepth(generationDepth, true);
+
+  const inner = (
+    <>
+      <Avatar
+        name={person.fullName}
+        photoUrl={person.photoUrl}
+        branch={person.branch}
+        size="sm"
+      />
+      <div className="min-w-0 pr-4">
+        <div className="flex items-center gap-1.5">
+          <span
+            className={`rounded px-1.5 py-0.2 text-[9px] font-bold uppercase tracking-wider ${
+              generationDepth === 0
+                ? "bg-secondary-fixed text-on-secondary-fixed-variant"
+                : "bg-primary/10 text-primary"
+            }`}
+          >
+            {genLabel}
+          </span>
+          {person.socialHandle && (
+            <span
+              title={person.socialHandle}
+              className="text-[10px] text-secondary font-medium truncate max-w-[75px]"
+            >
+              {person.socialHandle}
+            </span>
+          )}
+        </div>
+        <p className="truncate font-headline-sm text-[14px] text-primary underline decoration-transparent group-hover:decoration-bronze-burnished underline-offset-2 transition mt-0.5">
+          {person.fullName}
+        </p>
+        <p
+          className={`text-[11px] truncate ${
+            years.isMuted
+              ? "italic text-secondary font-semibold"
+              : "text-bark-muted"
+          }`}
+        >
+          “{getDisplayNickname(person)}” · {years.text}
+        </p>
+      </div>
+      <span className="pointer-events-none absolute right-1.5 top-1.5 rounded-full bg-parchment-surface p-0.5 opacity-0 group-hover:opacity-100 transition">
+        <span className="material-symbols-outlined text-[13px] text-secondary">
+          {onPersonClick ? "Badge" : "edit"}
+        </span>
+      </span>
+    </>
+  );
+
+  const cardClassName = `group relative flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
+    highlightMatch
+      ? "border-bronze-burnished bg-secondary-fixed/40 ring-2 ring-bronze-burnished/40"
+      : "border-branch-connector/80 bg-surface-container-lowest hover:border-secondary"
+  }`;
+
+  if (onPersonClick) {
+    return (
+      <button
+        type="button"
+        onClick={() => onPersonClick(person.id)}
+        title={`View ${person.fullName}'s profile, spouse, children & notes`}
+        className={cardClassName}
+      >
+        {inner}
+      </button>
+    );
+  }
+
+  return (
+    <Link
+      href={`/edit/tree?person=${encodeURIComponent(person.id)}`}
+      title={`Click to edit ${person.fullName}`}
+      className={cardClassName}
+    >
+      {inner}
+    </Link>
+  );
+}
+
+export function FamilyTreeExplorer({
+  tree,
+  surname,
+  activeBranchFilter: controlledFilter,
+  onBranchFilterChange,
+  onPersonClick,
+}: FamilyTreeExplorerProps) {
+  const [internalFilter, setInternalFilter] = useState<BranchSlug | "all">("all");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const activeFilter = controlledFilter ?? internalFilter;
+  const setFilter = (next: BranchSlug | "all") => {
+    setInternalFilter(next);
+    onBranchFilterChange?.(next);
+  };
+
+  const peopleById = useMemo(() => {
+    const map = new Map<string, TreePerson>();
+    for (const p of tree.people) {
+      map.set(p.id, p);
+    }
+    return map;
+  }, [tree.people]);
+
+  const depthMap = useMemo(() => computeGenerationDepthMap(tree), [tree]);
+
+  const unionsByPrimaryParent = useMemo(() => {
+    const map = new Map<string, TreeUnion[]>();
+    for (const u of tree.unions) {
+      if (u.personAId) {
+        map.set(u.personAId, [...(map.get(u.personAId) || []), u]);
+      }
+      if (u.personBId) {
+        map.set(u.personBId, [...(map.get(u.personBId) || []), u]);
+      }
+    }
+    return map;
+  }, [tree.unions]);
+
+  const rootUnion = useMemo(
+    () =>
+      tree.unions.find((u) => u.id === tree.rootUnionId) ||
+      tree.unions[0] ||
+      null,
+    [tree.unions, tree.rootUnionId]
+  );
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+
+  function matchesSearch(p: TreePerson | undefined): boolean {
+    if (!p || !normalizedQuery) return false;
+    return (
+      p.fullName.toLowerCase().includes(normalizedQuery) ||
+      p.born.includes(normalizedQuery) ||
+      p.died.includes(normalizedQuery) ||
+      (p.socialHandle || "").toLowerCase().includes(normalizedQuery)
+    );
+  }
+
+  function subtreeMatchesBranch(
+    union: TreeUnion,
+    targetBranch: BranchSlug,
+    visited: Set<string>
+  ): boolean {
+    if (visited.has(union.id)) return false;
+    visited.add(union.id);
+    const pA = peopleById.get(union.personAId);
+    const pB = union.personBId ? peopleById.get(union.personBId) : undefined;
+    if (pA?.branch === targetBranch || pB?.branch === targetBranch) return true;
+    for (const cid of union.childrenIds) {
+      const child = peopleById.get(cid);
+      if (child?.branch === targetBranch) return true;
+      const childUnions = unionsByPrimaryParent.get(cid) || [];
+      for (const cu of childUnions) {
+        if (subtreeMatchesBranch(cu, targetBranch, visited)) return true;
+      }
+    }
+    return false;
+  }
+
+  const renderedUnionIds = new Set<string>();
+  const renderedPersonIds = new Set<string>();
+
+  function renderUnionTree(union: TreeUnion, depth: number): React.ReactNode {
+    if (renderedUnionIds.has(union.id) || depth > 8) return null;
+    renderedUnionIds.add(union.id);
+
+    const personA = peopleById.get(union.personAId);
+    if (!personA) return null;
+    const personB = union.personBId ? peopleById.get(union.personBId) : undefined;
+
+    renderedPersonIds.add(personA.id);
+    if (personB) renderedPersonIds.add(personB.id);
+
+    const visibleChildrenIds = union.childrenIds.filter((cid) => {
+      if (!peopleById.has(cid)) return false;
+      if (activeFilter === "all" || depth > 0) return true;
+      const child = peopleById.get(cid)!;
+      if (child.branch === activeFilter) return true;
+      const childUnions = unionsByPrimaryParent.get(cid) || [];
+      return childUnions.some((cu) =>
+        subtreeMatchesBranch(cu, activeFilter, new Set())
+      );
+    });
+
+    const hasSecondPartner = Boolean(personB);
+    const hasMarriedYear = Boolean(union.marriedYear && union.marriedYear.trim());
+
+    return (
+      <div key={union.id} className="flex flex-col items-center">
+        {/* Couple / Parent Row */}
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <PersonNodeCard
+            person={personA}
+            generationDepth={depth}
+            highlightMatch={matchesSearch(personA)}
+            onPersonClick={onPersonClick}
+          />
+
+          {hasSecondPartner && (
+            <>
+              {hasMarriedYear ? (
+                <Link
+                  href={`/edit/tree?union=${encodeURIComponent(union.id)}`}
+                  title="Click to edit couple & marriage year"
+                  className="inline-flex items-center gap-1 rounded-full border border-secondary-container bg-secondary-fixed px-2.5 py-0.5 text-[11px] font-bold text-on-secondary-fixed-variant shadow-xs hover:bg-secondary-container transition"
+                >
+                  m. {union.marriedYear}
+                </Link>
+              ) : (
+                <Link
+                  href={`/edit/tree?union=${encodeURIComponent(union.id)}`}
+                  title="Unmarried partners — click to edit union or add marriage year"
+                  className="inline-flex items-center rounded-full border border-dashed border-branch-connector bg-parchment-canvas px-2.5 py-0.5 font-serif text-[11px] italic text-bark-muted hover:border-secondary hover:text-secondary transition"
+                >
+                  partner
+                </Link>
+              )}
+
+              {personB && (
+                <PersonNodeCard
+                  person={personB}
+                  generationDepth={depth}
+                  highlightMatch={matchesSearch(personB)}
+                  onPersonClick={onPersonClick}
+                />
+              )}
+            </>
+          )}
+        </div>
+
+        {/* Children Connector & Subtrees */}
+        {visibleChildrenIds.length > 0 && (
+          <div className="flex flex-col items-center w-full">
+            <div className="h-5 w-0.5 bg-branch-connector" />
+            <div className="relative flex flex-wrap lg:flex-nowrap items-start justify-center gap-5 pt-4 border-t-2 border-branch-connector px-2">
+              {visibleChildrenIds.map((childId) => {
+                const child = peopleById.get(childId);
+                if (!child) return null;
+                renderedPersonIds.add(child.id);
+
+                const childUnions = (
+                  unionsByPrimaryParent.get(child.id) || []
+                ).filter((cu) => !renderedUnionIds.has(cu.id));
+
+                if (childUnions.length > 0) {
+                  return (
+                    <div
+                      key={child.id}
+                      className="flex flex-col items-center gap-4"
+                    >
+                      {childUnions.map((cu) => renderUnionTree(cu, depth + 1))}
+                    </div>
+                  );
+                }
+
+                return (
+                  <div key={child.id} className="flex flex-col items-center">
+                    <PersonNodeCard
+                      person={child}
+                      generationDepth={depth + 1}
+                      highlightMatch={matchesSearch(child)}
+                      onPersonClick={onPersonClick}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const treeContent = rootUnion ? renderUnionTree(rootUnion, 0) : null;
+
+  const unattachedPeople = tree.people.filter(
+    (p) =>
+      !renderedPersonIds.has(p.id) &&
+      (activeFilter === "all" || p.branch === activeFilter)
+  );
+
+  return (
+    <div className="rounded-2xl border border-branch-connector/70 bg-parchment-canvas p-4 sm:p-6 shadow-sm">
+      {/* Canvas Header */}
+      <div className="flex flex-col gap-3 border-b border-branch-connector/60 pb-4 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+          <div className="flex items-center gap-1.5">
+            <span className="material-symbols-outlined text-[16px] text-secondary">
+              account_tree
+            </span>
+            <span className="font-label-sm text-label-sm uppercase tracking-wider text-secondary">
+              {onPersonClick
+                ? "Full Lineage Canvas · Tap Any Member for Profile, Spouse, Socials & Notes"
+                : "Full Lineage Canvas · Root / Progenitor → 1st Gen → 2nd Gen → 3rd Gen"}
+            </span>
+          </div>
+          <h3 className="mt-0.5 font-headline-md text-headline-md text-primary">
+            The Expanded {surname} Tree
+          </h3>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <span className="material-symbols-outlined pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[16px] text-bark-muted">
+              search
+            </span>
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Find name or @handle…"
+              className="w-40 sm:w-48 rounded-full border border-outline-variant bg-surface-container-lowest pl-8 pr-3 py-1.5 text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
+            />
+          </div>
+
+          <Link
+            href="/edit/tree"
+            className="inline-flex items-center gap-1 rounded-full border border-outline-variant bg-surface-container-lowest px-3 py-1.5 font-label-md text-label-md text-primary hover:bg-surface-container transition"
+          >
+            Edit tree structure →
+          </Link>
+
+          <Link
+            href="/edit/tree"
+            className="inline-flex items-center gap-1 rounded-full bg-primary px-3.5 py-1.5 font-label-md text-label-md text-on-primary shadow-xs hover:bg-primary-container transition"
+          >
+            <span className="material-symbols-outlined text-[15px]">add</span>
+            Add a person
+          </Link>
+        </div>
+      </div>
+
+      {/* Branch Filter Pills */}
+      <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setFilter("all")}
+            className={`rounded-full px-3 py-1 font-label-md text-label-md transition ${
+              activeFilter === "all"
+                ? "bg-primary text-on-primary shadow-xs"
+                : "bg-surface-container-lowest border border-outline-variant text-on-surface-variant hover:bg-surface-container"
+            }`}
+          >
+            All Lineages ({tree.people.length})
+          </button>
+          {(["daniel", "miriam", "caleb", "grace"] as BranchSlug[]).map(
+            (slug) => {
+              const active = activeFilter === slug;
+              const pal = BRANCH_PALETTES[slug];
+              return (
+                <button
+                  key={slug}
+                  type="button"
+                  onClick={() => setFilter(active ? "all" : slug)}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-label-md text-label-md transition ${
+                    active
+                      ? "bg-secondary text-on-secondary border-secondary shadow-xs"
+                      : "border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:bg-surface-container"
+                  }`}
+                >
+                  <span
+                    className="h-2 w-2 rounded-full"
+                    style={{
+                      backgroundColor: active ? "#ffddae" : pal.accentHex,
+                    }}
+                  />
+                  1st Gen · {BRANCH_ROMAN[slug]}
+                </button>
+              );
+            }
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 text-[11px] text-bark-muted">
+          <span className="inline-flex items-center gap-1">
+            <span className="rounded bg-secondary-fixed px-1.5 py-0.2 text-[9px] font-bold uppercase text-on-secondary-fixed-variant">
+              Root
+            </span>
+            Progenitor
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="rounded bg-primary/10 px-1.5 py-0.2 text-[9px] font-bold uppercase text-primary">
+              1st Gen
+            </span>
+            Progenitors&apos; children
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="rounded-full bg-secondary-fixed px-2 py-0.2 font-bold text-on-secondary-fixed-variant">
+              m. 1928
+            </span>
+            married
+          </span>
+        </div>
+      </div>
+
+      {/* Scrollable Tree Canvas */}
+      <div className="mt-6 overflow-x-auto pb-3">
+        <div className="min-w-fit mx-auto flex justify-center px-2">
+          {treeContent || (
+            <div className="py-10 text-center text-sm text-bark-muted">
+              No Root / Progenitor union selected yet.{" "}
+              <Link href="/edit/tree" className="text-primary underline">
+                Open the tree editor
+              </Link>{" "}
+              to choose the progenitors.
+            </div>
+          )}
+        </div>
+      </div>
+
+      {unattachedPeople.length > 0 && (
+        <div className="mt-5 border-t border-dashed border-branch-connector pt-4">
+          <p className="font-label-sm text-label-sm uppercase tracking-wider text-bark-muted mb-2.5">
+            Unattached Kin (Tap to View Profile or Attach to a Couple)
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {unattachedPeople.map((person) => (
+              <PersonNodeCard
+                key={person.id}
+                person={person}
+                generationDepth={depthMap.get(person.id)}
+                highlightMatch={matchesSearch(person)}
+                onPersonClick={onPersonClick}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

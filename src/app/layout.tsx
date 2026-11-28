@@ -1,0 +1,59 @@
+import type { Metadata, Viewport } from "next";
+import "./globals.css";
+import { getSiteConfig } from "@/lib/db";
+import { PwaProvider } from "@/components/PwaProvider";
+import { PasscodeProvider } from "@/components/PasscodeProvider";
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#00251c",
+};
+
+export async function generateMetadata(): Promise<Metadata> {
+  const config = await getSiteConfig();
+  return {
+    title: {
+      default: `${config.family.siteTitle} · ${config.family.surname} Lineage & Branches`,
+      template: `%s · ${config.family.siteTitle}`,
+    },
+    description: `${config.family.siteTitle} (${config.family.origin}) — ${config.family.generationsCount} living generations, interactive family branches, household directory and reunion updates.`,
+    manifest: "/manifest.webmanifest",
+    appleWebApp: {
+      capable: true,
+      statusBarStyle: "default",
+      title: config.family.siteTitle,
+    },
+    formatDetection: {
+      telephone: false,
+    },
+  };
+}
+
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <html lang="en" className="h-full">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link
+          rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossOrigin="anonymous"
+        />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap"
+          rel="stylesheet"
+        />
+      </head>
+      <body className="bg-background font-body-md text-body-md text-on-surface flex flex-col min-h-full antialiased selection:bg-secondary-fixed">
+        <PwaProvider />
+        <PasscodeProvider>{children}</PasscodeProvider>
+      </body>
+    </html>
+  );
+}
