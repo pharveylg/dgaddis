@@ -1430,7 +1430,7 @@ export function HomeLineageExperience({
         </section>
       )}
 
-      {/* Full Interactive Lineage Tree Canvas (Botanical Tree w/ Avatars + Nicknames + Years OR Detailed Cards) */}
+      {/* Full Interactive Lineage Canvas (Family Map w/ Avatars + Nicknames + Years, OR the Chart) */}
       <section id="canvas" className="mb-space-xl scroll-mt-20 space-y-3 min-w-0">
         {/* Post-Save Next-Steps Guide Banner (After Adding or Updating a Member) */}
         {activeGuideStep === "member_saved" && (
@@ -1529,7 +1529,7 @@ export function HomeLineageExperience({
                       <strong>+ Add Child</strong> directly under them.
                     </li>
                     <li>
-                      Switch between <strong>Mobile / Cards</strong> (easiest
+                      Switch between <strong>Chart</strong> (easiest
                       reading on phones) and{" "}
                       <strong>View Full Tree (Fit to Screen)</strong> anytime.
                     </li>
@@ -1582,8 +1582,8 @@ export function HomeLineageExperience({
               Full Family Tree View
             </h2>
             <p className="text-xs text-bark-muted">
-              Defaults to mobile-friendly view on phones — switch anytime between
-              Detailed Cards and the Botanical Tree, or{" "}
+              Defaults to the Chart on phones — switch anytime between
+              the Chart and the Family Map, or{" "}
               <Link href="/tree" className="font-semibold text-secondary underline">
                 open the dedicated full-screen tree
               </Link>
@@ -1623,7 +1623,7 @@ export function HomeLineageExperience({
                 <span className="material-symbols-outlined text-[15px]">
                   view_agenda
                 </span>
-                Mobile / Cards
+                Chart
               </button>
               <button
                 type="button"
@@ -1640,7 +1640,7 @@ export function HomeLineageExperience({
                 <span className="material-symbols-outlined text-[15px]">
                   park
                 </span>
-                Botanical Tree
+                Family Map
               </button>
             </div>
           </div>

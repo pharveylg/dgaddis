@@ -318,7 +318,7 @@ export function GalleryClient({
               <span className="material-symbols-outlined text-[17px] text-secondary">
                 park
               </span>
-              Botanical Tree
+              Family Map
             </Link>
             <button
               type="button"
@@ -863,7 +863,7 @@ export function GalleryClient({
                   </p>
                   <p className="text-xs text-bark-muted">
                     Select any family member to immediately set this gallery
-                    photo as their avatar on the Botanical Tree and profiles.
+                    photo as their avatar on the Family Map and profiles.
                   </p>
                 </div>
 

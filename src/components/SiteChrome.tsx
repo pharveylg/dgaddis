@@ -103,7 +103,7 @@ export function SiteChrome({
     },
     {
       label: "Tree",
-      desktopLabel: "Botanical Tree",
+      desktopLabel: "Family Map",
       href: "/tree",
       icon: "park",
       active: pathname === "/tree",

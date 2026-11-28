@@ -979,7 +979,7 @@ export function PersonProfileModal({
 
                 <div>
                   <label className="block text-[11px] font-bold uppercase text-bark-muted mb-1">
-                    Nickname (Shown on Botanical Tree)
+                    Nickname (Shown on Family Map)
                   </label>
                   <input
                     type="text"

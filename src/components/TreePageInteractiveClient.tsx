@@ -41,7 +41,7 @@ export function TreePageInteractiveClient({
   const [fitTreeKey, setFitTreeKey] = useState(0);
   const userToggledViewRef = useRef(false);
 
-  // Default to mobile-fitted Cards view on phones (< 768px) unless user explicitly picks Botanical
+  // Default to the fitted Chart view on phones (< 768px) unless the user picks the Family Map
   useEffect(() => {
     if (userToggledViewRef.current) return;
     if (typeof window !== "undefined" && window.innerWidth < 768) {
@@ -106,7 +106,7 @@ export function TreePageInteractiveClient({
             {formatFamilyName(surname, { article: true })} Tree
           </h1>
           <p className="text-sm text-bark-muted mt-1 max-w-2xl">
-            Automatically defaults to Mobile Cards on phones and Botanical Tree
+            Automatically defaults to the Chart on phones and the Family Map
             on wider screens — tap either toggle anytime, or tap any relative to
             inspect or edit their profile.
           </p>
@@ -165,7 +165,7 @@ export function TreePageInteractiveClient({
               <span className="material-symbols-outlined text-[16px]">
                 view_agenda
               </span>
-              Mobile / Cards
+              Chart
             </button>
             <button
               type="button"
@@ -182,7 +182,7 @@ export function TreePageInteractiveClient({
               <span className="material-symbols-outlined text-[16px]">
                 park
               </span>
-              Botanical Tree
+              Family Map
             </button>
           </div>
         </div>
