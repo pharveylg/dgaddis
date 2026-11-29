@@ -32,9 +32,9 @@ const ok = (name, cond, detail = "") => {
   }
 };
 
-const get = async (path, cookie) => {
+const get = async (path, referer) => {
   const res = await fetch(`${BASE}${path}`, {
-    headers: cookie ? { cookie } : {},
+    headers: referer ? { referer } : {},
     redirect: "manual",
   });
   const text = await res.text();
@@ -63,10 +63,10 @@ const put = async (path, body, cookie) => {
   return { status: res.status, text, json };
 };
 
-const post = async (path, body, cookie) => {
+const post = async (path, body, referer) => {
   const res = await fetch(`${BASE}${path}`, {
     method: "POST",
-    headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+    headers: { "content-type": "application/json", ...(referer ? { referer } : {}) },
     body: JSON.stringify(body),
   });
   const text = await res.text();
@@ -90,8 +90,10 @@ const main = async () => {
   // sample data has no opinion and no switch.
   const TEST_CLAN = process.env.TEST_CLAN || "santos";
   const PASSCODE = process.env.TEST_CLAN_PASSCODE || "santos1975";
+  // Clans are addressed by PATH now; a cookie would be ignored (and cleared).
   const CLAN_COOKIE = `clanroots_active_clan=${TEST_CLAN}`;
-  const auth = { "x-family-passcode": PASSCODE, cookie: CLAN_COOKIE };
+  const REFERER = `${BASE}/c/${TEST_CLAN}/edit`;
+  const auth = { "x-family-passcode": PASSCODE, referer: REFERER };
   const putAuth = async (path, body) => {
     const res = await fetch(`${BASE}${path}`, {
       method: "PUT",
@@ -167,13 +169,13 @@ const main = async () => {
   );
 
   // ── 2. a link is a request, not a fact ─────────────────────────────────
-  const links0 = await get("/api/clan-map/links", CLAN_COOKIE);
+  const links0 = await get("/api/clan-map/links", REFERER);
   ok("the owner can read their own links", links0.status === 200);
 
   const confirmNothing = await post("/api/clan-map/links", {
     id: "does-not-exist",
     accept: true,
-  }, CLAN_COOKIE);
+  }, REFERER);
   ok(
     "answering a link that does not exist fails cleanly",
     confirmNothing.status === 401 || confirmNothing.status === 404,
@@ -231,7 +233,7 @@ const main = async () => {
   });
 
   if (process.env.CLAN_MAP_EXPECT_SECOND_CLAN === "1") {
-    const bell = await get("/api/clan-map/notifications", CLAN_COOKIE);
+    const bell = await get("/api/clan-map/notifications", REFERER);
     ok(
       "the bell answers with a count",
       bell.status === 200 && typeof bell.json?.pending === "number",

@@ -1,8 +1,8 @@
 import React from "react";
-import { getActiveClanSlugFromCookies } from "@/lib/db";
+import { headers } from "next/headers";
+import { CLAN_HEADER, isDemoSlug, toStorageSlug } from "@/lib/demo-clan";
 import { SiteChrome } from "@/components/SiteChrome";
 import { DemoReadOnlyNotice } from "@/components/DemoReadOnlyNotice";
-import { DEMO_CLAN_SLUG } from "@/lib/demo-clan";
 
 export const dynamic = "force-dynamic";
 
@@ -23,9 +23,12 @@ export default async function EditLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const slug = await getActiveClanSlugFromCookies();
+  // The middleware resolved the address (/c/<slug>/edit) into a header. Reading
+  // it here — rather than a cookie — means the edit gate and the pages it guards
+  // always agree on which clan this is.
+  const slug = toStorageSlug((await headers()).get(CLAN_HEADER));
 
-  if (slug === DEMO_CLAN_SLUG || slug === "default") {
+  if (isDemoSlug(slug)) {
     const { getSiteConfig } = await import("@/lib/db");
     const config = await getSiteConfig();
     return (

@@ -1,15 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { ACTIVE_CLAN_COOKIE } from "@/lib/db";
 import { normalizeClanSlug } from "@/lib/family";
 import { requireWritePasscode } from "@/lib/passcode";
 import { getPublication, setPublication } from "@/lib/clan-map";
+import { clanSlugFromRequest } from "@/lib/demo-clan";
 
 export const dynamic = "force-dynamic";
 
 /** GET /api/clan-map/publication — the owner's own row, drafts included. */
 export async function GET(req: NextRequest) {
-  const slug = normalizeClanSlug(req.cookies.get(ACTIVE_CLAN_COOKIE)?.value);
+  const resolved = normalizeClanSlug(clanSlugFromRequest(req));
+
+  const slug = normalizeClanSlug(resolved);
   const pub = await getPublication(slug);
   return NextResponse.json({ ok: true, publication: pub });
 }
@@ -21,11 +23,13 @@ export async function GET(req: NextRequest) {
  * other mutating clan route uses.
  */
 export async function PUT(req: NextRequest) {
+  const resolved = normalizeClanSlug(clanSlugFromRequest(req));
+
   const denied = await requireWritePasscode(req);
   if (denied) return denied;
 
   try {
-    const slug = normalizeClanSlug(req.cookies.get(ACTIVE_CLAN_COOKIE)?.value);
+    const slug = normalizeClanSlug(resolved);
     const body = (await req.json().catch(() => ({}))) as {
       published?: boolean;
       displayName?: string;

@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ACTIVE_CLAN_COOKIE } from "@/lib/db";
 import { normalizeClanSlug } from "@/lib/family";
 import {
   getClanExpectedVerifier,
@@ -7,12 +6,15 @@ import {
   isSessionUnlocked,
   verifySubmittedClanPasscode,
 } from "@/lib/passcode";
+import { clanSlugFromRequest } from "@/lib/demo-clan";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
+  const resolved = normalizeClanSlug(clanSlugFromRequest(req));
+
   const activeSlug = normalizeClanSlug(
-    req.cookies.get(ACTIVE_CLAN_COOKIE)?.value
+    resolved
   );
   const expected = await getClanExpectedVerifier(activeSlug);
   const unlocked = await isSessionUnlocked(activeSlug);
@@ -25,9 +27,11 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const resolved = normalizeClanSlug(clanSlugFromRequest(req));
+
   try {
     const activeSlug = normalizeClanSlug(
-      req.cookies.get(ACTIVE_CLAN_COOKIE)?.value
+      resolved
     );
     const expected = await getClanExpectedVerifier(activeSlug);
     if (!expected.enabled) {
@@ -90,8 +94,10 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const resolved = normalizeClanSlug(clanSlugFromRequest(req));
+
   const activeSlug = normalizeClanSlug(
-    req.cookies.get(ACTIVE_CLAN_COOKIE)?.value
+    resolved
   );
   const expected = await getClanExpectedVerifier(activeSlug);
   const cookieName = getClanPasscodeCookieName(activeSlug);

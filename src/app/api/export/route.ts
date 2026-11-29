@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ACTIVE_CLAN_COOKIE, getSiteConfig, listRelatives } from "@/lib/db";
+import { getSiteConfig, listRelatives } from "@/lib/db";
 import {
   computeGenerationDepthMap,
   formatClanName,
@@ -9,6 +9,7 @@ import {
   sortPeopleChronologically,
   TreePerson,
 } from "@/lib/family";
+import { clanSlugFromRequest } from "@/lib/demo-clan";
 
 export const dynamic = "force-dynamic";
 
@@ -25,9 +26,11 @@ function toCsvRow(cols: unknown[]): string {
 }
 
 export async function GET(req: NextRequest) {
+  const resolved = normalizeClanSlug(clanSlugFromRequest(req));
+
   try {
     const activeSlug = normalizeClanSlug(
-      req.cookies.get(ACTIVE_CLAN_COOKIE)?.value
+      resolved
     );
     const dataset = (req.nextUrl.searchParams.get("dataset") || "members")
       .trim()

@@ -14,6 +14,7 @@ import {
   getClanPasscodeCookieName,
   verifySubmittedClanPasscode,
 } from "@/lib/passcode";
+import { clanSlugFromRequest } from "@/lib/demo-clan";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +43,8 @@ function revalidateAll() {
  * - With `q`: searches unlisted clans matching exact owner email or exact clan slug/code.
  */
 export async function GET(req: NextRequest) {
+  const resolved = normalizeClanSlug(clanSlugFromRequest(req));
+
   try {
     const q =
       req.nextUrl.searchParams.get("q")?.trim() ||
@@ -49,7 +52,7 @@ export async function GET(req: NextRequest) {
       req.nextUrl.searchParams.get("slug")?.trim() ||
       "";
     const activeSlug = normalizeClanSlug(
-      req.cookies.get(ACTIVE_CLAN_COOKIE)?.value
+      resolved
     );
     const activeCfg = await getSiteConfig(activeSlug);
 
@@ -101,6 +104,8 @@ export async function GET(req: NextRequest) {
  * switches the active clan cookie to the new clan, and sets the 30-day unlock cookie immediately!
  */
 export async function POST(req: NextRequest) {
+  const resolved = normalizeClanSlug(clanSlugFromRequest(req));
+
   try {
     const body = await req.json();
     const surname = String(body.surname || "").trim();
@@ -204,6 +209,8 @@ export async function POST(req: NextRequest) {
  * Switches the active clan (`{ action: "switch", slug }`).
  */
 export async function PUT(req: NextRequest) {
+  const resolved = normalizeClanSlug(clanSlugFromRequest(req));
+
   try {
     const body = await req.json();
     const targetSlug = normalizeClanSlug(String(body.slug || "default"));
@@ -258,10 +265,12 @@ export async function PUT(req: NextRequest) {
  * Self-service passcode update by verifying registered `ownerEmail` + `currentPasscode` -> `newPasscode`.
  */
 export async function PATCH(req: NextRequest) {
+  const resolved = normalizeClanSlug(clanSlugFromRequest(req));
+
   try {
     const body = await req.json();
     const activeSlug = normalizeClanSlug(
-      body.slug || req.cookies.get(ACTIVE_CLAN_COOKIE)?.value
+      body.slug || resolved
     );
 
     if (activeSlug === "default") {

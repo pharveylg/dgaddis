@@ -1,0 +1,129 @@
+#!/usr/bin/env node
+/**
+ * ── the site's address book ─────────────────────────────────────────────────
+ *
+ * The contract, in the user's words:
+ *
+ *   clanroots.vercel.app            shows the demo, read-only Dela Cruz family
+ *   clanroots.vercel.app/c/dgaddis  takes you to the real one
+ *
+ * Three claims are load-bearing and each is easy to break:
+ *
+ *   1. The root is ALWAYS the demo. Not "the last clan you looked at" — a
+ *      lapsed visitor must never land inside somebody's family.
+ *   2. A clan keeps its address. /c/dgaddis/tree is the clan's tree, not the
+ *      demo's tree reached by a detour.
+ *   3. Which clan a WRITE belongs to is decided the same way as which clan a
+ *      READ shows. When those two disagree the result is either a broken edit
+ *      or a cross-clan leak; this suite exists to keep them in step.
+ *
+ * Usage: node scripts/addressing-check.mjs [http://127.0.0.1:3000]
+ */
+const BASE = process.argv[2] || "http://127.0.0.1:3000";
+let pass = 0, fail = 0;
+const ok = (name, cond, detail = "") => {
+  if (cond) { pass++; console.log(`  ok   ${name}${detail ? ` — ${detail}` : ""}`); }
+  else { fail++; console.log(`  FAIL ${name}${detail ? ` — ${detail}` : ""}`); }
+};
+
+const title = async (path) => {
+  const res = await fetch(`${BASE}${path}`, { redirect: "manual" });
+  const html = await res.text();
+  const m = /<title>(.*?)<\/title>/.exec(html);
+  return { status: res.status, title: m ? m[1] : "", html };
+};
+
+const main = async () => {
+  console.log(`\nAddressing checks against ${BASE}\n`);
+  const DEMO_PW = process.env.FAMILY_PASSCODE || "delacruz1928";
+  const REAL = process.env.TEST_CLAN || "santos";
+  const REAL_PW = process.env.TEST_CLAN_PASSCODE || "santos1975";
+
+  // ── 1. every address arrives somewhere real, never via a detour ────────
+  console.log("first, the addresses never bounce you to a different one");
+  for (const p of ["/", `/c/${REAL}`, `/c/${REAL}/tree`, "/tree"]) {
+    const res = await fetch(`${BASE}${p}`, { redirect: "manual" });
+    ok(`${p} answers in place (no redirect)`, res.status === 200, `status ${res.status}`);
+  }
+
+  // ── 2. the root is the demo, and DEMO is read-only ─────────────────────
+  const root = await title("/");
+  const real = await title(`/c/${REAL}`);
+  ok("the root does not show the real clan", !root.title.includes("Santos"));
+  ok(
+    "the root is NOT the real clan",
+    real.title.includes("Santos") && !root.title.includes("Santos"),
+    `root: "${root.title.slice(0, 24)}…"`
+  );
+
+  // ── 3. a clan keeps its sub-pages ──────────────────────────────────────
+  for (const sub of ["/tree", "/gallery", "/family"]) {
+    const page = await title(`/c/${REAL}${sub}`);
+    ok(
+      `/c/${REAL}${sub} still belongs to ${REAL}`,
+      page.title.includes("Santos"),
+      `"${page.title.slice(0, 30)}…"`
+    );
+  }
+
+  // ── 4. /c/demo and unknown slugs are the demo, not a 404 and not a clan ─
+  for (const p of ["/c/demo", "/c/nonsense-xyz", "/c/default"]) {
+    const page = await title(p);
+    ok(`${p} falls back to the demo`, page.status === 200 && !page.title.includes("Santos"));
+  }
+
+  // ── 5. NOTHING remembers a clan across requests ────────────────────────
+  //     The old scheme set a 90-day cookie; a browser from that era still has
+  //     one. It must change nothing about which clan you see, AND it must be
+  //     cleared, or the ambiguity survives in the browser forever.
+  const stale = await fetch(`${BASE}/`, {
+    headers: { cookie: `clanroots_active_clan=${REAL}` },
+  });
+  const staleHtml = await stale.text();
+  const staleTitle = /<title>(.*?)<\/title>/.exec(staleHtml)?.[1] ?? "";
+  ok(
+    "a stale clan cookie does not change which clan / shows",
+    !staleTitle.includes("Santos"),
+    `"${staleTitle.slice(0, 30)}…"`
+  );
+  ok(
+    "and that stale cookie is deleted",
+    /clanroots_active_clan=;/.test(stale.headers.get("set-cookie") || ""),
+    (stale.headers.get("set-cookie") || "(none)").slice(0, 40)
+  );
+
+  // ── 6. writes follow the same clan as the page ─────────────────────────
+  console.log("\nthen, that a write lands where the page said it would");
+  const writeAs = async (referer, passcode) => {
+    const res = await fetch(`${BASE}/api/clan-map/publication`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", referer, "x-family-passcode": passcode },
+      body: JSON.stringify({ published: false }),
+    });
+    return { status: res.status, json: await res.json().catch(() => null) };
+  };
+
+  const demoWrite = await writeAs(`${BASE}/edit`, DEMO_PW);
+  ok("a write from the demo is refused", demoWrite.json?.code === "DEMO_READ_ONLY", demoWrite.json?.code || "");
+
+  const realWrite = await writeAs(`${BASE}/c/${REAL}/edit`, REAL_PW);
+  ok("a write from a clan page is allowed", realWrite.status === 200 && realWrite.json?.ok === true, `status ${realWrite.status}`);
+
+  // ── 7. one family's passcode never opens another family ────────────────
+  //     This used to be a "master override": FAMILY_PASSCODE was accepted by
+  //     every clan. Verified exploitable — it wiped a different clan's roster.
+  const crossClan = await writeAs(`${BASE}/c/${REAL}/edit`, DEMO_PW);
+  ok(
+    "the primary passcode cannot edit another family's clan",
+    crossClan.json?.code === "PASSCODE_REQUIRED" || crossClan.status === 401 || crossClan.status === 403,
+    crossClan.json?.code || `status ${crossClan.status}`
+  );
+
+  console.log(`\n${pass} passed, ${fail} failed\n`);
+  process.exit(fail ? 1 : 0);
+};
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

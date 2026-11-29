@@ -15,6 +15,8 @@ import { PersonProfileModal } from "./PersonProfileModal";
 import { SmartRelativeModal } from "./SmartRelativeModal";
 
 interface TreePageInteractiveClientProps {
+  /** The demo is read-only; it shows no editors. */
+  readOnly?: boolean;
   initialTree: FamilyTreeConfig;
   branches: Record<BranchSlug, BranchConfig>;
   gallery?: GalleryPhoto[];
@@ -30,6 +32,7 @@ export function TreePageInteractiveClient({
   gallery = EMPTY_TREE_GALLERY,
   crossClanMatches,
   surname,
+  readOnly = false,
 }: TreePageInteractiveClientProps) {
   const [liveTree, setLiveTree] = useState<FamilyTreeConfig>(initialTree);
   useEffect(() => {
@@ -62,6 +65,7 @@ export function TreePageInteractiveClient({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {!readOnly && (
           <button
             type="button"
             onClick={() => {
@@ -75,6 +79,7 @@ export function TreePageInteractiveClient({
             </span>
             + Add / Update Member
           </button>
+          )}
           <Link
             href="/register"
             className="inline-flex items-center gap-1 rounded-full border border-secondary-container bg-white px-3.5 py-1.5 text-xs font-bold text-primary hover:bg-parchment-subtle transition"

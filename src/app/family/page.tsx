@@ -1,5 +1,5 @@
 import React from "react";
-import { getSiteConfig, listRelatives } from "@/lib/db";
+import { getSiteConfig, listRelatives, clanHrefForRequest } from "@/lib/db";
 import { normalizeClanSurname } from "@/lib/family";
 import { SiteChrome } from "@/components/SiteChrome";
 import { DirectoryClient } from "@/components/DirectoryClient";

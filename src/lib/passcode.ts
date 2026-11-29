@@ -1,7 +1,12 @@
 import crypto from "crypto";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
-import { demoReadOnlyResponse, isDemoRequest } from "@/lib/demo-clan";
+import {
+  CLAN_HEADER,
+  clanSlugFromRequest,
+  demoReadOnlyResponse,
+  isDemoRequest,
+} from "@/lib/demo-clan";
 import {
   ACTIVE_CLAN_COOKIE,
   getClanSecurityRecord,
@@ -94,10 +99,20 @@ export async function verifySubmittedClanPasscode(
     return { ok: true, unlockToken: "" };
   }
 
-  // Master admin override via FAMILY_PASSCODE always works if set
+  // ── no master key across clans ───────────────────────────────────────────
+  //
+  // There used to be a "Master admin override": FAMILY_PASSCODE was accepted by
+  // EVERY clan. That was survivable while the only real clan WAS the one
+  // FAMILY_PASSCODE belonged to. The moment this product hosts plural clans it
+  // becomes a way into other families' sites — verified: it wiped a different
+  // clan's household records and read its private directory.
+  //
+  // The demo is the single exception, and only because the demo is public
+  // sample data that nobody may write to anyway.
+  const isDemoClan = normalizeClanSlug(clanSlug) === "default";
   const masterPw = getExpectedDefaultPasscode();
   const matchesMaster =
-    masterPw.length > 0 && timingSafeMatch(trimmed, masterPw);
+    isDemoClan && masterPw.length > 0 && timingSafeMatch(trimmed, masterPw);
 
   if (expected.usesCustomHash) {
     const candidateHash = hashClanPasscode(trimmed);
@@ -125,9 +140,20 @@ export async function verifySubmittedClanPasscode(
 
 export async function isSessionUnlocked(explicitClanSlug?: string): Promise<boolean> {
   const store = await cookies();
-  const slug = normalizeClanSlug(
-    explicitClanSlug ?? store.get(ACTIVE_CLAN_COOKIE)?.value
-  );
+  let resolved = explicitClanSlug;
+  if (resolved === undefined) {
+    // The middleware stamps the clan on the request. Fall back to the cookie
+    // only when there is no request scope at all.
+    try {
+      resolved = (await headers()).get(CLAN_HEADER) ?? undefined;
+    } catch {
+      resolved = undefined;
+    }
+    if (resolved === undefined) {
+      resolved = store.get(ACTIVE_CLAN_COOKIE)?.value;
+    }
+  }
+  const slug = normalizeClanSlug(resolved);
   const expected = await getClanExpectedVerifier(slug);
   if (!expected.enabled) return true;
   if (!expected.verifier) return false;
@@ -154,9 +180,11 @@ export async function requireWritePasscode(
   // would leave the demo writable to anyone who knew the shared passcode.
   if (isDemoRequest(req)) return demoReadOnlyResponse();
 
-  const activeSlug = normalizeClanSlug(
-    req.cookies.get(ACTIVE_CLAN_COOKIE)?.value
-  );
+  // ONE source of truth. This used to decide "is it the demo?" from the
+  // resolved clan but "which passcode do I check?" from the cookie — so a
+  // request could be let past as a real clan and then verified against the
+  // demo, or vice versa. Both answers now come from the same place.
+  const activeSlug = normalizeClanSlug(clanSlugFromRequest(req));
   const expected = await getClanExpectedVerifier(activeSlug);
   if (!expected.enabled) return null;
 

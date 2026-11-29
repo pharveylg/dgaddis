@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { getSiteConfig } from "@/lib/db";
+import { getSiteConfig, clanHrefForRequest } from "@/lib/db";
 import { formatClanName, getSampleImageLabel } from "@/lib/family";
 import { SiteChrome } from "@/components/SiteChrome";
 
@@ -12,6 +12,7 @@ export default async function ReunionPage() {
   const isConfirmed = reunion.status === "confirmed";
   const coverSample = getSampleImageLabel(reunion.coverPhoto);
 
+  const editReunionHref = await clanHrefForRequest("/edit/reunion");
   return (
     <SiteChrome config={config}>
       {/* Reunion Hero */}
@@ -27,7 +28,7 @@ export default async function ReunionPage() {
         <div className="relative z-10 mx-auto max-w-7xl px-margin lg:px-margin-desktop py-12 sm:py-16 lg:py-20">
           <div className="flex flex-wrap items-center gap-2.5">
             <Link
-              href="/edit/reunion"
+              href={editReunionHref}
               title="Click to edit reunion status"
               className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-bold uppercase tracking-wider ${
                 isConfirmed
@@ -69,7 +70,7 @@ export default async function ReunionPage() {
           )}
 
           <Link
-            href="/edit/reunion"
+            href={editReunionHref}
             title="Click to edit announcement text"
             className="mt-4 block max-w-3xl font-body-lg text-body-lg text-primary-fixed/95 hover:text-white leading-relaxed"
           >
@@ -84,7 +85,7 @@ export default async function ReunionPage() {
 
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <Link
-              href="/register"
+              href={await clanHrefForRequest("/register")}
               className="inline-flex items-center gap-2 rounded-full bg-secondary-fixed px-5 py-2.5 font-label-lg text-label-lg text-on-secondary-fixed shadow-md hover:bg-secondary-container transition"
             >
               <span className="material-symbols-outlined text-[18px]">
@@ -93,7 +94,7 @@ export default async function ReunionPage() {
               Register your household
             </Link>
             <Link
-              href="/edit/reunion"
+              href={editReunionHref}
               className="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-white/10 px-4 py-2.5 font-label-lg text-label-lg text-white hover:bg-white/20 transition"
             >
               <span className="material-symbols-outlined text-[17px] text-secondary-fixed">
@@ -112,7 +113,7 @@ export default async function ReunionPage() {
             Gathering At a Glance
           </h2>
           <Link
-            href="/edit/reunion"
+            href={editReunionHref}
             className="font-label-md text-label-md text-secondary hover:underline"
           >
             Tap any card to update →
@@ -123,7 +124,7 @@ export default async function ReunionPage() {
           {reunion.headlines.map((card) => (
             <Link
               key={card.key}
-              href="/edit/reunion"
+              href={editReunionHref}
               title={`Click to edit ${card.label}`}
               className="group flex flex-col justify-between rounded-2xl border border-surface-variant bg-surface-container-lowest p-5 shadow-sm hover:border-secondary hover:shadow-md transition"
             >
@@ -162,7 +163,7 @@ export default async function ReunionPage() {
                 </h2>
               </div>
               <Link
-                href="/edit/reunion"
+                href={editReunionHref}
                 className="inline-flex items-center gap-1 rounded-full bg-parchment-canvas border border-branch-connector px-3 py-1 font-label-md text-label-md text-primary hover:bg-secondary-fixed/50 transition"
               >
                 <span className="material-symbols-outlined text-[14px] text-secondary">
@@ -205,7 +206,7 @@ export default async function ReunionPage() {
                   Dates &amp; Heritage Venue
                 </h3>
                 <Link
-                  href="/edit/reunion"
+                  href={editReunionHref}
                   className="font-label-md text-label-md text-secondary hover:underline"
                 >
                   Edit
@@ -245,7 +246,7 @@ export default async function ReunionPage() {
                   Clan Reunion Coordinator
                 </h3>
                 <Link
-                  href="/edit/reunion"
+                  href={editReunionHref}
                   className="inline-flex items-center gap-1 font-label-md text-label-md text-secondary hover:underline"
                 >
                   <span className="material-symbols-outlined text-[14px]">
@@ -256,7 +257,7 @@ export default async function ReunionPage() {
               </div>
               <div className="mt-2">
                 <Link
-                  href="/edit/reunion"
+                  href={editReunionHref}
                   className="font-title-md text-title-md text-primary font-bold underline decoration-bronze-burnished decoration-dotted underline-offset-4"
                 >
                   {reunion.coordinatorName}

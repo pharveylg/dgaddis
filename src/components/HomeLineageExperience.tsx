@@ -40,6 +40,12 @@ export function HomeLineageExperience({
 }: HomeLineageExperienceProps) {
   const { family, founders, branches, reunion } = config;
 
+  // The demo is read-only. An affordance that can only 403 is worse than no
+  // affordance: it makes the site look broken instead of making the data look
+  // like a sample. The API refuses these writes regardless — this is the
+  // surface agreeing with the rule.
+  const readOnly = Boolean(config.clan?.isDefault);
+
   // Live local tree state so inline edits/photo uploads in the Profile Modal reflect immediately
   const [liveTree, setLiveTree] = useState<FamilyTreeConfig>(config.tree);
   useEffect(() => {
@@ -327,7 +333,9 @@ export function HomeLineageExperience({
             </div>
 
             <div className="grid gap-2.5 pt-1">
-              {/* 1. Add / Update Member */}
+              {/* 1. Add / Update Member — absent on the read-only demo; the
+                  remaining choices are all things a visitor may actually do. */}
+              {!readOnly && (
               <button
                 type="button"
                 onClick={() => {
@@ -355,6 +363,7 @@ export function HomeLineageExperience({
                   arrow_forward
                 </span>
               </button>
+              )}
 
               {/* 2. View Tree */}
               <button
@@ -465,6 +474,7 @@ export function HomeLineageExperience({
           </div>
 
           <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            {!readOnly && (
             <button
               type="button"
               onClick={() => {
@@ -486,6 +496,7 @@ export function HomeLineageExperience({
                 </p>
               </div>
             </button>
+            )}
 
             <button
               type="button"
@@ -577,6 +588,7 @@ export function HomeLineageExperience({
                 </span>
               </Link>
 
+              {!readOnly && (
               <Link
                 href="/edit/family"
                 className="inline-flex items-center gap-1 rounded-full bg-surface-container-low px-2.5 py-1 text-[11px] font-semibold text-primary hover:bg-surface-container transition"
@@ -586,6 +598,7 @@ export function HomeLineageExperience({
                 </span>
                 Edit hero &amp; identity
               </Link>
+              )}
             </div>
 
             <h1 className="font-headline-lg text-headline-lg sm:text-display-hero text-primary tracking-tight">
@@ -809,8 +822,9 @@ export function HomeLineageExperience({
                 </span>
 
                 <p className="mt-1 text-xs text-on-surface-variant line-clamp-2">
-                  Tap either Progenitor name above to view their profile, children
-                  &amp; notes — or use the edit pencil below.
+                  {readOnly
+                    ? "Tap either Progenitor name above to view their profile, children & notes."
+                    : "Tap either Progenitor name above to view their profile, children & notes — or use the edit pencil below."}
                 </p>
               </div>
             </div>
@@ -832,7 +846,7 @@ export function HomeLineageExperience({
                   </span>
                   {liveTree.people.length} Kin · {householdCount} Households
                 </span>
-                {rootUnion?.marriedYear && (
+                {!readOnly && rootUnion?.marriedYear && (
                   <Link
                     href={`/edit/tree?union=${encodeURIComponent(
                       rootUnion.id
@@ -845,6 +859,7 @@ export function HomeLineageExperience({
                 )}
               </div>
 
+              {!readOnly && (
               <Link
                 href="/edit/founders"
                 title="Open Progenitors / Founders Editor"
@@ -855,6 +870,7 @@ export function HomeLineageExperience({
                 </span>
                 Edit Progenitors
               </Link>
+              )}
             </div>
           </div>
         </div>
@@ -872,6 +888,7 @@ export function HomeLineageExperience({
         </div>
 
         <div className="flex items-center gap-2">
+          {!readOnly && (
           <button
             type="button"
             onClick={() => {
@@ -886,6 +903,7 @@ export function HomeLineageExperience({
             </span>
             + Add 1st Gen Child / Relative
           </button>
+          )}
 
           {dynamicBranches.length > 0 && (
             <button
@@ -1535,6 +1553,7 @@ export function HomeLineageExperience({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              {!readOnly && (
               <button
                 type="button"
                 onClick={() => {
@@ -1549,6 +1568,7 @@ export function HomeLineageExperience({
                 </span>
                 Don’t see yourself yet? + Add / Update Member
               </button>
+              )}
               <Link
                 href="/register"
                 className="inline-flex items-center gap-1.5 rounded-full bg-white border border-secondary-container px-3.5 py-1.5 text-xs font-bold text-primary shadow-2xs hover:bg-parchment-subtle transition"

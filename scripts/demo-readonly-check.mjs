@@ -36,7 +36,8 @@ const main = async () => {
   console.log(`\nDemo read-only checks against ${BASE}\n`);
   const PW = process.env.FAMILY_PASSCODE || "delacruz1928";
   const demo = { "x-family-passcode": PW };
-  const realClan = { "x-family-passcode": "santos1975", cookie: "clanroots_active_clan=santos" };
+  // A real clan is now addressed by PATH, not a cookie.
+  const realClan = { "x-family-passcode": "santos1975", referer: `${BASE}/c/santos/edit` };
 
   // ── 1. the demo refuses writes, WITH the right passcode ────────────────
   const g = await hit("POST", WRITE, demo, {});
@@ -68,9 +69,25 @@ const main = async () => {
   }
 
   // ── 4. a real clan still reaches its editor ────────────────────────────
-  const realEdit = await fetch(`${BASE}/edit`, { headers: { cookie: "clanroots_active_clan=santos" } });
+  const realEdit = await fetch(`${BASE}/c/santos/edit`);
   const realHtml = await realEdit.text();
   ok("a real clan still gets its edit screen", !/This is sample data/i.test(realHtml));
+
+  // ── 4b. the demo surface must not offer what it will refuse ────────────
+  const home = await fetch(`${BASE}/`);
+  const homeHtml = await home.text();
+  for (const [label, needle] of [
+    ["Add / Update Member", /Add \/ Update Member/],
+    ["Edit Progenitors", /Edit Progenitors/],
+    ["Edit hero & identity", /Edit hero/],
+    ["+ Add 1st Gen Child", /Add 1st Gen/],
+  ]) {
+    ok(`the demo home offers no "${label}"`, !needle.test(homeHtml));
+  }
+  ok(
+    "but it still offers the things a visitor CAN do",
+    /Open the Chart/.test(homeHtml) && /Create a New Clan/.test(homeHtml)
+  );
 
   // ── 5. 'demo' cannot be claimed as a slug ─────────────────────────────
   const claim = await hit("POST", "/api/clans", demo, { surname: "Demo", passcode: "x", ownerEmail: "a@b.c" });

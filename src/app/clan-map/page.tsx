@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { getClanMapPayload } from "@/lib/clan-map";
-import { getActiveClanSlugFromCookies, getSiteConfig } from "@/lib/db";
+import { getSiteConfig , resolveActiveClanSlug, clanHrefForRequest } from "@/lib/db";
 import { ClanMapGraph } from "@/components/ClanMapGraph";
 import { SiteChrome } from "@/components/SiteChrome";
 
@@ -23,7 +23,7 @@ export default async function ClanMapPage() {
   const [payload, config, viewerSlug] = await Promise.all([
     getClanMapPayload(),
     getSiteConfig(),
-    getActiveClanSlugFromCookies(),
+    resolveActiveClanSlug(),
   ]);
 
   const published = payload.clans.some((c) => c.slug === viewerSlug);
@@ -55,7 +55,7 @@ export default async function ClanMapPage() {
           </span>
           {!published ? (
             <Link
-              href="/edit/clan-map"
+              href={await clanHrefForRequest("/edit/clan-map")}
               className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 font-bold text-on-primary"
             >
               <span className="material-symbols-outlined text-[15px]">add_location_alt</span>

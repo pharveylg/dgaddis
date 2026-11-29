@@ -9,7 +9,7 @@ import {
   Sparkles,
   Camera,
 } from "lucide-react";
-import { getSiteConfig, listRelatives, listRestorePoints } from "@/lib/db";
+import { getSiteConfig, listRelatives, listRestorePoints, clanHrefForRequest } from "@/lib/db";
 import {
   BRANCH_PALETTES,
   computeDynamicBranches,
@@ -154,7 +154,7 @@ export default async function EditIndexPage() {
             <div className="rounded-2xl border border-dashed border-parchment-300 bg-white/80 p-6 text-xs text-ink-700">
               <strong>0 branches right now:</strong> 1st Generation lineages are set automatically as soon as children are linked to the Progenitors on the Family Tree — no manual branch setup needed.{" "}
               <Link
-                href="/tree"
+                href={await clanHrefForRequest("/tree")}
                 className="font-semibold text-forest-700 underline"
               >
                 Open Family Tree to add the first 1st Gen child →
@@ -208,7 +208,7 @@ export default async function EditIndexPage() {
             </p>
           </div>
           <Link
-            href="/family"
+            href={await clanHrefForRequest("/family")}
             className="rounded-full bg-white border border-parchment-300 px-4 py-1.5 text-xs font-semibold text-ink-800 hover:bg-parchment-50"
           >
             Go to Directory →

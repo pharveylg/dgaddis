@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ACTIVE_CLAN_COOKIE } from "@/lib/db";
 import { normalizeClanSlug } from "@/lib/family";
 import { listLinks } from "@/lib/clan-map";
+import { clanSlugFromRequest } from "@/lib/demo-clan";
 
 export const dynamic = "force-dynamic";
 
@@ -18,8 +18,10 @@ export const dynamic = "force-dynamic";
  * about those, and only the other side can answer them.
  */
 export async function GET(req: NextRequest) {
+  const resolved = normalizeClanSlug(clanSlugFromRequest(req));
+
   try {
-    const slug = normalizeClanSlug(req.cookies.get(ACTIVE_CLAN_COOKIE)?.value);
+    const slug = normalizeClanSlug(resolved);
     const links = await listLinks({ clanSlug: slug });
 
     const awaiting = links.filter(
