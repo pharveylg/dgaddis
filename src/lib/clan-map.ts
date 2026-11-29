@@ -209,6 +209,14 @@ export async function getClanMapPayload(opts?: {
   /** the caller's own clan: only used to mark "you are here", never to widen */
   viewerSlug?: string;
 }): Promise<ClanMapPayload> {
+  // Every look at the Clan Map re-checks for connections, so a clan that
+  // published BEFORE its counterpart existed still gets its request filed when
+  // that counterpart arrives. Throttled inside refreshLinkProposals (the sweep
+  // is owned by lib/clan-map-proposals to keep the privacy boundary in one
+  // place), and it can only ever add PENDING rows — it cannot draw a line.
+  const { refreshLinkProposals } = await import("./clan-map-proposals");
+  await refreshLinkProposals().catch(() => {});
+
   const publishedSlugs = await listPublishedSlugs();
   if (!publishedSlugs.length) return { clans: [], links: [] };
 
@@ -226,6 +234,37 @@ export async function getClanMapPayload(opts?: {
 
   void opts;
   return { clans, links };
+}
+
+/**
+ * Slugs + display names of clans that have opted in.
+ *
+ * Deliberately NOT derived from `getClanMapPayload`: that function triggers the
+ * bridge sweep, and the sweep asks for this index. Routing one through the
+ * other would work only for as long as the throttle happened to swallow the
+ * recursion — a coincidence, not a design.
+ */
+export async function getPublishedClanIndexFromStore(): Promise<
+  Array<{ slug: string; displayName: string }>
+> {
+  const pool = getDbPool();
+  if (isPgPool(pool)) {
+    await ensureClanMapPg(pool);
+    const res = await pool.query(
+      `SELECT clan_slug, display_name FROM clan_publication
+        WHERE published = TRUE AND display_name <> ''
+        ORDER BY clan_slug`
+    );
+    return res.rows.map((r) => ({
+      slug: String(r.clan_slug),
+      displayName: String(r.display_name),
+    }));
+  }
+  const store = await readMapStore();
+  return Object.values(store.publications)
+    .filter((p) => p.published && p.displayName)
+    .sort((a, b) => a.clanSlug.localeCompare(b.clanSlug))
+    .map((p) => ({ slug: p.clanSlug, displayName: p.displayName }));
 }
 
 async function listPublishedSlugs(): Promise<string[]> {

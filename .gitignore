@@ -29,3 +29,7 @@ Unselected files/
 .DS_Store
 next-env.d.ts
 *.tsbuildinfo
+
+# local screenshots & scratch scripts (verification artifacts, not source)
+/*.png
+/*.mjs

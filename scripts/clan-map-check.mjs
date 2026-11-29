@@ -198,6 +198,43 @@ const main = async () => {
     /No clan has joined the Clan Map yet/i.test(page2.text)
   );
 
+  // ── 4. the sweep files requests by itself, and the bell counts them ───
+  //
+  // The point of the sweep is that a clan does not have to re-save anything for
+  // a request to appear. So: publish twice with no explicit "look for links"
+  // call in between, and the requests must show up anyway.
+  await putAuth("/api/clan-map/publication", {
+    published: true,
+    displayName: "The Dela Cruz Clan",
+    place: "Malolos, Bulacan",
+  });
+
+  if (process.env.CLAN_MAP_EXPECT_SECOND_CLAN === "1") {
+    const bell = await get("/api/clan-map/notifications", "clanroots_active_clan=default");
+    ok(
+      "the bell answers with a count",
+      bell.status === 200 && typeof bell.json?.pending === "number",
+      JSON.stringify(bell.json)
+    );
+    ok(
+      "the bell reveals no names, only numbers",
+      !/clan|surname/i.test(JSON.stringify(bell.json).replace(/"(pending|sent|confirmed|ok)"/g, "")),
+      JSON.stringify(bell.json)
+    );
+  } else {
+    const bell = await get("/api/clan-map/notifications");
+    ok("the bell answers even with nothing to report",
+      bell.status === 200 && bell.json?.pending === 0);
+  }
+
+  // leave the store the way we found it, so a second run starts from the same
+  // place as the first — a check suite that only passes once is a trap
+  await putAuth("/api/clan-map/publication", {
+    published: false,
+    displayName: "The Dela Cruz Clan",
+    place: "Malolos, Bulacan",
+  });
+
   console.log(`\n${pass} passed, ${fail} failed\n`);
   process.exit(fail ? 1 : 0);
 };

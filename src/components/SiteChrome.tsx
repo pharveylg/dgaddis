@@ -11,6 +11,7 @@ import {
   ClanModalTab,
   ClanSwitcherModal,
 } from "@/components/ClanSwitcherModal";
+import { ClanNotificationsBell } from "@/components/ClanNotificationsBell";
 
 interface SiteChromeProps {
   config: SiteConfig;
@@ -169,27 +170,22 @@ export function SiteChrome({
                 >
                   {family.siteTitle}
                 </Link>
+                {/* phones keep the compact pill: the title row has room for it,
+                    and the action row is already full at this width */}
                 <button
                   type="button"
                   onClick={() => {
                     setClanModalTab("switch");
                     setClanModalOpen(true);
                   }}
-                  title="Switch Clan, Create New Clan, or Manage Clan Passcode"
-                  className="inline-flex items-center gap-1 rounded-full border border-secondary-container bg-secondary-fixed/60 px-2 py-0.5 text-[10px] font-bold text-primary hover:bg-secondary-fixed transition shrink-0"
+                  aria-label="Switch clan"
+                  title="Switch clan, join another clan, or start a new one"
+                  className="md:hidden inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-secondary-container bg-secondary-fixed/60 px-2 py-0.5 text-[10px] font-bold text-primary active:scale-95 transition shrink-0"
                 >
                   <span className="material-symbols-outlined text-[13px] text-secondary">
                     swap_horiz
                   </span>
-                  <span className="hidden sm:inline">Clans</span>
-                  {connectedClanCount > 0 && (
-                    <span
-                      title={`${connectedClanCount} connected clan(s) detected`}
-                      className="rounded-full bg-primary px-1.5 text-[9px] text-on-primary"
-                    >
-                      {connectedClanCount}
-                    </span>
-                  )}
+                  Switch clan
                 </button>
                 <Link
                   href="/edit/family"
@@ -269,6 +265,37 @@ export function SiteChrome({
                 </span>
               </button>
             )}
+
+            {/* Switching clans is a primary action, so it sits with the primary
+                actions and says what it does. Buried beside the site title it
+                read as a decoration on the name. */}
+            <button
+              type="button"
+              onClick={() => {
+                setClanModalTab("switch");
+                setClanModalOpen(true);
+              }}
+              aria-label="Switch clan"
+              title="Switch clan, join another clan, or start a new one"
+              className="hidden md:inline-flex items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-lowest px-3 py-2 font-label-md text-label-md text-primary shadow-xs hover:bg-surface-container transition"
+            >
+              <span className="material-symbols-outlined text-[16px] text-secondary">
+                swap_horiz
+              </span>
+              <span className="max-w-[9rem] truncate">
+                {activeClan?.name || "Switch clan"}
+              </span>
+              {connectedClanCount > 0 && (
+                <span
+                  title={`${connectedClanCount} connected clan(s)`}
+                  className="rounded-full bg-secondary-fixed px-1.5 text-[10px] font-bold text-on-secondary-fixed-variant"
+                >
+                  {connectedClanCount}
+                </span>
+              )}
+            </button>
+
+            <ClanNotificationsBell />
 
             <Link
               href="/#search"
