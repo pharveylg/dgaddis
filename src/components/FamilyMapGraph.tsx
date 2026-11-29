@@ -402,6 +402,16 @@ export function FamilyMapGraph({
   );
 
   // ── derive: people, unions, generations, married-in ──────────────────────
+  /**
+   * The scale every medallion radius in this component is baked at.
+   *
+   * The discs are sized once, when the model is built, so the layout has to
+   * measure the rings it draws against THAT number. Reading a fresh ratio
+   * instead made the layout assume smaller medallions than were on screen, and
+   * the rings it computed came out with discs overlapping inside them.
+   */
+  const medallionScale = Math.max(0.46, Math.min(1, size.w / 940));
+
   const model = useMemo(() => {
     const peopleById = new Map(tree.people.map((p) => [p.id, p]));
     const unionsById = new Map(tree.unions.map((u) => [u.id, u]));
@@ -503,8 +513,8 @@ export function FamilyMapGraph({
       }
     }
 
-    return { peopleById, unionsById, rootUnion, nodes, edges, gen };
-  }, [tree]);
+    return { peopleById, unionsById, rootUnion, nodes, edges, gen, scale: medallionScale };
+  }, [tree, medallionScale]);
 
   const { nodes, edges, peopleById, rootUnion } = model;
   const maxGen = useMemo(
@@ -600,24 +610,56 @@ export function FamilyMapGraph({
   // The sphere around a couple is fitted to that block at the end, so it
   // encloses the pair AND their descendants — the reference's cue that a
   // household is one thing.
+  /**
+   * ── the layout: a CONSTELLATION, not a chart ────────────────────────────
+   *
+   * The map radiates. The founding couple sits at the CENTRE, their children
+   * take wedges of the first ring around them, and every generation after that
+   * owns the next ring outward. There is no "top" to run out of: a wide clan
+   * grows in every direction at once, so the canvas is used the way a star
+   * chart is — evenly — and the whole issue of the map is one glance at the
+   * middle.
+   *
+   * The rules that keep that readable:
+   *   · a branch owns an angular WEDGE and nothing inside it ever leaves it,
+   *     so two branches can never cross;
+   *   · a ring's radius is measured, not guessed — it sits far enough out to
+   *     clear the halos and names of the ring before it;
+   *   · an item's wedge is sized by the arc its own footprint needs AT ITS OWN
+   *     RADIUS, so a crowded inner ring spreads and a sparse outer one closes
+   *     up instead of leaving a gap where a generation could have been;
+   *   · the canvas is not square, so a ring is not either: the vertical axis
+   *     is scaled to the canvas, and a phone gets a tall oval instead of a
+   *     circle that has to be shrunk to fit its width.
+   */
   const layout = useCallback(
     (cx: number, cy: number, aspect: { x: number; y: number }) => {
-      void aspect;
+      void cx;
+      void cy;
+      const TAU = Math.PI * 2;
+      /** 12 o'clock, in SVG degrees (y grows downward, so -π/2 is up) */
+      const TOP = -Math.PI / 2;
+      /** how much taller/wider a ring is than the canvas */
+      const AR = Math.max(0.55, Math.min(1.5, aspect.x / Math.max(1, aspect.y)));
+
+      // use the scale the medallion radii were actually baked with
+      nodeScale = model.scale;
+      const labelScale = Math.max(0.82, nodeScale);
+
       const pos = new Map<string, { x: number; y: number }>();
       const ringOf = new Map<string, number>();
-      const unionOfChild = new Map<string, string>();
       const membersOfUnion = new Map<string, string[]>();
 
-      nodeScale = Math.max(0.46, Math.min(1, size.w / 940));
-      /** the width the tree is allowed to spread to before it wraps a row */
-      const SKY_W = Math.max(300, (size.w - 110) / nodeScale);
+      const rOf = (id: string) => byId.get(id)?.r ?? nodeRadiusOf(1);
+      const R = (gen: number) => nodeRadiusOf(gen);
+      const firstOf = (id: string) => peopleById.get(id);
+      const labelW = (id: string) =>
+        (firstWord(firstOf(id)?.fullName ?? "").length * 8.4 + 10) * labelScale;
 
       const unitsOf = (pid: string) =>
         tree.unions.filter((u) => u.personAId === pid || u.personBId === pid);
 
       const seen = new Set<string>();
-      /** every household in the clan, biggest first — each gets a sphere */
-      const households: Array<{ unionId: string; accent: number; ids: string[] }> = [];
       const unionFor = (pid: string) =>
         unitsOf(pid).find((u) => {
           const other = u.personAId === pid ? u.personBId : u.personAId;
@@ -626,267 +668,437 @@ export function FamilyMapGraph({
           return !seen.has(u.id);
         }) ?? null;
 
-      interface Block {
-        w: number;
-        h: number;
-        /** write absolute positions for every person in this subtree */
-        place: (x: number, y: number) => void;
-        /** every medallion, so the sphere can be fitted to them */
-        nodes: Array<{ id: string; gen: number }>;
+      interface Item {
+        ids: string[];
         unionId: string | null;
-        accent: number;
+        gen: number;
+        /** width the footprint needs measured along the ring */
+        w: number;
+        /** radius of the biggest medallion in it */
+        nodeR: number;
+        /** radius of the ring it sits on */
+        ring: number;
+        /** angular slice it was given, in radians */
+        theta: number;
+        /** bearing from the centre — where it sits on its ring */
+        a: number;
+        children: Item[];
+        /** angle its children's fan is centred on, if not its own bearing */
+        fan: number;
       }
 
-      const build = (union: TreeUnion, gen: number, skyW: number): Block => {
-        if (seen.has(union.id)) {
-          return { w: 0, h: 0, place: () => {}, nodes: [], unionId: null, accent: 0 };
-        }
-        seen.add(union.id);
+      const itemFor = (ids: string[], gen: number, unionId: string | null): Item => {
+        const nodeR = Math.max(...ids.map(rOf));
+        const nodeW =
+          ids.length === 2 ? rOf(ids[0]) + rOf(ids[1]) + COUPLE_GAP : nodeR * 2;
+        return {
+          ids,
+          unionId,
+          gen,
+          w: Math.max(nodeW, ...ids.map(labelW)),
+          nodeR,
+          ring: 0,
+          theta: 0,
+          a: 0,
+          fan: 0,
+          children: [],
+        };
+      };
 
-        const r = nodeRadiusOf(gen);
-        const rChild = nodeRadiusOf(gen + 1);
+      const build = (union: TreeUnion, gen: number): Item | null => {
+        if (seen.has(union.id)) return null;
+        seen.add(union.id);
         const persons = [union.personAId, union.personBId].filter(
           (id): id is string => Boolean(id) && peopleById.has(id)
         );
-        const accent = accentOf.get(persons[0]) ?? 0;
+        if (!persons.length) return null;
+        membersOfUnion.set(union.id, persons);
+        for (const id of persons) ringOf.set(id, gen);
 
-        // The pair's own row. COUPLE_GAP is the clear paper between the two
-        // medallion EDGES, so the block spans 4r + gap — the declared width and
-        // the seat positions have to agree or every sphere is sized from a lie.
-        const coupleW = persons.length === 2 ? 4 * r + COUPLE_GAP : r * 2;
-
+        const me = itemFor(persons, gen, union.id);
+        // birth order around the ring, so siblings read clockwise
         const kids = sortChildIdsByBirthYear(union.childrenIds, peopleById).filter((c) =>
           peopleById.has(c)
         );
-
-        const blocks: Block[] = [];
-        const leaves: string[] = [];
         for (const cid of kids) {
+          if (!peopleById.has(cid)) continue;
           const cu = unionFor(cid);
-          if (cu) {
-            const b = build(cu, gen + 1, skyW);
-            if (b.nodes.length) {
-              // Register the couple even when it is a SINGLE PARENT: Tala's
-              // union has no spouse, but she still hangs from Marco's midpoint,
-              // and forgetting that drew her as a disconnected orphan.
-              unionOfChild.set(cid, cu.id);
-              if (!membersOfUnion.has(cu.id)) {
-                membersOfUnion.set(
-                  cu.id,
-                  [cu.personAId, cu.personBId].filter(
-                    (id): id is string => Boolean(id) && peopleById.has(id)
-                  )
-                );
-              }
-              blocks.push(b);
-              continue;
-            }
+          const sub = cu ? build(cu, gen + 1) : null;
+          if (sub) {
+            me.children.push(sub);
+          } else {
+            // a childless child is a medallion of their own, never a household
+            ringOf.set(cid, gen + 1);
+            me.children.push(itemFor([cid], gen + 1, null));
           }
-          leaves.push(cid);
         }
-
-        // a childless-by-marriage child still gets a medallion
-        const leafNodes = leaves.map((id) => ({ id, gen: gen + 1 }));
-
-        // ── how the children are arranged ────────────────────────────────
-        //
-        // Side by side is the truth of a generation, but it is also what made
-        // a five-branch clan render as a flat strip on a phone. When the row
-        // would be wider than the sky is wide, the children are packed into
-        // several rows instead — same birth order, row by row, so reading order
-        // survives. Desktop keeps one long row.
-
-        interface Cell {
-          w: number;
-          h: number;
-          node?: string;
-          block?: Block;
-        }
-        const order: Cell[] = ([
-          ...blocks.map((b): Cell => ({ w: b.w, h: b.h, block: b })),
-          ...leafNodes.map((n): Cell => ({ w: rChild * 2, h: rChild * 2, node: n.id })),
-        ] as Cell[]).sort((a, b) => {
-          const ka = a.node ?? a.block?.nodes[0]?.id ?? "";
-          const kb = b.node ?? b.block?.nodes[0]?.id ?? "";
-          return kids.indexOf(ka) - kids.indexOf(kb);
-        });
-
-        const oneRowW =
-          order.reduce((s2, it) => s2 + it.w, 0) + SIB_GAP * Math.max(0, order.length - 1);
-
-        // greedy row breaking, in birth order
-        const packed: Cell[][] = [];
-        if (oneRowW <= skyW || order.length <= 1) {
-          if (order.length) packed.push(order);
-        } else {
-          let cur: Cell[] = [];
-          let curW = 0;
-          for (const it of order) {
-            const add = cur.length ? SIB_GAP : 0;
-            if (cur.length && curW + add + it.w > skyW) {
-              packed.push(cur);
-              cur = [];
-              curW = 0;
-            }
-            cur.push(it);
-            curW += (cur.length > 1 ? SIB_GAP : 0) + it.w;
-          }
-          if (cur.length) packed.push(cur);
-        }
-
-        const rowWidths = packed.map(
-          (row) => row.reduce((s2, it) => s2 + it.w, 0) + SIB_GAP * Math.max(0, row.length - 1)
-        );
-        const rowHeights = packed.map((row) => row.reduce((m, it) => Math.max(m, it.h), 0));
-
-        const itemsW = rowWidths.length ? Math.max(...rowWidths) : 0;
-        const itemsH =
-          rowHeights.reduce((a, b) => a + b, 0) +
-          ROW_GAP * Math.max(0, rowHeights.length - 1);
-        const w = Math.max(coupleW, itemsW);
-        const h = 2 * r + (packed.length ? ROW_GAP + itemsH : 0);
-
-        const nodes = [...persons.map((id) => ({ id, gen })), ...leafNodes];
-        for (const b of blocks) nodes.push(...b.nodes);
-
-        const place = (x: number, y: number) => {
-          const centreY = y + r; // top of the block is the pair's medallion top
-          const firstX = x + (w - coupleW) / 2;
-          if (persons.length === 2) {
-            pos.set(persons[0], { x: firstX + r, y: centreY });
-            pos.set(persons[1], { x: firstX + 3 * r + COUPLE_GAP, y: centreY });
-          } else if (persons.length === 1) {
-            pos.set(persons[0], { x: x + w / 2, y: centreY });
-          }
-          for (const id of persons) ringOf.set(id, gen);
-          membersOfUnion.set(union.id, persons);
-
-          if (!packed.length) return;
-
-          let rowTop = y + 2 * r + ROW_GAP;
-          packed.forEach((row, ri) => {
-            const rh = rowHeights[ri];
-            const rw = rowWidths[ri];
-            let cursor = x + (w - rw) / 2;
-            for (const it of row) {
-              if (it.block) {
-                it.block.place(cursor + (it.w - it.block.w) / 2, rowTop + (rh - it.h) / 2);
-              } else if (it.node) {
-                pos.set(it.node, { x: cursor + it.w / 2, y: rowTop + rh / 2 });
-                ringOf.set(it.node, gen + 1);
-              }
-              cursor += it.w + SIB_GAP;
-            }
-            rowTop += rh + ROW_GAP;
-          });
-        };
-
-        return { w, h, place, nodes, unionId: union.id, accent };
+        return me;
       };
 
-      interface Cluster {
-        w: number;
-        h: number;
-        place: (x: number, y: number) => void;
-        nodes: Array<{ id: string; gen: number }>;
-        unionId: string;
-        accent: number;
+      const base = rootUnion ? build(rootUnion, 0) : null;
+
+      // ── polar → paper ──────────────────────────────────────────────────
+      //
+      // A ring is drawn as an OVAL that fits the canvas: `AR` is how much wider
+      // than tall it is. `ringRadius` is measured along the SHORT axis, so the
+      // top of the map is exactly `ringRadius` from the centre — clearances
+      // computed from it hold at every bearing, and since the long axis is
+      // wider still, the sides only ever gain room.
+      const A = AR;
+      const at = (ang: number, rho: number) => ({
+        x: rho * A * Math.cos(ang),
+        y: rho * Math.sin(ang),
+      });
+      const fromPaper = (q: { x: number; y: number }) => ({
+        rho: Math.hypot(q.x / A, q.y),
+        ang: Math.atan2(q.y, q.x / A),
+      });
+      /** unit vector along the ring — the direction a couple sits across */
+      const tangent = (ang: number) => {
+        const tx = -A * Math.sin(ang);
+        const ty = Math.cos(ang);
+        const m = Math.hypot(tx, ty) || 1;
+        return { x: tx / m, y: ty / m };
+      };
+
+      // ── ring radii ─────────────────────────────────────────────────────
+      //
+      // One ring per generation, all concentric. Two things have to be true of
+      // a ring, and whichever asks for more room wins:
+      //   · AIR — it clears the halos and the first names of the ring inside;
+      //   · ARC — it has enough circumference that every household standing on
+      //     it gets the width it needs. A ring of couples is wide long before
+      //     it is tall, which is exactly what makes a radial map grow evenly.
+      const byGen = new Map<number, Item[]>();
+      const index = (it: Item) => {
+        const list = byGen.get(it.gen) ?? [];
+        list.push(it);
+        byGen.set(it.gen, list);
+        it.children.forEach(index);
+      };
+      if (base) index(base);
+      const gens = [...byGen.keys()].sort((x, y) => x - y);
+
+      /** half the span between the two partners' centres, if it is a couple */
+      const halfPair = (it: Item) =>
+        it.ids.length === 2 ? (it.w - it.nodeR * 2) / 2 + it.nodeR : it.nodeR;
+      /** how far a medallion's halo stands outside its own disc */
+      const HALO = SPHERE_MARGIN + 4;
+      /** the band of paper a first name needs under a medallion */
+      const NAME_H = 26 * labelScale;
+
+      const radii = new Map<number, number>();
+      radii.set(0, 0);
+      for (const g of gens) {
+        if (g === 0) continue;
+        const inner = radii.get(g - 1) ?? 0;
+        const innerItems = byGen.get(g - 1) ?? [];
+        const outerItems = byGen.get(g) ?? [];
+        // What the ring inside actually reaches outward. A couple stands ACROSS
+        // the radius, so its outward reach is its half-span plus a halo — not
+        // its medallion radius. Measuring only the radius was what let the
+        // founder pair, which is the widest thing in the map, be overrun by the
+        // first ring of children.
+        const reachOut = Math.max(
+          nodeRadiusOf(g - 1) + HALO,
+          ...innerItems.map((it) => Math.hypot(inner, halfPair(it)) + it.nodeR + HALO)
+        );
+        // and what the ring outside needs of itself, measured inward
+        const reachIn = Math.max(
+          nodeRadiusOf(g) + HALO,
+          ...outerItems.map((it) => it.nodeR + HALO)
+        );
+        radii.set(g, reachOut + NAME_H + reachIn);
+
+        // ARC: if that many households cannot fit around a ring of this radius,
+        // the ring grows — every extra unit of radius buys arc for all of them.
+        const demand = outerItems.reduce((sum, it) => sum + it.w * 1.18, 0);
+        const shortAxis = Math.min(A, 1);
+        const needR = demand / Math.max(0.001, TAU * shortAxis);
+        if (needR > (radii.get(g) ?? 0)) radii.set(g, needR);
       }
 
-      /** build the tree at a given width budget and place every cluster */
-      const runAt = (sky: number) => {
-        seen.clear();
-        households.length = 0;
-        unionOfChild.clear();
-        membersOfUnion.clear();
-        pos.clear();
-        ringOf.clear();
+      // ── angular demand ─────────────────────────────────────────────────
+      const need = (it: Item): number => {
+        const rho = radii.get(it.gen) ?? 0;
+        if (rho < 1) return 0; // the root sits at the centre; it needs no arc
+        // Padded: the desk is asked for a fifth more arc than the footprint
+        // measures, and that spare is the clear paper between two households on
+        // the same ring. Without it a crowded generation knits together.
+        return (it.w * 1.18) / (rho * Math.min(A, 1));
+      };
+      const sweep = (it: Item): number => {
+        const kids = it.children.reduce((sum, k) => sum + sweep(k), 0);
+        return Math.max(need(it), kids);
+      };
 
-        const clusters: Cluster[] = [];
-        if (rootUnion) {
-          const rootBlock = build(rootUnion, 0, sky);
-          clusters.push({
-            w: rootBlock.w,
-            h: rootBlock.h,
-            place: (x, y) => rootBlock.place(x, y),
-            nodes: rootBlock.nodes,
-            unionId: rootBlock.unionId ?? rootUnion.id,
-            accent: rootBlock.accent,
-          });
-        }
-
-        // anyone the traversal missed gets their own single cluster
-        const placed = new Set<string>();
-        for (const c of clusters) for (const n of c.nodes) placed.add(n.id);
-        for (const p of tree.people) {
-          if (placed.has(p.id) || !byId.has(p.id)) continue;
-          const r = byId.get(p.id)!.r;
-          clusters.push({
-            w: r * 2,
-            h: r * 2,
-            place: (x, y) => {
-              pos.set(p.id, { x: x + r, y: y + r });
-              ringOf.set(p.id, 1);
-            },
-            nodes: [{ id: p.id, gen: 1 }],
-            unionId: `solo-${p.id}`,
-            accent: accentOf.get(p.id) ?? 0,
-          });
-        }
-
-        const CLUSTER_GAP_X = 90;
-        const CLUSTER_GAP_Y = 110;
-        const widest = clusters.reduce((m, c) => Math.max(m, c.w), 1);
-        const totalW =
-          clusters.reduce((s2, c) => s2 + c.w, 0) + CLUSTER_GAP_X * (clusters.length - 1);
-        const totalH = clusters.reduce((s2, c) => s2 + c.h, 0);
-        const ratio = size.w / Math.max(1, size.h);
-        const rowWidth = Math.max(
-          widest,
-          Math.sqrt(totalW * totalH * Math.max(0.4, Math.min(2.6, ratio)))
-        );
-
-        const rows: Cluster[][] = [];
-        let row: Cluster[] = [];
-        let rowW = 0;
-        for (const c of clusters) {
-          const add = row.length ? CLUSTER_GAP_X : 0;
-          if (row.length && rowW + add + c.w > rowWidth) {
-            rows.push(row);
-            row = [];
-            rowW = 0;
-          }
-          row.push(c);
-          rowW += (row.length > 1 ? CLUSTER_GAP_X : 0) + c.w;
-        }
-        if (row.length) rows.push(row);
-
-        const rowHs = rows.map((r2) => r2.reduce((m, c) => Math.max(m, c.h), 0));
-        const sheetH =
-          rowHs.reduce((a, b) => a + b, 0) + CLUSTER_GAP_Y * Math.max(0, rows.length - 1);
-
-        let y = cy - sheetH / 2;
-        rows.forEach((r2, ri) => {
-          const rw =
-            r2.reduce((s2, c) => s2 + c.w, 0) + CLUSTER_GAP_X * Math.max(0, r2.length - 1);
-          let x = cx - rw / 2;
-          for (const c of r2) {
-            c.place(x, y + (rowHs[ri] - c.h) / 2);
-            x += c.w + CLUSTER_GAP_X;
-          }
-          y += rowHs[ri] + CLUSTER_GAP_Y;
+      // ── bearings ───────────────────────────────────────────────────────
+      const assign = (it: Item, ang: number, theta: number) => {
+        it.a = ang;
+        it.theta = theta;
+        if (!it.children.length) return;
+        const widths = it.children.map(sweep);
+        const total = widths.reduce((x, y) => x + y, 0) || 1;
+        // The whole wedge is shared out, in proportion to what each child
+        // cannot do without — every child is guaranteed its own need, because
+        // the ring's radius is raised until the generation fits all of them.
+        // The 0.9 only bites when a branch is given more room than its own
+        // children asked for; without it, one wide parent would scatter its
+        // grandchildren into empty wedges instead of keeping them a family.
+        // A family only claims the arc its own children need, plus a small
+        // margin. Handing it the parent's leftovers instead is what left one
+        // branch hanging on its parent's shoulder while the rest of the wedge
+        // sat empty.
+        const want = total * 1.35;
+        const usable = Math.min(theta, want) * (it.gen === 0 ? 1 : 0.94);
+        let cursor = ang - usable / 2;
+        it.children.forEach((k, i) => {
+          const t = (widths[i] / total) * usable;
+          assign(k, cursor + t / 2, t);
+          cursor += t;
         });
       };
 
+      if (base) {
+        base.ring = 0;
+        base.a = TOP;
+        base.theta = TAU;
+        const widths = base.children.map(sweep);
+        const total = widths.reduce((x, y) => x + y, 0) || 1;
+        // Fill the circle. The rings were sized from the clan's own demand, so
+        // spreading the first generation over the whole turn both uses the
+        // canvas and hands every branch more air than the minimum it asked for.
+        const span = TAU;
+        let cursor = TOP - span / 2;
+        base.children.forEach((k, i) => {
+          const t = (widths[i] / total) * span;
+          assign(k, cursor + t / 2, t);
+          cursor += t;
+        });
+      }
+
+      const paint = (it: Item) => {
+        it.ring = radii.get(it.gen) ?? 0;
+        const p = at(it.a, it.ring);
+        if (it.ids.length === 2) {
+          // partners stand square across the branch, so the marriage line is
+          // always perpendicular to the way that family grows outward
+          const gap = (rOf(it.ids[0]) + rOf(it.ids[1]) + COUPLE_GAP) / 2;
+          const t = tangent(it.a);
+          pos.set(it.ids[0], { x: p.x - t.x * gap, y: p.y - t.y * gap });
+          pos.set(it.ids[1], { x: p.x + t.x * gap, y: p.y + t.y * gap });
+        } else {
+          pos.set(it.ids[0], p);
+        }
+        it.children.forEach(paint);
+      };
+
+      const collect = (it: Item) => {
+        if (it.unionId) {
+          membersOfUnion.set(it.unionId, it.ids);
+        } else {
+          // a lone medallion is still somebody's household: give it a halo
+          membersOfUnion.set(`solo-${it.ids[0]}`, [it.ids[0]]);
+        }
+        it.children.forEach(collect);
+      };
+
+      const run = () => {
+        pos.clear();
+        ringOf.clear();
+        membersOfUnion.clear();
+        seen.clear();
+        const root = base;
+        if (!root) return;
+        // `build` already registered unions; `collect` re-registers them in
+        // final form so a solo item gets its own entry too
+        const walk = (it: Item) => {
+          for (const id of it.ids) ringOf.set(id, it.gen);
+          it.children.forEach(walk);
+        };
+        walk(root);
+        paint(root);
+        collect(root);
+      };
+
+      if (base) run();
+
+      // ── anyone the traversal never reached ──────────────────────────────
+      //
+      // A member with no union and no parent has no branch to belong to. They
+      // are parked on an outer hoop in the open space rather than dropped.
+      const loose = tree.people.filter((p) => byId.has(p.id) && !ringOf.has(p.id));
+      if (loose.length) {
+        const deepest = Math.max(0, ...[...radii.values()]);
+        const rho = deepest + 150;
+        loose.forEach((p, i) => {
+          const a = TOP + (TAU * (i + 0.5)) / loose.length;
+          pos.set(p.id, at(a, rho));
+          ringOf.set(p.id, Math.max(1, radii.size));
+          membersOfUnion.set(`solo-${p.id}`, [p.id]);
+        });
+      }
+
+      // ── labels ─────────────────────────────────────────────────────────
+      //
+      // Roughening the tidy rings. A first name is wider than its medallion,
+      // so two neighbours on a crowded ring can still graze. Where they do,
+      // the pair steps apart ALONG ITS OWN RING — a few degrees of orbit, which
+      // never disturbs a generation, a halo or a descent line, because none of
+      // those depend on a bearing.
+      const groupOf = (id: string): string[] => {
+        for (const ids of membersOfUnion.values()) if (ids.includes(id)) return ids;
+        return [id];
+      };
+      /** smallest gap between any two discs, if every one were where `where` says */
+      const minClearance = (where: (id: string) => { x: number; y: number }) => {
+        let worst = Infinity;
+        for (let i = 0; i < nodes.length; i++) {
+          for (let j = i + 1; j < nodes.length; j++) {
+            const qa = where(nodes[i].id);
+            const qb = where(nodes[j].id);
+            const gap =
+              Math.hypot(qa.x - qb.x, qa.y - qb.y) - (nodes[i].r + nodes[j].r);
+            if (gap < worst) worst = gap;
+          }
+        }
+        return worst;
+      };
       /**
-       * The true extent of the drawing.
+       * Turn a household around its own ring.
        *
-       * Medallions alone are not the picture: every node carries a name below
-       * it, every couple a year badge above it, and every household a halo
-       * wider than its medallions. Fitting to medallions only is what let the
-       * founder halo and the outer names fall off the top and bottom edges.
+       * Refused when the turn would bring any two discs closer than the paper
+       * they already have: the point of this pass is to separate NAMES, and it
+       * must never buy that by piling medallions on top of one another.
        */
-      const contentBox = () => {
+      const orbit = (ids: string[], da: number) => {
+        const before = new Map<string, { x: number; y: number }>();
+        for (const id of ids) {
+          const q = pos.get(id);
+          if (!q) continue;
+          const { rho, ang } = fromPaper(q);
+          if (rho < 1) continue; // the centre has no bearing to turn
+          const th = ang + da;
+          before.set(id, q);
+          q.x = rho * A * Math.cos(th);
+          q.y = rho * Math.sin(th);
+        }
+        if (!before.size) return;
+        if (minClearance((id) => pos.get(id) ?? { x: 0, y: 0 }) < 4) {
+          // undo: this turn would have spent paper that a name is relying on
+          for (const [id, q] of before) pos.set(id, q);
+        }
+      };
+      const labelBox = (id: string) => {
+        const q = pos.get(id);
+        if (!q) return null;
+        return { id, x: q.x, y: q.y + rOf(id) + 15 * labelScale, w: labelW(id), h: 18 * labelScale };
+      };
+
+      for (let pass = 0; pass < 14; pass++) {
+        const all = nodes.map((n) => labelBox(n.id)).filter(Boolean) as Array<{
+          id: string; x: number; y: number; w: number; h: number;
+        }>;
+        all.sort((p1, p2) => p1.y - p2.y);
+        let moved = false;
+        for (let i = 0; i < all.length; i++) {
+          for (let j = i + 1; j < all.length; j++) {
+            const boxA = all[i];
+            const boxB = all[j];
+            if (boxB.y - boxB.h / 2 > boxA.y + boxA.h / 2 + 2) break;
+            const ox = (boxA.w + boxB.w) / 2 + 5 - Math.abs(boxB.x - boxA.x);
+            const oy = (boxA.h + boxB.h) / 2 + 9 - Math.abs(boxB.y - boxA.y);
+            if (ox <= 0 || oy <= 0) continue;
+            const rho = Math.hypot(boxB.x / A, boxB.y);
+            if (rho < 1) continue;
+            // Only the OUTER of the two gives way, and only by the overlap it
+            // actually has. Nudging both made a crowded ring shove itself into
+            // its other neighbours and never settle.
+            const step = ((ox / 2 + 0.8) * 0.9) / rho;
+            const dir = boxB.x >= boxA.x ? 1 : -1;
+            orbit(groupOf(boxB.id), step * dir);
+            if (step > 0.004) moved = true;
+          }
+        }
+        if (!moved) break;
+      }
+
+      /**
+       * ── the last word on crowding ────────────────────────────────────────
+       *
+       * Everything above is deliberate, but deliberate is not the same as
+       * guaranteed: a branch can still end up with two households on nearly the
+       * same bearing. This pass takes the worst pair, tries turning either one
+       * a few degrees either way, and keeps whichever move leaves the whole map
+       * with the most room. It only ever orbits — a household stays on its own
+       * ring — so generations and descent lines are untouched.
+       */
+      const settle = (rounds: number) => {
+        for (let pass = 0; pass < rounds; pass++) {
+          let worst = Infinity;
+          let pair: [string, string] | null = null;
+          for (let i = 0; i < nodes.length; i++) {
+            for (let j = i + 1; j < nodes.length; j++) {
+              const a = pos.get(nodes[i].id);
+              const b = pos.get(nodes[j].id);
+              if (!a || !b) continue;
+              const gap =
+                Math.hypot(a.x - b.x, a.y - b.y) - (nodes[i].r + nodes[j].r);
+              if (gap < worst) {
+                worst = gap;
+                pair = [nodes[i].id, nodes[j].id];
+              }
+            }
+          }
+          if (!pair || worst > 8) break;
+
+          const base = minClearance((id) => pos.get(id) ?? { x: 0, y: 0 });
+          let bestScore = base;
+          let bestMove: { ids: string[]; da: number } | null = null;
+          for (const id of pair) {
+            const group = groupOf(id);
+            const q = pos.get(id);
+            if (!q) continue;
+            const { rho } = fromPaper(q);
+            if (rho < 1) continue;
+            for (const deg of [2, 4, 7, 11]) {
+              for (const sign of [1, -1]) {
+                const da = (sign * deg * Math.PI) / 180;
+                const snapshot = group.map((g) => [g, pos.get(g)] as const);
+                for (const g of group) {
+                  const gq = pos.get(g);
+                  if (!gq) continue;
+                  const pp = fromPaper(gq);
+                  pos.set(g, {
+                    x: pp.rho * A * Math.cos(pp.ang + da),
+                    y: pp.rho * Math.sin(pp.ang + da),
+                  });
+                }
+                const score = minClearance((k) => pos.get(k) ?? { x: 0, y: 0 });
+                if (score > bestScore + 0.5) {
+                  bestScore = score;
+                  bestMove = { ids: group, da };
+                }
+                for (const [g, gq] of snapshot) if (gq) pos.set(g, gq);
+              }
+            }
+          }
+          if (!bestMove) break;
+          for (const g of bestMove.ids) {
+            const gq = pos.get(g);
+            if (!gq) continue;
+            const pp = fromPaper(gq);
+            pos.set(g, {
+              x: pp.rho * A * Math.cos(pp.ang + bestMove.da),
+              y: pp.rho * Math.sin(pp.ang + bestMove.da),
+            });
+          }
+        }
+      };
+      settle(60);
+
+      posRef.current = pos;
+      contentBoxRef.current = (() => {
         let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
         const bump = (x: number, y: number) => {
           x0 = Math.min(x0, x); x1 = Math.max(x1, x);
@@ -895,143 +1107,27 @@ export function FamilyMapGraph({
         for (const n of nodes) {
           const q = pos.get(n.id);
           if (!q) continue;
-          const halfLabel =
-            (firstWord(n.person.fullName).length * 8.4 * Math.max(0.82, nodeScale)) / 2;
-          // Clearances are the ones the drawing actually uses: the name hangs
-          // ~15px below the medallion and is ~18px tall. The year pill rides
-          // the marriage bar, so it sits inside the couple's own row and needs
-          // no headroom.
-          bump(q.x - Math.max(n.r, halfLabel) - 4, q.y - n.r - 6);
-          bump(q.x + Math.max(n.r, halfLabel) + 4, q.y + n.r + 33);
+          const halfLabel = Math.max(n.r, (labelW(n.id)) / 2);
+          bump(q.x - halfLabel - 4, q.y - n.r - 6);
+          bump(q.x + halfLabel + 4, q.y + n.r + 34);
         }
         for (const ids of membersOfUnion.values()) {
           const pts = ids.map((id) => pos.get(id)).filter(Boolean) as Array<{ x: number; y: number }>;
-          if (pts.length < 2) continue;
-          const xs = pts.map((q) => q.x);
-          const ys = pts.map((q) => q.y);
-          const r = byId.get(ids[0])?.r ?? 30;
-          const rad = (Math.max(...xs) - Math.min(...xs)) / 2 + r * 1.75 + 6;
-          bump((Math.min(...xs) + Math.max(...xs)) / 2 - rad, (Math.min(...ys) + Math.max(...ys)) / 2 - rad);
-          bump((Math.min(...xs) + Math.max(...xs)) / 2 + rad, (Math.min(...ys) + Math.max(...ys)) / 2 + rad);
+          if (!pts.length) continue;
+          const r0 = Math.max(...ids.map(rOf)) + SPHERE_MARGIN + 4;
+          for (const q of pts) bump(q.x - r0, q.y - r0), bump(q.x + r0, q.y + r0);
         }
         return { x0, x1, y0, y1 };
-      };
-
-      // The install banner floats over the bottom of the canvas on narrow
-      // screens, and the search/zoom pills over the top on all of them. Fit to
-      // what is actually visible, not to the raw rectangle.
-      const topInset = 64;
-      const bottomInset = size.w < 520 ? 168 : 34;
-
-      /** how big the finished map can be drawn in this canvas */
-      const fitZoom = () => {
-        const c = contentBox();
-        const w = Math.max(1, c.x1 - c.x0);
-        const h = Math.max(1, c.y1 - c.y0);
-        return Math.min((size.w - 40) / w, (size.h - topInset - bottomInset) / h);
-      };
-
-      // ── choose the packing that lets the map be drawn BIGGEST ───────────
-      //
-      // Fitting a wide sheet into a narrow canvas shrinks everything to fit
-      // the width: a five-branch clan on a phone came out at 0.35x, a smudge
-      // in the middle of the screen. A squarer sheet fits at a higher zoom, so
-      // the wrap width is chosen by measurement — try a few budgets, keep the
-      // one with the best fit.
-      const budgets = [
-        SKY_W,
-        SKY_W * 0.78,
-        SKY_W * 0.6,
-        SKY_W * 0.46,
-        SKY_W * 0.34,
-        SKY_W * 0.24,
-      ];
-      let bestSky = SKY_W;
-      let bestZoom = -1;
-      for (const b of budgets) {
-        runAt(b);
-        const z = fitZoom();
-        if (z > bestZoom * 1.01) {
-          bestZoom = z;
-          bestSky = b;
-        }
-      }
-      runAt(bestSky);
-
-      // ── legibility pass: names are canvas, not decoration ────────────────
-      //
-      // A tidy tree puts a couple 46px apart, which is narrower than two first
-      // names, so every pair's labels collided and read as one word
-      // ("AntonioClara"). Cousins collide too when one is called Christopher
-      // and the next Ed. Rather than guess at padding, measure each label, find
-      // the boxes that intersect, and push the row apart until they no longer
-      // do. Rows move horizontally only, so descent lines and generations stay
-      // where they were.
-      const labelWidth = (n: (typeof nodes)[number]) =>
-        (firstWord(n.person.fullName).length * 8.4 + 10) * Math.max(0.82, nodeScale);
-
-      // Boxes the tidy tree does not know about: the name under every
-      // medallion, and the year pill above every couple. The pass below moves
-      // whole rows apart until none of them intersect — medallions included.
-      type Item = { id: string; x: number; y: number; w: number; h: number };
-      const items = (): Item[] => {
-        const out: Item[] = [];
-        for (const n of nodes) {
-          const q = pos.get(n.id);
-          if (!q) continue;
-          out.push({ id: `m:${n.id}`, x: q.x, y: q.y, w: n.r * 2, h: n.r * 2 });
-          out.push({
-            id: `l:${n.id}`,
-            x: q.x,
-            y: q.y + n.r + 15 * Math.max(0.8, nodeScale),
-            w: labelWidth(n),
-            h: 18 * Math.max(0.82, nodeScale),
-          });
-        }
-        return out;
-      };
-
-      for (let pass = 0; pass < 26; pass++) {
-        const all = items();
-        // only boxes whose vertical extents actually overlap can collide, so
-        // bucket by y first — at 75 members the naive n^2 walk is too slow
-        all.sort((a, b) => a.y - b.y);
-        let moved = false;
-        for (let i = 0; i < all.length; i++) {
-          const A = all[i];
-          for (let j = i + 1; j < all.length; j++) {
-            const B = all[j];
-            if (B.y - B.h / 2 > A.y + A.h / 2 + 2) break; // sorted: nothing below can overlap
-            const ox = (A.w + B.w) / 2 + 4 - Math.abs(B.x - A.x);
-            const oy = (A.h + B.h) / 2 + 8 - Math.abs(B.y - A.y);
-            if (ox <= 0 || oy <= 0) continue;
-            // rows move horizontally: that is the axis a tidy tree leaves free
-            const dir = B.x >= A.x ? 1 : -1;
-            const moveNode = (id: string, dx: number) => {
-              const q = pos.get(id);
-              if (q) q.x += dx;
-            };
-            const applyTo = (item: Item, dx: number) => {
-              const [kind, ...rest] = item.id.split(":");
-              if (kind === "m" || kind === "l") moveNode(rest.join(":"), dx);
-              else for (const id of rest[0].split("-")) moveNode(id, dx);
-            };
-            const shift = (ox / 2 + 0.4) * dir;
-            applyTo(A, -shift);
-            applyTo(B, shift);
-            moved = true;
-          }
-        }
-        if (!moved) break;
-      }
-
-      posRef.current = pos;
-      contentBoxRef.current = contentBox();
+      })();
       ringRef.current = ringOf;
       unionMembersRef.current = membersOfUnion;
-      clustersRef.current = households.sort((a, b) => b.ids.length - a.ids.length);
+      clustersRef.current = [...membersOfUnion.entries()].map(([unionId, ids]) => ({
+        unionId,
+        accent: accentOf.get(ids[0]) ?? 0,
+        ids,
+      }));
     },
-    [nodes, peopleById, rootUnion, tree.unions, tree.people, byId, accentOf, size.w, size.h]
+    [nodes, peopleById, rootUnion, tree.unions, tree.people, byId, accentOf, size.w, size.h, model.scale]
   );
 
   // measure
@@ -1050,7 +1146,14 @@ export function FamilyMapGraph({
 
   // lay out + fit
   useEffect(() => {
-    layout(0, 0, { x: 1, y: 1 });
+    // the ring is drawn to the canvas's own proportions: the drawing area, not
+    // the window, is what the constellation has to fill
+    const padTopF = 64;
+    const padBottomF = size.w < 520 ? 168 : 34;
+    layout(0, 0, {
+      x: Math.max(120, size.w - 40),
+      y: Math.max(120, size.h - padTopF - padBottomF),
+    });
 
     const { x0, x1, y0, y1 } = contentBoxRef.current;
     const w = Math.max(1, x1 - x0);
@@ -1295,22 +1398,28 @@ export function FamilyMapGraph({
               // the halo hugs the couple without reserving the empty corners an
               // ellipse needs. That is what keeps every halo compact.
               const rad0 = Math.max(ra, rb) + SPHERE_MARGIN + 4;
-              const halfSpan = Math.abs(a.x - b.x) / 2;
+              const halfSpan = Math.hypot(b.x - a.x, b.y - a.y) / 2;
               const acc = ids.map((id) => accentOf.get(id) ?? -1).find((v) => v >= 0) ?? 0;
               const colour = accentColour(acc);
-              const left = cx0 - halfSpan;
-              const right = cx0 + halfSpan;
+              // The stadium is drawn along the x axis and then TURNED onto the
+              // marriage line. In a radial map that line lies across the branch,
+              // not across the screen, so a halo built upright would trail away
+              // from the couple it is meant to wrap.
+              const ang = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+              const left = -halfSpan;
+              const right = halfSpan;
               const d = [
-                `M${left} ${cy0 - rad0}`,
+                `M${left} ${-rad0}`,
                 `H${right}`,
-                `A${rad0} ${rad0} 0 0 1 ${right} ${cy0 + rad0}`,
+                `A${rad0} ${rad0} 0 0 1 ${right} ${rad0}`,
                 `H${left}`,
-                `A${rad0} ${rad0} 0 0 1 ${left} ${cy0 - rad0}`,
+                `A${rad0} ${rad0} 0 0 1 ${left} ${-rad0}`,
                 "Z",
               ].join(" ");
               return (
                 <path
                   key={`sphere-${unionId}`}
+                  transform={`translate(${cx0} ${cy0}) rotate(${ang.toFixed(2)})`}
                   d={d}
                   fill={`url(#fm-sphere-${accentIndex(acc)})`}
                   stroke={colour}
@@ -1340,14 +1449,58 @@ export function FamilyMapGraph({
                 const end = { x: b.x - ux * rb, y: b.y - uy * rb };
                 const mid = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
 
-                // In a couple the partners always sit side by side on the same
-                // row, so the line is horizontal and "below" is unambiguous:
-                // the year hangs under the line's midpoint, clear of both
-                // medallions and clear of the names beneath them.
-                // Centred in the couple's gap, just under the line: the names
-                // sit BELOW the medallions, so this slot is empty by
-                // construction — no collision pass needed for the year.
-                const under = 13;
+                // "Below the line" still means below on SCREEN: the year is a
+                // caption, and a caption that orbits with its branch ends up
+                // sideways or upside down at the edges of the map. So it hangs
+                // straight down from the line's midpoint, and where that would
+                // land on a medallion it steps sideways along the line instead.
+                // A caption, so it hangs straight down and reads level — the
+                // year must never orbit with its branch, or it ends up sideways
+                // at the edge of the map.
+                //
+                // It is centred in the couple's own gap, just BELOW the line
+                // as the line is drawn — not below as the screen is laid out.
+                // A couple on a radial map is turned to face outward, so its
+                // marriage line runs in any direction; stepping straight down
+                // would walk the year along the line and out of the gap. The
+                // gap itself is the one slot clear by construction: a partner
+                // either side, their names well below their discs, and no
+                // sibling able to reach in.
+                const perpLen = Math.hypot(end.x - start.x, end.y - start.y) || 1;
+                const nx = -(end.y - start.y) / perpLen;
+                const ny = (end.x - start.x) / perpLen;
+                // whichever side of the line is "down" on screen
+                const sgn = ny < 0 ? -1 : 1;
+
+                // A caption sits in the clear paper nearest the line. A turned
+                // couple can push its partners' names into the obvious slot, so
+                // a few candidates are tried in order of preference and the
+                // first one that touches no name is used. Only two things are
+                // ever in the way — the partners' own discs and their names —
+                // and every candidate is outside both by construction.
+                const nameBoxes = nodes
+                  .map((n) => {
+                    const q = drawnAt(n.id);
+                    if (!q) return null;
+                    const half =
+                      (firstWord(n.person.fullName).length * 8.4 * Math.max(0.82, nodeScale)) / 2;
+                    const ny0 = q.y + n.r + 15 * Math.max(0.8, nodeScale);
+                    return { x0: q.x - half, x1: q.x + half, y0: ny0 - 9, y1: ny0 + 9 };
+                  })
+                  .filter(Boolean) as Array<{ x0: number; x1: number; y0: number; y1: number }>;
+                const fits = (px: number, py: number) =>
+                  !nameBoxes.some(
+                    (b2) => px > b2.x0 - 13 && px < b2.x1 + 13 && py > b2.y0 - 6 && py < b2.y1 + 6
+                  );
+                const candidates: Array<{ x: number; y: number }> = [
+                  { x: mid.x + nx * sgn * 12, y: mid.y + ny * sgn * 12 },
+                  { x: mid.x + nx * sgn * 19, y: mid.y + ny * sgn * 19 },
+                  { x: mid.x, y: mid.y + 13 },
+                  { x: mid.x, y: Math.max(a.y + (byId.get(e.source)?.r ?? 20), b.y + (byId.get(e.target)?.r ?? 20)) + 13 },
+                  { x: mid.x + nx * sgn * -14, y: mid.y + ny * sgn * -14 },
+                ];
+                const yearPos =
+                  candidates.find((c2) => fits(c2.x, c2.y)) ?? candidates[0];
                 const f = (n: number) => n.toFixed(1);
                 return (
                   <g key={e.id}>
@@ -1360,8 +1513,8 @@ export function FamilyMapGraph({
                     />
                     {e.marriedYear ? (
                       <text
-                        x={mid.x}
-                        y={mid.y + under}
+                        x={yearPos.x}
+                        y={yearPos.y}
                         textAnchor="middle"
                         fontSize={12 * Math.max(0.9, nodeScale)}
                         fontWeight={600}
