@@ -579,10 +579,24 @@ export async function getPublishedClanMemberGraphs(
   const edges: PublishedMemberEdge[] = [];
   const nodeIds = new Set<string>();
   const store = await readMapStore();
-  const confirmedBridgeIds = new Set<string>();
-  const bridgePairs: Array<{ a: string; b: string }> = [];
   const publishedSet = new Set(payload.clans.map((c) => c.slug));
 
+  // Union-find to merge confirmed shared/connected members into a single node
+  const parent = new Map<string, string>();
+  const find = (x: string): string => {
+    const p = parent.get(x);
+    if (!p || p === x) return x;
+    const root = find(p);
+    parent.set(x, root);
+    return root;
+  };
+  const union = (a: string, b: string) => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent.set(rb, ra);
+  };
+
+  const confirmedBridgeIds = new Set<string>();
   for (const link of Object.values(store.links)) {
     if (
       link.status !== "confirmed" ||
@@ -596,7 +610,7 @@ export async function getPublishedClanMemberGraphs(
       const b = `${link.clanB}::${ev.bPersonId}`;
       confirmedBridgeIds.add(a);
       confirmedBridgeIds.add(b);
-      bridgePairs.push({ a, b });
+      union(a, b);
     }
   }
 
@@ -650,12 +664,6 @@ export async function getPublishedClanMemberGraphs(
         if (a && nodeIds.has(a)) edges.push({ source: a, target: c, kind: "blood" });
         if (b && nodeIds.has(b)) edges.push({ source: b, target: c, kind: "blood" });
       }
-    }
-  }
-
-  for (const { a, b } of bridgePairs) {
-    if (nodeIds.has(a) && nodeIds.has(b)) {
-      edges.push({ source: a, target: b, kind: "bridge" });
     }
   }
 
