@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { useFamilyPasscode } from "@/components/PasscodeProvider";
+import { useClanHref } from "@/lib/use-clan-href";
 
 /**
  * ── the sample-data wall ────────────────────────────────────────────────────
@@ -20,6 +21,7 @@ export function DemoReadOnlyNotice({
   title?: string;
   reason?: string;
 }) {
+  const href = useClanHref();
   const { openModal } = useFamilyPasscode();
 
   return (
@@ -34,7 +36,7 @@ export function DemoReadOnlyNotice({
 
       <div className="mt-6 flex flex-col gap-2">
         <Link
-          href="/register"
+          href={href("/register")}
           className="inline-flex items-center justify-center gap-1.5 rounded-full bg-primary px-4 py-2.5 font-label-md text-label-md text-on-primary shadow-xs hover:bg-primary-container transition"
         >
           <span className="material-symbols-outlined text-[16px]">add_circle</span>
@@ -49,7 +51,7 @@ export function DemoReadOnlyNotice({
           Switch to a clan I already have
         </button>
         <Link
-          href="/clan-map"
+          href={href("/clan-map")}
           className="mt-1 text-[11.5px] font-semibold text-bark-muted hover:text-primary transition"
         >
           Or keep looking around the sample site

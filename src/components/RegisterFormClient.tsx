@@ -34,6 +34,7 @@ import {
 import { RelativeRecord } from "@/lib/seed";
 import { PhotoPicker } from "./PhotoPicker";
 import { Avatar } from "./Avatar";
+import { useClanHref } from "@/lib/use-clan-href";
 
 interface RegisterFormClientProps {
   config: SiteConfig;
@@ -44,6 +45,7 @@ export function RegisterFormClient({
   config,
   initialBranch,
 }: RegisterFormClientProps) {
+  const href = useClanHref();
   const router = useRouter();
   const { family, branches, reunion } = config;
 
@@ -271,21 +273,21 @@ export function RegisterFormClient({
 
         <div className="mt-7 flex flex-wrap items-center gap-3">
           <Link
-            href="/family"
+            href={href("/family")}
             className="inline-flex items-center gap-2 rounded-full bg-forest-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-forest-800 transition"
           >
             <Users className="h-4 w-4" />
             View in Family Directory
           </Link>
           <Link
-            href="/tree"
+            href={href("/tree")}
             className="inline-flex items-center gap-1.5 rounded-full border border-parchment-300 px-4 py-2.5 text-sm font-semibold text-ink-800 hover:bg-parchment-100 transition"
           >
             Next: View Yourself on Family Tree
             <ArrowRight className="h-4 w-4" />
           </Link>
           <Link
-            href="/"
+            href={href("/")}
             className="inline-flex items-center gap-1.5 rounded-full border border-parchment-300 px-4 py-2.5 text-sm font-semibold text-ink-800 hover:bg-parchment-100 transition"
           >
             Add Spouses / Children on Home →
@@ -727,7 +729,7 @@ export function RegisterFormClient({
 
       <div className="flex items-center justify-end gap-3 pt-2">
         <Link
-          href="/family"
+          href={href("/family")}
           className="rounded-full border border-parchment-300 px-5 py-2.5 text-xs font-semibold text-ink-700 hover:bg-parchment-100"
         >
           Cancel

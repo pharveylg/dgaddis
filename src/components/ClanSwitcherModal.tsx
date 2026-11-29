@@ -10,6 +10,7 @@ import {
   normalizeClanSlug,
 } from "@/lib/family";
 import { useFamilyPasscode } from "./PasscodeProvider";
+import { useClanHref } from "@/lib/use-clan-href";
 
 export type ClanModalTab = "switch" | "bridges" | "create" | "settings";
 
@@ -39,6 +40,7 @@ export function ClanSwitcherModal({
   crossClanMatches = EMPTY_CLAN_MATCHES,
   surname,
 }: ClanSwitcherModalProps) {
+  const href = useClanHref();
   const router = useRouter();
   const { refreshPasscodeStatus } = useFamilyPasscode();
   const backdropPressedRef = useRef(false);
@@ -619,7 +621,7 @@ export function ClanSwitcherModal({
                   tree beside them.
                 </p>
                 <Link
-                  href="/clan-map/connections"
+                  href={href("/clan-map/connections")}
                   onClick={() => onClose()}
                   className="mt-2 inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-[11px] font-bold text-on-primary hover:bg-primary-container transition"
                 >

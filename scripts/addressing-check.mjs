@@ -92,6 +92,43 @@ const main = async () => {
     (stale.headers.get("set-cookie") || "(none)").slice(0, 40)
   );
 
+  // ── 5b. an engagement inside a clan stays inside it ────────────────────
+  //  The seam: pages are rendered from a rewritten path, so anything that
+  //  builds links from usePathname() alone silently drops the clan. Every
+  //  anchor a visitor can click must carry the prefix.
+  console.log("\nthen, that clicking around a clan never drops you into the demo");
+  const { chromium } = await import("playwright");
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME_PATH ||
+      `${process.env.HOME}/.cache/ms-playwright/chromium-1148/chrome-linux/chrome`,
+    args: ["--no-sandbox"],
+  });
+  const page = await browser.newPage();
+  const collect = async (path) => {
+    await page.goto(`${BASE}${path}`, { waitUntil: "networkidle" });
+    await page.evaluate(() => sessionStorage.setItem("cr_welcome_choice_done", "1"));
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForTimeout(800);
+    return page.$$eval("a[href]", (as) => as.map((a) => a.getAttribute("href")));
+  };
+
+  let leaked = [];
+  for (const p of ["/c/"+REAL, `/c/${REAL}/tree`, `/c/${REAL}/family`, `/c/${REAL}/gallery`]) {
+    const links = await collect(p);
+    leaked.push(
+      ...new Set(links.filter((h) => h && h.startsWith("/") && !h.startsWith("/api/") && !h.startsWith(`/c/${REAL}`)))
+    );
+  }
+  ok("no link inside a clan points back at the demo", leaked.length === 0, leaked.slice(0, 4).join(" "));
+
+  let overreached = [];
+  for (const p of ["/", "/tree", "/family"]) {
+    const links = await collect(p);
+    overreached.push(...new Set(links.filter((h) => h && h.startsWith("/c/"))));
+  }
+  ok("and the demo's own links stay plain", overreached.length === 0, overreached.slice(0, 4).join(" "));
+  await browser.close();
+
   // ── 6. writes follow the same clan as the page ─────────────────────────
   console.log("\nthen, that a write lands where the page said it would");
   const writeAs = async (referer, passcode) => {

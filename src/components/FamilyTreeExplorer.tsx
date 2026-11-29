@@ -20,6 +20,7 @@ import {
   TreeUnion,
 } from "@/lib/family";
 import { Avatar, MourningRibbonSvg } from "./Avatar";
+import { useClanHref } from "@/lib/use-clan-href";
 
 interface FamilyTreeExplorerProps {
   tree: FamilyTreeConfig;
@@ -44,6 +45,7 @@ function PersonNodeCard({
   highlightMatch?: boolean;
   onPersonClick?: (personId: string) => void;
 }) {
+  const href = useClanHref();
   const years = formatPersonYears(person.born, person.died);
   const deceased = isPersonDeceased(person);
   const genLabel = formatGenerationDepth(generationDepth, true);
@@ -135,7 +137,7 @@ function PersonNodeCard({
 
   return (
     <Link
-      href={`/edit/tree?person=${encodeURIComponent(person.id)}`}
+      href={href(`/edit/tree?person=${encodeURIComponent(person.id)}`)}
       title={`Click to edit ${person.fullName}`}
       className={cardClassName}
     >
@@ -160,10 +162,11 @@ const MARRIAGE_COLOR = "#c0a062";
 
 /** A gold bar with a ring at its midpoint: the pair, and nobody else. */
 function SpouseLinkH({ marriedYear, unionId }: { marriedYear?: string; unionId: string }) {
+  const href = useClanHref();
   const year = (marriedYear || "").trim();
   return (
     <Link
-      href={`/edit/tree?union=${encodeURIComponent(unionId)}`}
+      href={href(`/edit/tree?union=${encodeURIComponent(unionId)}`)}
       title={
         year
           ? `Married ${year} — click to edit the couple`
@@ -193,10 +196,11 @@ function SpouseLinkH({ marriedYear, unionId }: { marriedYear?: string; unionId: 
 
 /** The same pair link turned on its side, for partners stacked on a phone. */
 function SpouseLinkV({ marriedYear, unionId }: { marriedYear?: string; unionId: string }) {
+  const href = useClanHref();
   const year = (marriedYear || "").trim();
   return (
     <Link
-      href={`/edit/tree?union=${encodeURIComponent(unionId)}`}
+      href={href(`/edit/tree?union=${encodeURIComponent(unionId)}`)}
       title={
         year
           ? `Married ${year} — click to edit the couple`
@@ -231,6 +235,7 @@ export function FamilyTreeExplorer({
   onBranchFilterChange,
   onPersonClick,
 }: FamilyTreeExplorerProps) {
+  const href = useClanHref();
   const [internalFilter, setInternalFilter] = useState<BranchSlug | "all">("all");
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -531,14 +536,14 @@ export function FamilyTreeExplorer({
           </div>
 
           <Link
-            href="/edit/tree"
+            href={href("/edit/tree")}
             className="inline-flex items-center gap-1 rounded-full border border-outline-variant bg-surface-container-lowest px-3 py-1.5 font-label-md text-label-md text-primary hover:bg-surface-container transition"
           >
             Edit tree structure →
           </Link>
 
           <Link
-            href="/edit/tree"
+            href={href("/edit/tree")}
             className="inline-flex items-center gap-1 rounded-full bg-primary px-3.5 py-1.5 font-label-md text-label-md text-on-primary shadow-xs hover:bg-primary-container transition"
           >
             <span className="material-symbols-outlined text-[15px]">add</span>
@@ -615,7 +620,7 @@ export function FamilyTreeExplorer({
           {treeContent || (
             <div className="py-10 text-center text-sm text-bark-muted">
               No Root / Progenitor union selected yet.{" "}
-              <Link href="/edit/tree" className="text-primary underline">
+              <Link href={href("/edit/tree")} className="text-primary underline">
                 Open the tree editor
               </Link>{" "}
               to choose the progenitors.

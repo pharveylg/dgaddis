@@ -26,6 +26,7 @@ import { PersonProfileModal } from "./PersonProfileModal";
 import { SmartRelativeModal } from "./SmartRelativeModal";
 import { UnlinkedRelativesTray } from "./UnlinkedRelativesTray";
 import { requestCreateClan } from "@/lib/ui-events";
+import { useClanHref } from "@/lib/use-clan-href";
 
 interface HomeLineageExperienceProps {
   config: SiteConfig;
@@ -38,6 +39,7 @@ export function HomeLineageExperience({
   householdCount,
   branchHouseholdCounts,
 }: HomeLineageExperienceProps) {
+  const href = useClanHref();
   const { family, founders, branches, reunion } = config;
 
   // The demo is read-only. An affordance that can only 403 is worse than no
@@ -400,7 +402,7 @@ export function HomeLineageExperience({
 
               {/* 3. Register to Reunion */}
               <Link
-                href="/register"
+                href={href("/register")}
                 onClick={completeWelcomeChoice}
                 className="w-full flex items-center gap-3.5 rounded-2xl border-2 border-secondary-container bg-white hover:border-primary hover:bg-parchment-subtle p-4 text-left shadow-2xs transition group"
               >
@@ -424,7 +426,7 @@ export function HomeLineageExperience({
 
               {/* 4. Create a New Clan — starts a separate clan tree. */}
               <Link
-                href="/?action=create-clan"
+                href={href("/?action=create-clan")}
                 onClick={onCreateClanClick}
                 className="w-full flex items-center gap-3.5 rounded-2xl border-2 border-dashed border-secondary-container bg-white hover:border-primary hover:bg-parchment-subtle p-4 text-left shadow-2xs transition group"
               >
@@ -523,7 +525,7 @@ export function HomeLineageExperience({
             </button>
 
             <Link
-              href="/register"
+              href={href("/register")}
               className="flex items-center gap-3 rounded-2xl border border-secondary-container bg-white text-primary px-4 py-3 text-left shadow-xs hover:border-primary hover:bg-parchment-subtle transition active:scale-[0.99]"
             >
               <span className="material-symbols-outlined text-[22px] text-secondary shrink-0">
@@ -542,7 +544,7 @@ export function HomeLineageExperience({
             {/* Fourth option: start a brand-new clan rather than working inside
                 the one currently loaded. */}
             <Link
-              href="/?action=create-clan"
+              href={href("/?action=create-clan")}
               onClick={onCreateClanClick}
               className="flex items-center gap-3 rounded-2xl border border-dashed border-secondary-container bg-white text-primary px-4 py-3 text-left shadow-xs hover:border-primary hover:bg-parchment-subtle transition active:scale-[0.99]"
             >
@@ -572,7 +574,7 @@ export function HomeLineageExperience({
           <div>
             <div className="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
               <Link
-                href="/edit/family"
+                href={href("/edit/family")}
                 title="Click to edit family identity & counts"
                 className="group inline-flex items-center gap-space-xs hover:underline decoration-bronze-burnished underline-offset-4"
               >
@@ -590,7 +592,7 @@ export function HomeLineageExperience({
 
               {!readOnly && (
               <Link
-                href="/edit/family"
+                href={href("/edit/family")}
                 className="inline-flex items-center gap-1 rounded-full bg-surface-container-low px-2.5 py-1 text-[11px] font-semibold text-primary hover:bg-surface-container transition"
               >
                 <span className="material-symbols-outlined text-[13px] text-secondary">
@@ -636,7 +638,7 @@ export function HomeLineageExperience({
               )}{" "}
               down through <strong>1st Gen</strong> branches,{" "}
               <Link
-                href="/edit/family"
+                href={href("/edit/family")}
                 className="underline decoration-dotted underline-offset-4 hover:text-primary"
               >
                 {family.grandchildrenCount} 2nd Gen grandchildren &amp;{" "}
@@ -774,7 +776,7 @@ export function HomeLineageExperience({
                     </span>
                   )}
                   <Link
-                    href="/edit/family"
+                    href={href("/edit/family")}
                     className="font-label-sm text-label-sm text-secondary font-bold hover:underline"
                   >
                     Est. {family.establishedYear}
@@ -792,7 +794,7 @@ export function HomeLineageExperience({
                     </button>
                   ) : (
                     <Link
-                      href="/edit/founders"
+                      href={href("/edit/founders")}
                       className="hover:underline decoration-bronze-burnished underline-offset-4"
                     >
                       {progenitorNameA}
@@ -809,7 +811,7 @@ export function HomeLineageExperience({
                     </button>
                   ) : (
                     <Link
-                      href="/edit/founders"
+                      href={href("/edit/founders")}
                       className="hover:underline decoration-bronze-burnished underline-offset-4"
                     >
                       {progenitorNameB}
@@ -848,9 +850,9 @@ export function HomeLineageExperience({
                 </span>
                 {!readOnly && rootUnion?.marriedYear && (
                   <Link
-                    href={`/edit/tree?union=${encodeURIComponent(
+                    href={href(`/edit/tree?union=${encodeURIComponent(
                       rootUnion.id
-                    )}`}
+                    )}`)}
                     title="Edit Progenitors marriage year on tree"
                     className="inline-flex items-center rounded-md bg-secondary-fixed px-2 py-1 text-[10px] font-bold text-on-secondary-fixed-variant hover:bg-secondary-container transition"
                   >
@@ -861,7 +863,7 @@ export function HomeLineageExperience({
 
               {!readOnly && (
               <Link
-                href="/edit/founders"
+                href={href("/edit/founders")}
                 title="Open Progenitors / Founders Editor"
                 className="inline-flex items-center gap-1 bg-surface-container-lowest px-2.5 py-1 rounded-md shadow-xs text-primary font-semibold hover:bg-secondary-fixed/50 transition"
               >
@@ -1500,7 +1502,7 @@ export function HomeLineageExperience({
                 + Add Another Relative
               </button>
               <Link
-                href="/register"
+                href={href("/register")}
                 className="inline-flex items-center gap-1.5 rounded-full bg-secondary text-on-secondary px-3.5 py-1.5 text-xs font-bold shadow-2xs hover:opacity-95 transition"
               >
                 <span className="material-symbols-outlined text-[15px]">
@@ -1570,7 +1572,7 @@ export function HomeLineageExperience({
               </button>
               )}
               <Link
-                href="/register"
+                href={href("/register")}
                 className="inline-flex items-center gap-1.5 rounded-full bg-white border border-secondary-container px-3.5 py-1.5 text-xs font-bold text-primary shadow-2xs hover:bg-parchment-subtle transition"
               >
                 <span className="material-symbols-outlined text-[15px] text-secondary">
@@ -1589,11 +1591,11 @@ export function HomeLineageExperience({
             </h2>
             <p className="text-xs text-bark-muted">
               Every relative with their unions and branches —{" "}
-              <Link href="/tree" className="font-semibold text-secondary underline">
+              <Link href={href("/tree")} className="font-semibold text-secondary underline">
                 open the full Chart
               </Link>
               , or see how this clan connects to others on the{" "}
-              <Link href="/clan-map" className="font-semibold text-secondary underline">
+              <Link href={href("/clan-map")} className="font-semibold text-secondary underline">
                 Clan Map
               </Link>
               .
@@ -1625,7 +1627,7 @@ export function HomeLineageExperience({
           <div className="relative z-10 p-space-lg lg:p-8">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Link
-                href="/edit/reunion"
+                href={href("/edit/reunion")}
                 className="inline-flex items-center gap-1.5 rounded-full bg-secondary-fixed text-on-secondary-fixed-variant px-3 py-1 text-[11px] font-bold uppercase tracking-wider"
               >
                 <span className="material-symbols-outlined text-[14px]">
@@ -1640,7 +1642,7 @@ export function HomeLineageExperience({
               </Link>
 
               <Link
-                href="/reunion"
+                href={href("/reunion")}
                 className="inline-flex items-center gap-1 text-label-md font-label-md text-secondary-fixed hover:underline"
               >
                 View full reunion plans
@@ -1657,7 +1659,7 @@ export function HomeLineageExperience({
                     `${formatFamilyName(family.surname)} Gathering`}
                 </h2>
                 <Link
-                  href="/edit/reunion"
+                  href={href("/edit/reunion")}
                   className="mt-1.5 block font-body-sm text-body-sm text-primary-fixed hover:text-white leading-relaxed"
                 >
                   {reunion.announcement}
@@ -1668,7 +1670,7 @@ export function HomeLineageExperience({
                 {reunion.headlines.map((card) => (
                   <Link
                     key={card.key}
-                    href="/edit/reunion"
+                    href={href("/edit/reunion")}
                     className="rounded-xl bg-black/30 backdrop-blur-xs border border-white/15 p-3 hover:border-secondary-fixed transition"
                   >
                     <span className="block font-label-sm text-label-sm uppercase text-secondary-fixed">
@@ -1700,7 +1702,7 @@ export function HomeLineageExperience({
             </span>
           </div>
           <Link
-            href="/edit"
+            href={href("/edit")}
             aria-label="Open All Option A Editors & Wipe Demo Data"
             title="Open Option A Editor Index & Wipe Demo Data"
             className="flex-shrink-0 ml-2 px-3 py-1 rounded-full bg-surface-container text-primary font-label-sm text-label-sm uppercase hover:bg-surface-container-high active:scale-95 transition"
@@ -1728,7 +1730,7 @@ export function HomeLineageExperience({
             <span>+ Add Relative</span>
           </button>
           <Link
-            href="/register"
+            href={href("/register")}
             className="h-12 px-space-md rounded-full bg-surface-container-lowest border border-outline-variant text-primary shadow-md font-label-lg text-label-lg flex items-center justify-center gap-1.5 hover:bg-surface-container-low active:scale-[0.98] transition-all"
           >
             <span className="material-symbols-outlined text-[20px] text-secondary">

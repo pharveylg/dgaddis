@@ -11,6 +11,7 @@ import {
   FamilyTreeConfig,
 } from "@/lib/family";
 import { FamilyTreeExplorer } from "./FamilyTreeExplorer";
+import { useClanHref } from "@/lib/use-clan-href";
 
 interface HomeBranchesAndTreeProps {
   branches: Record<BranchSlug, BranchConfig>;
@@ -25,6 +26,7 @@ export function HomeBranchesAndTree({
   tree,
   surname,
 }: HomeBranchesAndTreeProps) {
+  const href = useClanHref();
   const [selectedBranch, setSelectedBranch] = useState<BranchSlug | "all">(
     "all"
   );
@@ -85,7 +87,7 @@ export function HomeBranchesAndTree({
                     </span>
 
                     <Link
-                      href={`/edit/branches/${slug}`}
+                      href={href(`/edit/branches/${slug}`)}
                       onClick={(e) => e.stopPropagation()}
                       title={`Edit ${branch.name}`}
                       className="inline-flex items-center gap-1 rounded-full border border-parchment-300 bg-white px-2 py-1 text-[11px] font-medium text-ink-600 shadow-sm hover:border-gold-500 hover:text-gold-700 transition"
@@ -100,7 +102,7 @@ export function HomeBranchesAndTree({
                   </h3>
 
                   <Link
-                    href={`/edit/branches/${slug}`}
+                    href={href(`/edit/branches/${slug}`)}
                     onClick={(e) => e.stopPropagation()}
                     title={`Click to edit ${branch.name}`}
                     className="mt-0.5 inline-block text-sm font-medium text-forest-700 underline decoration-dotted underline-offset-4 hover:text-forest-800"
@@ -148,14 +150,14 @@ export function HomeBranchesAndTree({
         </p>
         <div className="flex flex-wrap items-center gap-3">
           <Link
-            href="/register"
+            href={href("/register")}
             className="inline-flex items-center gap-1.5 rounded-full bg-forest-700 px-4 py-2 text-xs font-semibold text-white hover:bg-forest-800 transition"
           >
             Register your household
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
           <Link
-            href="/family"
+            href={href("/family")}
             className="inline-flex items-center gap-1.5 rounded-full border border-parchment-300 bg-white px-4 py-2 text-xs font-semibold text-ink-800 hover:bg-parchment-50 transition"
           >
             Browse directory
