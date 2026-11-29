@@ -56,16 +56,28 @@ interface GEdge {
 }
 
 // ── palette ────────────────────────────────────────────────────────────────
-const BLOOD = "#d92d20";
-const SPOUSE = "#c0a062";
-const RING_STROKE = "#e2d7c4";
-const RING_LABEL = "#c9bda7";
-const CANVAS_BG = "#fbf7ef";
+// ── Obsidian palette ──────────────────────────────────────────────────────
+// Dark canvas, luminous links. The one rule that survives the restyle: blood
+// is the ONLY saturated red on screen, and spouse links are the ONLY blue.
+// Everything else (rings, labels, grid) is deliberately near-invisible so the
+// two link kinds read without a legend.
+const CANVAS_BG = "#18181b";
+const CANVAS_EDGE = "#111113";
+const GRID_LINE = "#26262a";
+const BLOOD = "#e04f4f"; // biological descent
+const SPOUSE = "#4ea8de"; // marriage — the chain links
+const RING_STROKE = "#2c2c31";
+const RING_LABEL = "#5a5a63";
+const INK = "#e4e4e7"; // node label / hover ink
+const INK_DIM = "#8b8b94";
+
+// generation accents, used for the node ring stroke
+const GEN_ACCENT = ["#f5b041", "#f5b041", "#8b5cf6", "#8b5cf6", "#60a5fa", "#60a5fa"];
 
 /** Ring radius per generation. */
 const RING_RADIUS = [0, 165, 320, 465, 600, 725];
 /** Node radius per generation. */
-const NODE_RADIUS = [26, 21, 18, 15, 13, 12];
+const NODE_RADIUS = [40, 34, 30, 26, 23, 21];
 /** Clear gap between two partners' medallions, holding the chain glyph. */
 const CHAIN_GAP = 30;
 /** Minimum surface-to-surface clearance between any two medallions. */
@@ -73,8 +85,18 @@ const NODE_PAD = 7;
 
 const ringRadiusOf = (gen: number) =>
   RING_RADIUS[Math.min(gen, RING_RADIUS.length - 1)];
+/**
+ * Node scale, set once per layout from the measured canvas.
+ *
+ * The Obsidian look wants big avatars, but a phone canvas is ~350px wide: at
+ * full size the ring for a 5-generation clan cannot hold them and the map
+ * turns into a wall of overlapping portraits. Scaling by canvas width keeps
+ * the same visual language on both, instead of a desktop map bolted onto a
+ * phone.
+ */
+let nodeScale = 1;
 const nodeRadiusOf = (gen: number) =>
-  NODE_RADIUS[Math.min(gen, NODE_RADIUS.length - 1)];
+  NODE_RADIUS[Math.min(gen, NODE_RADIUS.length - 1)] * nodeScale;
 
 /**
  * Angular gap between the two partners of a couple, derived from the chord that
@@ -84,6 +106,14 @@ const nodeRadiusOf = (gen: number) =>
  */
 const coupleAngle = (radius: number, rA: number, rB: number) =>
   Math.min(Math.PI * 0.42, (rA + rB + CHAIN_GAP) / Math.max(1, radius));
+
+/** first name only — what the reference map labels a node with */
+const firstWord = (full: string) =>
+  full.replace(/\b(Jr|Sr|III|IV|MD|PhD)\.?\b/g, "").trim().split(/\s+/)[0] ?? "";
+
+/** which glow filter a generation uses */
+const glowKey = (gen: number) =>
+  gen <= 1 ? "yellow" : gen <= 3 ? "violet" : "blue";
 
 const initialsOf = (full: string) =>
   full
@@ -437,6 +467,8 @@ export function FamilyMapGraph({
       const midAngleOf = new Map<string, number>();
       const ringOf = new Map<string, number>();
 
+      nodeScale = Math.max(0.46, Math.min(1, size.w / 900));
+
       const a0x = Math.max(0.05, aspect.x);
       const a0y = Math.max(0.05, aspect.y);
 
@@ -684,7 +716,7 @@ export function FamilyMapGraph({
       midAngleRef.current = midAngleOfUnit;
       ringMaxRef.current = ringMax;
     },
-    [nodes, peopleById, rootUnion, tree.unions, maxGen]
+    [nodes, peopleById, rootUnion, tree.unions, maxGen, size.w]
   );
 
   // measure
@@ -820,6 +852,31 @@ export function FamilyMapGraph({
 
     const BADGE_W = 38;
     const BADGE_H = 17;
+    // name labels under each medallion are obstacles too: a badge landing on
+    // one turns "Marcelo" and "1928" into a single unreadable string
+    const labelBoxes = nodes
+      .map((n) => {
+        const p = posRef.current.get(n.id);
+        if (!p) return null;
+        const w = (firstWord(n.person.fullName).length || 4) * 7.2 + 6;
+        return { x: p.x, y: p.y + n.r + 15, w, h: 17 };
+      })
+      .filter((b): b is { x: number; y: number; w: number; h: number } =>
+        Boolean(b)
+      );
+
+    const hitsBox = (
+      x: number,
+      y: number,
+      w: number,
+      h: number
+    ): boolean =>
+      labelBoxes.some(
+        (b) =>
+          Math.abs(x - b.x) < (w + b.w) / 2 + 2 &&
+          Math.abs(y - b.y) < (h + b.h) / 2 + 2
+      );
+
     const hitsNode = (x: number, y: number) =>
       nodePts.some((p) => {
         // circle vs rounded box, approximated generously
@@ -846,6 +903,7 @@ export function FamilyMapGraph({
           const x = c.mid.x + c.nx * lift * side;
           const y = c.mid.y + c.ny * lift * side;
           if (hitsNode(x, y)) continue;
+          if (hitsBox(x, y, BADGE_W, BADGE_H)) continue;
           const crowded = placed.some(
             (p) => Math.abs(p.x - x) < BADGE_W * 0.95 && Math.abs(p.y - y) < BADGE_H + 3
           );
@@ -943,7 +1001,7 @@ export function FamilyMapGraph({
   return (
     <div
       ref={wrapRef}
-      className="relative w-full overflow-hidden rounded-2xl border border-branch-connector/70 shadow-sm"
+      className="relative w-full overflow-hidden rounded-2xl border border-white/10 shadow-lg"
       style={{ height: "clamp(460px, 74vh, 780px)", backgroundColor: CANVAS_BG }}
     >
       <svg
@@ -961,6 +1019,82 @@ export function FamilyMapGraph({
           setView((v) => ({ ...v, k: Math.min(4, Math.max(0.35, v.k * f)) }));
         }}
       >
+        <defs>
+          {/* Obsidian: a hairline grid and a vignette, both near-invisible so
+              the two link kinds still read without a legend */}
+          <pattern
+            id="fm-grid"
+            width="32"
+            height="32"
+            patternUnits="userSpaceOnUse"
+          >
+            <path d="M 32 0 L 0 0 0 32" fill="none" stroke={GRID_LINE} strokeWidth="1" />
+          </pattern>
+          <radialGradient id="fm-vignette" cx="50%" cy="50%" r="72%">
+            <stop offset="0%" stopColor="#1f1f23" stopOpacity="0.35" />
+            <stop offset="100%" stopColor="#111113" stopOpacity="0.85" />
+          </radialGradient>
+          <radialGradient id="fm-sphere" cx="50%" cy="45%" r="55%">
+            <stop offset="0%" stopColor="#f5b041" stopOpacity="0.13" />
+            <stop offset="100%" stopColor="#f5b041" stopOpacity="0.03" />
+          </radialGradient>
+          <filter id="glow-yellow" x="-40%" y="-40%" width="180%" height="180%">
+            <feGaussianBlur stdDeviation="5" result="b" />
+            <feMerge>
+              <feMergeNode in="b" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+          <filter id="glow-violet" x="-40%" y="-40%" width="180%" height="180%">
+            <feGaussianBlur stdDeviation="5" result="b" />
+            <feMerge>
+              <feMergeNode in="b" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+          <filter id="glow-blue" x="-40%" y="-40%" width="180%" height="180%">
+            <feGaussianBlur stdDeviation="4" result="b" />
+            <feMerge>
+              <feMergeNode in="b" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+          {/* the blood lines carry a subtle red bloom, as in the reference */}
+          <filter id="glow-blood" x="-25%" y="-25%" width="150%" height="150%">
+            <feGaussianBlur stdDeviation="2.2" result="b" />
+            <feMerge>
+              <feMergeNode in="b" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+
+        {/* full-bleed background, in screen space so it never pans away */}
+        <rect
+          x={-size.w}
+          y={-size.h}
+          width={size.w * 3}
+          height={size.h * 3}
+          fill={CANVAS_BG}
+          pointerEvents="none"
+        />
+        <rect
+          x={-size.w}
+          y={-size.h}
+          width={size.w * 3}
+          height={size.h * 3}
+          fill="url(#fm-grid)"
+          pointerEvents="none"
+        />
+        <rect
+          x={-size.w}
+          y={-size.h}
+          width={size.w * 3}
+          height={size.h * 3}
+          fill="url(#fm-vignette)"
+          pointerEvents="none"
+        />
+
         <g transform={`translate(${size.w / 2 + view.x} ${size.h / 2 + view.y}) scale(${view.k})`}>
           {/* generation rings */}
           <g aria-hidden>
@@ -991,6 +1125,36 @@ export function FamilyMapGraph({
                       GEN {gen}
                     </text>
                   </g>
+                );
+              })}
+          </g>
+
+          {/* couple spheres — the reference's signature cue: a soft halo
+              around each marriage, so a pair reads as a pair before you
+              follow the chain between them */}
+          <g aria-hidden pointerEvents="none">
+            {edges
+              .filter((e) => e.kind === "spouse")
+              .map((e) => {
+                const a = posRef.current.get(e.source);
+                const b = posRef.current.get(e.target);
+                if (!a || !b) return null;
+                const gen = ringRef.current.get(e.source) ?? 1;
+                const cx0 = (a.x + b.x) / 2;
+                const cy0 = (a.y + b.y) / 2;
+                const rad = Math.hypot(b.x - a.x, b.y - a.y) / 2 + 13;
+                return (
+                  <circle
+                    key={`sphere-${e.id}`}
+                    cx={cx0}
+                    cy={cy0}
+                    r={rad}
+                    fill="url(#fm-sphere)"
+                    stroke={GEN_ACCENT[Math.min(gen, GEN_ACCENT.length - 1)]}
+                    strokeWidth={1.4}
+                    strokeOpacity={0.32}
+                    filter={`url(#glow-${glowKey(gen)})`}
+                  />
                 );
               })}
           </g>
@@ -1044,9 +1208,10 @@ export function FamilyMapGraph({
                           width={38}
                           height={17}
                           rx={8.5}
-                          fill="#fffdf8"
+                          fill="#1c1c20"
                           stroke={SPOUSE}
-                          strokeWidth={1}
+                          strokeWidth={1.1}
+                          opacity={0.95}
                         />
                         <text
                           y={3.8}
@@ -1137,14 +1302,22 @@ export function FamilyMapGraph({
                         d={`M${f(ox)} ${f(oy)}L${f(ex)} ${f(ey)}`}
                         fill="none"
                         stroke={BLOOD}
-                        strokeWidth={1.6}
+                        strokeWidth={2.4}
                         strokeLinecap="round"
                         strokeLinejoin="round"
-                        opacity={0.7}
+                        opacity={0.85}
+                        style={{ filter: "url(#glow-blood)" }}
                       />
                     );
                   })}
-                  <circle cx={ox} cy={oy} r={1.9} fill={BLOOD} opacity={0.9} />
+                  <circle
+                    cx={ox}
+                    cy={oy}
+                    r={2.6}
+                    fill={BLOOD}
+                    opacity={0.95}
+                    style={{ filter: "url(#glow-blood)" }}
+                  />
                 </g>
               );
             })}
@@ -1195,43 +1368,70 @@ export function FamilyMapGraph({
                     />
                   )}
 
-                  {n.person.photoUrl ? (
-                    <>
-                      <image
-                        href={n.person.photoUrl}
-                        x={-n.r}
-                        y={-n.r}
-                        width={n.r * 2}
-                        height={n.r * 2}
-                        clipPath={`circle(${n.r}px at ${n.r}px ${n.r}px)`}
-                        preserveAspectRatio="xMidYMid slice"
-                      />
-                      <circle
-                        r={n.r}
-                        fill="none"
-                        stroke={deceased ? "#b9a98f" : isHover ? "#1f3d33" : "#fffdf8"}
-                        strokeWidth={isHover ? 2.6 : 2}
-                      />
-                    </>
-                  ) : (
-                    <>
-                      <circle
-                        r={n.r}
-                        fill={branchFill(n.person.branch)}
-                        stroke={isHover ? "#1f3d33" : "#fffdf8"}
-                        strokeWidth={isHover ? 2.6 : 2}
-                      />
-                      <text
-                        fontSize={Math.max(9, n.r * 0.7)}
-                        textAnchor="middle"
-                        dominantBaseline="central"
-                        fill="#fffdf8"
-                        fontWeight={700}
-                      >
-                        {initialsOf(n.person.fullName)}
-                      </text>
-                    </>
-                  )}
+                  {(() => {
+                    // Obsidian node: dark disc, luminous generation ring, the
+                    // photo or initials inside, and the name in italic beneath
+                    // — the reference draws names, and with avatars this large
+                    // a bare monogram is not enough to read a clan.
+                    const accent = GEN_ACCENT[Math.min(n.gen, GEN_ACCENT.length - 1)];
+                    const ring = isHover ? "#ffffff" : accent;
+                    return (
+                      <>
+                        <circle r={n.r} fill="#23252b" stroke="none" />
+                        {n.person.photoUrl ? (
+                          <image
+                            href={n.person.photoUrl}
+                            x={-n.r + 2}
+                            y={-n.r + 2}
+                            width={(n.r - 2) * 2}
+                            height={(n.r - 2) * 2}
+                            clipPath={`circle(${n.r - 2}px at ${n.r - 2}px ${
+                              n.r - 2
+                            }px)`}
+                            preserveAspectRatio="xMidYMid slice"
+                          />
+                        ) : (
+                          <text
+                            fontSize={Math.max(10, n.r * 0.62)}
+                            textAnchor="middle"
+                            dominantBaseline="central"
+                            fill={INK}
+                            fontWeight={600}
+                            opacity={0.92}
+                          >
+                            {initialsOf(n.person.fullName)}
+                          </text>
+                        )}
+                        <circle
+                          r={n.r}
+                          fill="none"
+                          stroke={ring}
+                          strokeWidth={isHover ? 3.6 : 3}
+                          opacity={isHover ? 1 : 0.95}
+                          style={{ filter: `url(#glow-${glowKey(n.gen)})` }}
+                        />
+                        <text
+                          // The founding pair sit side by side at the hub and
+                          // their names are wider than the gap between them, so
+                          // each label is pushed OUTWARD from the marriage
+                          // midpoint rather than nudged a few pixels.
+                          x={n.gen === 0 ? (p.x < 0 ? -18 : 18) : 0}
+                          y={n.r + (n.gen === 0 ? 19 : 15) * Math.max(0.8, nodeScale)}
+                          fill={INK_DIM}
+                          fontSize={(n.gen === 0 ? 12 : 13) * Math.max(0.82, nodeScale)}
+                          fontStyle="italic"
+                          style={{
+                            paintOrder: "stroke",
+                            stroke: CANVAS_BG,
+                            strokeWidth: 3.5,
+                            strokeLinejoin: "round",
+                          }}
+                        >
+                          {firstWord(n.person.fullName)}
+                        </text>
+                      </>
+                    );
+                  })()}
 
                   {/* memorial badge: fixed size, drawn in graph units */}
                   {deceased && (
@@ -1248,9 +1448,9 @@ export function FamilyMapGraph({
 
       {/* hover / focus label — the only place a name appears */}
       {hoveredPerson && (
-        <div className="pointer-events-none absolute bottom-3 left-3 max-w-[70%] rounded-xl border border-surface-variant bg-white/95 px-3 py-2 shadow-md backdrop-blur-xs">
-          <p className="text-xs font-bold text-primary">{hoveredPerson.fullName}</p>
-          <p className="text-[11px] text-bark-muted">
+        <div className="pointer-events-none absolute bottom-3 left-3 max-w-[70%] rounded-xl border border-white/15 bg-[#1c1c20]/95 px-3 py-2 shadow-lg backdrop-blur">
+          <p className="text-xs font-bold text-[#f5b041]">{hoveredPerson.fullName}</p>
+          <p className="text-[11px] text-[#9a9aa2]">
             {hoveredPerson.nickname ? `“${hoveredPerson.nickname}” · ` : ""}
             {[hoveredPerson.born, hoveredPerson.died].filter(Boolean).join("–") ||
               "years unknown"}
@@ -1265,7 +1465,7 @@ export function FamilyMapGraph({
           onClick={() => setFindOpen((o) => !o)}
           aria-label={findOpen ? "Close search" : "Find a member"}
           aria-expanded={findOpen}
-          className="grid h-[34px] w-[34px] shrink-0 place-items-center overflow-hidden rounded-full border border-surface-variant bg-white/95 text-primary hover:bg-surface-container"
+          className="grid h-[34px] w-[34px] shrink-0 place-items-center overflow-hidden rounded-full border border-white/15 bg-white/5 text-[#e4e4e7] hover:bg-white/10"
         >
           {/* The icon is a ligature in the Material Symbols font. If that font
               is blocked or slow, the span would otherwise render the word
@@ -1286,7 +1486,7 @@ export function FamilyMapGraph({
             placeholder="Find a member…"
             aria-label="Find a member"
             autoFocus
-            className="min-w-0 flex-1 rounded-full border border-surface-variant bg-white/95 py-1.5 pl-3 pr-3 text-[12px] text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
+            className="min-w-0 flex-1 rounded-full border border-white/15 bg-white/5 py-1.5 pl-3 pr-3 text-[12px] text-[#e4e4e7] placeholder:text-white/35 focus:border-[#4ea8de] focus:outline-none"
             style={{ width: "min(11rem, 40vw)" }}
           />
         )}
@@ -1295,7 +1495,7 @@ export function FamilyMapGraph({
       {/* what the find box found — name + generation, tap to travel */}
       {query.trim() && (
         <div className="absolute left-3 top-14 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-1.5">
-          <span className="rounded-full bg-white/95 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-bark-muted shadow-xs">
+          <span className="rounded-full bg-white/5 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#9a9aa2]">
             {matchedIds.length === 0
               ? "No match"
               : `${matchedIds.length} ${matchedIds.length === 1 ? "match" : "matches"}`}
@@ -1309,18 +1509,18 @@ export function FamilyMapGraph({
                 key={id}
                 type="button"
                 onClick={() => focusOn([id])}
-                className="max-w-[10.5rem] truncate rounded-full border border-secondary/60 bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-primary shadow-xs hover:border-primary"
+                className="max-w-[10.5rem] truncate rounded-full border border-white/20 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-[#e4e4e7] hover:border-[#f5b041]"
                 title={p.fullName}
               >
                 {p.fullName.split(" ")[0]}
-                <span className="ml-1 font-normal text-bark-muted">
+                <span className="ml-1 font-normal text-[#7d7d86]">
                   G{n?.gen ?? 0}
                 </span>
               </button>
             );
           })}
           {matchedIds.length > 4 && (
-            <span className="text-[10px] text-bark-muted">
+            <span className="text-[10px] text-[#7d7d86]">
               +{matchedIds.length - 4} more
             </span>
           )}
@@ -1328,12 +1528,12 @@ export function FamilyMapGraph({
       )}
 
       {/* zoom controls — stacked clear of the search field on narrow screens */}
-      <div className="absolute right-3 top-3 flex items-center gap-1 rounded-full border border-surface-variant bg-white/95 px-1.5 py-1 shadow-xs">
+      <div className="absolute right-3 top-3 flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-1.5 py-1 shadow-xs backdrop-blur">
         <button
           type="button"
           onClick={() => setView((v) => ({ ...v, k: Math.min(4, v.k * 1.18) }))}
           aria-label="Zoom in"
-          className="rounded-full p-1.5 text-primary hover:bg-surface-container"
+          className="rounded-full p-1.5 text-[#e4e4e7] hover:bg-white/10"
         >
           <span className="material-symbols-outlined text-[18px]">add</span>
         </button>
@@ -1341,7 +1541,7 @@ export function FamilyMapGraph({
           type="button"
           onClick={() => setView((v) => ({ ...v, k: Math.max(0.35, v.k / 1.18) }))}
           aria-label="Zoom out"
-          className="rounded-full p-1.5 text-primary hover:bg-surface-container"
+          className="rounded-full p-1.5 text-[#e4e4e7] hover:bg-white/10"
         >
           <span className="material-symbols-outlined text-[18px]">remove</span>
         </button>
@@ -1352,13 +1552,13 @@ export function FamilyMapGraph({
             setFindOpen(false);
             setFitKey((k) => k + 1);
           }}
-          className="rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-primary hover:bg-surface-container"
+          className="rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#e4e4e7] hover:bg-white/10"
         >
           Fit
         </button>
       </div>
 
-      <p className="pointer-events-none absolute bottom-3 right-3 hidden text-[10px] text-bark-muted sm:block">
+      <p className="pointer-events-none absolute bottom-3 right-3 hidden text-[10px] text-white/30 sm:block">
         drag to pan · scroll to zoom · hover for a name
       </p>
     </div>
@@ -1383,7 +1583,8 @@ function ChainLink({ span }: { span: number }) {
   return (
     <g
       stroke={SPOUSE}
-      strokeWidth={1.7}
+      strokeWidth={2.2}
+      style={{ filter: "url(#glow-blue)" }}
       fill="none"
       strokeLinecap="round"
       transform={`translate(${mid} 0) scale(${scale} 1) translate(${-mid} 0)`}
