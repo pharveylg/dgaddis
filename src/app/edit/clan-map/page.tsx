@@ -4,6 +4,8 @@ import { getSiteConfig, getActiveClanSlugFromCookies, getClanOwnershipProfile } 
 import { getPublication, listLinks, getClanMapPayload } from "@/lib/clan-map";
 import { SiteChrome } from "@/components/SiteChrome";
 import { ClanMapPublishPanel } from "@/components/ClanMapPublishPanel";
+import { ClanLockedNotice } from "@/components/ClanLockedNotice";
+import { isSessionUnlocked } from "@/lib/passcode";
 
 export const dynamic = "force-dynamic";
 
@@ -21,12 +23,30 @@ const accentFor = (slug: string) => {
  *
  * Owner-facing only. It reads the clan's own draft row as well as the links
  * involving it, so a clan can see its requests before it publishes anything.
+ *
+ * GATED AT THE DOOR. `isSessionUnlocked` is checked before a single link is
+ * read, so a request without the passcode never causes another family's names
+ * to be loaded, let alone rendered. Previously this page answered 200 to
+ * anonymous visitors with the whole pending list in the body — the mutating
+ * endpoints were gated but the page that displays their data was not.
  */
 export default async function EditClanMapPage() {
   const [config, slug] = await Promise.all([
     getSiteConfig(),
     getActiveClanSlugFromCookies(),
   ]);
+
+  if (!(await isSessionUnlocked(slug))) {
+    return (
+      <SiteChrome config={config}>
+        <ClanLockedNotice
+          title="Clan Map settings are locked"
+          reason="Deciding whether this clan appears on the map, and answering other families' connection requests, needs the family passcode."
+        />
+      </SiteChrome>
+    );
+  }
+
   const [pub, myLinks, publicPayload, profile] = await Promise.all([
     getPublication(slug),
     listLinks({ clanSlug: slug }),

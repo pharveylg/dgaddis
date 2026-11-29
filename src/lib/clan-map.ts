@@ -7,6 +7,7 @@ import {
   ClanLinkStatus,
   ClanMapPayload,
   ClanStub,
+  PublicClanLink,
 } from "./family";
 import {
   getClanOwnershipProfile,
@@ -227,10 +228,22 @@ export async function getClanMapPayload(opts?: {
   }
   const live = new Set(clans.map((c) => c.slug));
 
-  const links = (await listLinks()).filter(
+  const confirmed = (await listLinks()).filter(
     (l) =>
       l.status === "confirmed" && live.has(l.clanA) && live.has(l.clanB)
   );
+
+  // Names stop here. A confirmed link is public; the people in it are not.
+  const links: PublicClanLink[] = confirmed.map((l) => ({
+    id: l.id,
+    clanA: l.clanA,
+    clanB: l.clanB,
+    kind: l.kind,
+    status: l.status,
+    evidenceCount: l.evidence.length,
+    createdAt: l.confirmedAt || l.createdAt,
+    confirmedAt: l.confirmedAt,
+  }));
 
   void opts;
   return { clans, links };
@@ -344,6 +357,20 @@ export async function upsertProposedLink(input: {
 }): Promise<ClanLink | null> {
   const [clanA, clanB] = [input.a, input.b].sort();
   if (clanA === clanB) return null;
+
+  // The pair is stored in alphabetical order, so the evidence has to follow it.
+  // Without this, `evidence.a` is whichever clan happened to propose, which is
+  // only the same as `clanA` half the time — and every reader that trusts the
+  // convention then highlights the wrong person.
+  const evidence = input.a === clanA ? input.evidence : input.evidence.map((e) => ({
+    aPersonId: e.bPersonId,
+    aFullName: e.bFullName,
+    aBorn: e.bBorn,
+    bPersonId: e.aPersonId,
+    bFullName: e.aFullName,
+    bBorn: e.aBorn,
+  }));
+
   const key = pairKey(clanA, clanB, input.kind);
   const existing = (await listLinks()).find(
     (l) => pairKey(l.clanA, l.clanB, l.kind) === key
@@ -351,7 +378,7 @@ export async function upsertProposedLink(input: {
   if (existing) {
     // never touch a decision; only keep the evidence fresh while it is pending
     if (existing.status !== "pending") return existing;
-    existing.evidence = input.evidence;
+    existing.evidence = evidence;
     await persistLink(existing);
     return existing;
   }
@@ -361,7 +388,7 @@ export async function upsertProposedLink(input: {
     clanB,
     kind: input.kind,
     status: "pending",
-    evidence: input.evidence,
+    evidence,
     proposedBy: input.proposedBy,
     createdAt: new Date().toISOString(),
     confirmedAt: "",

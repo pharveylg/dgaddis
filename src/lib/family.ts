@@ -162,10 +162,26 @@ export interface ClanLink {
   confirmedAt: string;
 }
 
+/**
+ * A link as the PUBLIC map may see it.
+ *
+ * `ClanLink` carries `evidence`: the full names and birth years of the people
+ * on both ends. That is the right shape for the family answering a request,
+ * and the wrong shape for a visitor — a confirmed link being public is a fact
+ * about two CLANS, not consent to publish the people inside them.
+ *
+ * So the public read replaces the evidence with how much of it there is. The
+ * edge can honestly say "3 family links" without naming one of the three.
+ */
+export interface PublicClanLink
+  extends Omit<ClanLink, "evidence" | "proposedBy"> {
+  evidenceCount: number;
+}
+
 /** the public map: published clans, and only links both ends confirmed */
 export interface ClanMapPayload {
   clans: ClanStub[];
-  links: ClanLink[];
+  links: PublicClanLink[];
 }
 
 export const CLAN_LINK_KIND_LABEL: Record<ClanLinkKind, string> = {
