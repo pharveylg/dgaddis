@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ClanLink, ClanMapPayload, ClanStub, CLAN_LINK_KIND_LABEL } from "@/lib/family";
+import { ClanMapPayload, ClanStub, CLAN_LINK_KIND_LABEL, PublicClanLink } from "@/lib/family";
 
 /**
  * ── the Clan Map ────────────────────────────────────────────────────────────
@@ -152,7 +152,7 @@ export function ClanMapGraph({ payload, homeSlug, onClanClick }: Props) {
     () =>
       payload.links
         .map((l) => ({ link: l, a: bySlug.get(l.clanA), b: bySlug.get(l.clanB) }))
-        .filter((e) => e.a && e.b) as Array<{ link: ClanLink; a: Node; b: Node }>,
+        .filter((e) => e.a && e.b) as Array<{ link: PublicClanLink; a: Node; b: Node }>,
     [payload.links, bySlug]
   );
 
@@ -298,6 +298,7 @@ export function ClanMapGraph({ payload, homeSlug, onClanClick }: Props) {
                   style={{ paintOrder: "stroke", stroke: CANVAS_BG, strokeWidth: 4 }}
                 >
                   {CLAN_LINK_KIND_LABEL[link.kind].toUpperCase()}
+                  {link.evidenceCount > 1 ? ` ×${link.evidenceCount}` : ""}
                 </text>
               </g>
             );

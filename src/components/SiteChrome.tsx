@@ -11,6 +11,7 @@ import {
   ClanModalTab,
   ClanSwitcherModal,
 } from "@/components/ClanSwitcherModal";
+import { ClanNotificationsBell } from "@/components/ClanNotificationsBell";
 
 interface SiteChromeProps {
   config: SiteConfig;
@@ -145,9 +146,9 @@ export function SiteChrome({
     <div className="min-h-screen w-full max-w-[100vw] overflow-x-clip flex flex-col bg-background text-on-surface">
       {/* ClanRoots Top Fixed App Bar — Responsive Mobile App Header -> Wide Desktop Navigation Bar */}
       <header className="fixed top-0 inset-x-0 z-50 w-full max-w-[100vw] bg-surface/90 backdrop-blur-xl shadow-[0_1px_8px_rgba(42,29,21,0.06)] pt-safe border-b border-surface-variant/70">
-        <div className="mx-auto max-w-7xl h-16 px-3 sm:px-margin lg:px-margin-desktop flex items-center justify-between gap-2 sm:gap-gutter">
+        <div className="mx-auto max-w-7xl h-16 lg:h-auto px-3 sm:px-margin lg:px-4 xl:px-margin-desktop flex flex-wrap lg:flex-wrap items-center justify-between gap-2 sm:gap-3 py-0 lg:py-2">
           {/* Left: Monogram Badge + Site Title & Founders Subtitle */}
-          <div className="flex items-center gap-2 sm:gap-space-sm min-w-0 flex-1">
+          <div className="flex items-center gap-2 sm:gap-space-sm min-w-0 flex-1 lg:flex-none">
             <Link
               href="/"
               className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden bg-primary-container flex items-center justify-center flex-shrink-0 shadow-[0_2px_6px_rgba(24,59,49,0.18)] hover:opacity-95 transition"
@@ -169,28 +170,6 @@ export function SiteChrome({
                 >
                   {family.siteTitle}
                 </Link>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setClanModalTab("switch");
-                    setClanModalOpen(true);
-                  }}
-                  title="Switch Clan, Create New Clan, or Manage Clan Passcode"
-                  className="inline-flex items-center gap-1 rounded-full border border-secondary-container bg-secondary-fixed/60 px-2 py-0.5 text-[10px] font-bold text-primary hover:bg-secondary-fixed transition shrink-0"
-                >
-                  <span className="material-symbols-outlined text-[13px] text-secondary">
-                    swap_horiz
-                  </span>
-                  <span className="hidden sm:inline">Clans</span>
-                  {connectedClanCount > 0 && (
-                    <span
-                      title={`${connectedClanCount} connected clan(s) detected`}
-                      className="rounded-full bg-primary px-1.5 text-[9px] text-on-primary"
-                    >
-                      {connectedClanCount}
-                    </span>
-                  )}
-                </button>
                 <Link
                   href="/edit/family"
                   title="Edit family title, motto & hero portrait"
@@ -215,8 +194,11 @@ export function SiteChrome({
           {/* Center Desktop Navigation Rail (Visible on lg+ screens where bottom mobile tab bar hides) */}
           <nav
             aria-label="Desktop Primary Navigation"
-            className="hidden lg:flex items-center gap-1 bg-surface-container-low p-1 rounded-full border border-surface-variant/70"
+            className="hidden lg:flex lg:order-3 lg:basis-full w-full justify-center"
           >
+            {/* the pill hugs its items: a full-bleed bar read as a second page
+                section rather than as navigation */}
+            <div className="flex items-center gap-1 bg-surface-container-low p-1 rounded-full border border-surface-variant/70">
             {navItems.map((item) => (
               <Link
                 key={item.label}
@@ -234,7 +216,7 @@ export function SiteChrome({
                 >
                   {item.icon}
                 </span>
-                <span>{item.desktopLabel}</span>
+                <span className="hidden xl:inline">{item.desktopLabel}</span>
                 {item.badge && (
                   <span
                     className={`rounded-full px-1.5 py-0.2 text-[9px] uppercase font-bold ${
@@ -250,10 +232,11 @@ export function SiteChrome({
                 )}
               </Link>
             ))}
+            </div>
           </nav>
 
           {/* Right Action Controls (Mobile Icon Targets + Desktop Quick CTA Buttons) */}
-          <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 xl:gap-2 flex-shrink-0">
             {!isStandaloneApp && (
               <button
                 type="button"
@@ -270,6 +253,55 @@ export function SiteChrome({
               </button>
             )}
 
+            {/* Switching clans is a primary action, so it sits with the primary
+                actions and says what it does. Buried beside the site title it
+                read as a decoration on the name. */}
+            <button
+              type="button"
+              onClick={() => {
+                setClanModalTab("switch");
+                setClanModalOpen(true);
+              }}
+              aria-label="Switch clan"
+              title="Switch clan, join another clan, or start a new one"
+              className="hidden md:inline-flex items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-lowest px-2.5 py-2 font-label-md text-label-md text-primary shadow-xs hover:bg-surface-container transition shrink-0"
+            >
+              <span className="material-symbols-outlined text-[16px] text-secondary">
+                swap_horiz
+              </span>
+              <span className="max-w-[7.5rem] lg:max-w-[5.5rem] xl:max-w-[8rem] truncate">
+                {activeClan?.name || "Switch clan"}
+              </span>
+              {connectedClanCount > 0 && (
+                <span
+                  title={`${connectedClanCount} connected clan(s)`}
+                  className="rounded-full bg-secondary-fixed px-1.5 text-[10px] font-bold text-on-secondary-fixed-variant"
+                >
+                  {connectedClanCount}
+                </span>
+              )}
+            </button>
+
+            {/* phones: the switcher sits with the other actions rather than
+                beside the title, where a pill plus the new bell squeezed the
+                family name down to a single letter */}
+            <button
+              type="button"
+              onClick={() => {
+                setClanModalTab("switch");
+                setClanModalOpen(true);
+              }}
+              aria-label="Switch clan"
+              title="Switch clan, join another clan, or start a new one"
+              className="md:hidden w-8 h-8 rounded-full flex items-center justify-center text-primary bg-secondary-fixed/60 active:scale-95 transition shrink-0"
+            >
+              <span className="material-symbols-outlined text-[18px] text-secondary">
+                swap_horiz
+              </span>
+            </button>
+
+            <ClanNotificationsBell />
+
             <Link
               href="/#search"
               aria-label="Search Lineage"
@@ -284,24 +316,27 @@ export function SiteChrome({
             {/* Desktop Primary CTAs (replaces mobile floating bottom dock on lg+) */}
             <Link
               href="/register"
-              className="hidden lg:inline-flex items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-lowest px-3.5 py-2 font-label-md text-label-md text-primary shadow-xs hover:bg-surface-container transition"
+              aria-label="Register Household"
+              title="Register Household"
+              className="hidden lg:inline-flex items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-lowest px-2.5 xl:px-3.5 py-2 font-label-md text-label-md text-primary shadow-xs hover:bg-surface-container transition shrink-0"
             >
               <span className="material-symbols-outlined text-[16px] text-secondary">
                 how_to_reg
               </span>
-              Register Household
+              <span className="hidden xl:inline">Register Household</span>
             </Link>
 
             <button
               type="button"
               onClick={() => setAddRelativeOpen(true)}
               title="Add or link a relative on the family tree"
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-2 font-label-md text-label-md text-on-primary shadow-xs hover:bg-primary-container transition"
+              aria-label="Add or update member"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-primary px-2.5 lg:px-2 xl:px-3.5 py-2 font-label-md text-label-md text-on-primary shadow-xs hover:bg-primary-container transition shrink-0"
             >
               <span className="material-symbols-outlined text-[16px]">
                 person_add
               </span>
-              <span>Add / Update Member</span>
+              <span className="hidden xl:inline">Add / Update Member</span>
             </button>
 
             {/* Mobile Add Relative Icon */}
@@ -367,7 +402,7 @@ export function SiteChrome({
 
       {/* Main Content Container — Bottom padding adapts cleanly between mobile tab bar & desktop */}
       <main
-        className={`flex-1 flex flex-col relative w-full min-w-0 max-w-full pt-16 bg-background ${
+        className={`flex-1 flex flex-col relative w-full min-w-0 max-w-full pt-16 lg:pt-[6.5rem] bg-background ${
           isEditRoute
             ? "pb-28"
             : hideBottomDock

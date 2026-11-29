@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ClanMetaInfo,
@@ -613,9 +614,20 @@ export function ClanSwitcherModal({
                 <p className="mt-1 text-xs text-bark-muted leading-relaxed">
                   Clans linked through a family member: the same person recorded
                   in both trees, or a middle/maiden name that matches another
-                  clan&apos;s surname. These are leads, not proof — open a clan
-                  to check the person before relying on it.
+                  clan&apos;s surname. These are leads. The Connected Clans view
+                  shows the same links as confirmed cards, with each clan&apos;s
+                  tree beside them.
                 </p>
+                <Link
+                  href="/clan-map/connections"
+                  onClick={() => onClose()}
+                  className="mt-2 inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-[11px] font-bold text-on-primary hover:bg-primary-container transition"
+                >
+                  <span className="material-symbols-outlined text-[14px]">
+                    diversity_2
+                  </span>
+                  Open Connected Clans
+                </Link>
               </div>
 
               {uniqueBridgeClans.length === 0 ? (

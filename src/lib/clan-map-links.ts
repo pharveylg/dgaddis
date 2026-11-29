@@ -21,9 +21,8 @@ export interface PublishedIndexEntry {
 }
 
 export async function getPublishedClanIndex(): Promise<PublishedIndexEntry[]> {
-  const { getClanMapPayload } = await import("./clan-map");
-  const payload = await getClanMapPayload();
-  return payload.clans.map((c) => ({ slug: c.slug, displayName: c.displayName }));
+  const { getPublishedClanIndexFromStore } = await import("./clan-map");
+  return getPublishedClanIndexFromStore();
 }
 
 export async function proposeLinksFromBridges(input: {

@@ -111,10 +111,14 @@ const main = async () => {
 
   const map0 = await get("/api/clan-map");
   ok("GET /api/clan-map answers", map0.status === 200 && map0.json?.ok);
+  // the demo clan must not be visible before it publishes. The map is allowed
+  // to hold other clans — the claim under test is about THIS one, and asserting
+  // global emptiness would just mean the suite only runs on a blank machine.
   ok(
-    "a fresh Clan Map has no clans in it",
-    Array.isArray(map0.json?.clans) && map0.json.clans.length === 0,
-    `${map0.json?.clans?.length ?? "?"} clans`
+    "the demo clan is not on the map before it publishes",
+    Array.isArray(map0.json?.clans) &&
+      !map0.json.clans.some((c) => c.slug === "default"),
+    `${map0.json?.clans?.length ?? "?"} other clan(s) visible`
   );
 
   // ── 1. the switch is owner-gated ───────────────────────────────────────
@@ -184,19 +188,139 @@ const main = async () => {
   const map2 = await get("/api/clan-map");
   ok(
     "the clan is gone from the public map",
-    Array.isArray(map2.json?.clans) && map2.json.clans.length === 0,
-    `${map2.json?.clans?.length ?? "?"} clans`
+    Array.isArray(map2.json?.clans) &&
+      !map2.json.clans.some((c) => c.slug === "default"),
+    `${map2.json?.clans?.length ?? "?"} other clan(s) still visible`
   );
   ok(
     "and its name is not leaked in the payload",
     !/Dela Cruz/i.test(map2.text)
   );
 
+  // the empty-state copy only shows when the map is empty overall; with other
+  // clans present the meaningful claim is that ours is simply absent
   const page2 = await get("/clan-map");
+  const others = map2.json?.clans?.length ?? 0;
   ok(
     "the page says so plainly rather than looking broken",
-    /No clan has joined the Clan Map yet/i.test(page2.text)
+    others > 0
+      ? // the chrome names the ACTIVE clan on every page, so the claim under
+        // test is about the map itself: no seal labelled with the demo clan
+        !/No clan has joined the Clan Map yet/i.test(page2.text) &&
+        !/"displayName":"The Dela Cruz Clan"/.test(page2.text)
+      : /No clan has joined the Clan Map yet/i.test(page2.text),
+    others > 0 ? `${others} other clan(s) on the map` : ""
   );
+
+  // ── 4. the sweep files requests by itself, and the bell counts them ───
+  //
+  // The point of the sweep is that a clan does not have to re-save anything for
+  // a request to appear. So: publish twice with no explicit "look for links"
+  // call in between, and the requests must show up anyway.
+  await putAuth("/api/clan-map/publication", {
+    published: true,
+    displayName: "The Dela Cruz Clan",
+    place: "Malolos, Bulacan",
+  });
+
+  if (process.env.CLAN_MAP_EXPECT_SECOND_CLAN === "1") {
+    const bell = await get("/api/clan-map/notifications", "clanroots_active_clan=default");
+    ok(
+      "the bell answers with a count",
+      bell.status === 200 && typeof bell.json?.pending === "number",
+      JSON.stringify(bell.json)
+    );
+    ok(
+      "the bell reveals no names, only numbers",
+      !/clan|surname/i.test(JSON.stringify(bell.json).replace(/"(pending|sent|confirmed|ok)"/g, "")),
+      JSON.stringify(bell.json)
+    );
+  } else {
+    const bell = await get("/api/clan-map/notifications");
+    ok("the bell answers even with nothing to report",
+      bell.status === 200 && bell.json?.pending === 0);
+  }
+
+  // ── 5. names never reach the public tier ──────────────────────────────
+  //
+  // A confirmed link being public is a fact about two CLANS. It is not
+  // consent to publish the people inside them, and the payload used to carry
+  // exactly that: both families' full names and birth years.
+  const publicPayload = await get("/api/clan-map");
+  const publicRaw = JSON.stringify(publicPayload.json ?? {});
+  ok(
+    "the public map carries no person names",
+    !/aFullName|bFullName|"evidence"\s*:/.test(publicRaw),
+    Object.keys(publicPayload.json?.links?.[0] ?? {}).join(",") || "no links"
+  );
+  ok(
+    "the public map counts the links behind an edge instead of naming them",
+    (publicPayload.json?.links ?? []).every((l) => typeof l.evidenceCount === "number"),
+    `${(publicPayload.json?.links ?? []).length} link(s)`
+  );
+  ok(
+    "the public map never says which clan raised a request",
+    !publicRaw.includes("proposedBy")
+  );
+
+  // ── 6. the private tier is genuinely private ──────────────────────────
+  const anonConn = await get("/api/clan-map/connections");
+  ok(
+    "connections are refused without the passcode",
+    anonConn.status === 403 && anonConn.json?.ok === false,
+    `status ${anonConn.status}`
+  );
+  ok(
+    "and the refusal names nobody",
+    !/aFullName|bFullName|displayName/.test(JSON.stringify(anonConn.json ?? {}))
+  );
+
+  // ── 7. the settings page is not readable by strangers ─────────────────
+  const anonEdit = await get("/edit/clan-map");
+  ok(
+    "the settings page shows a locked screen, not the requests",
+    /are locked|Enter family passcode/i.test(anonEdit.text) &&
+      !/aFullName|Waiting on you/i.test(anonEdit.text)
+  );
+
+  // ── 8. one card per clan, however many members connect it ─────────────
+  // unlocked via header instead of cookie: the API accepts either, and this
+  // keeps the check independent of the browser jar
+  const connUnlocked = await fetch(`${BASE}/api/clan-map/connections`, {
+    headers: {
+      cookie: "clanroots_active_clan=default",
+      "x-family-passcode": PASSCODE,
+    },
+  });
+  const connJson = await connUnlocked.json().catch(() => ({}));
+  ok(
+    "an unlocked clan reads its connections",
+    connUnlocked.status === 200 && connJson.ok === true,
+    `status ${connUnlocked.status}`
+  );
+  const slugs = (connJson.cards ?? []).map((c) => c.slug);
+  ok(
+    "each clan appears once, even with several links",
+    slugs.length === new Set(slugs).size,
+    slugs.join(",") || "no cards"
+  );
+  ok(
+    "an unpublished clan is never named in a card",
+    (connJson.cards ?? []).every((c) => c.published || c.displayName === null || c.isYou)
+  );
+  ok(
+    "the system total is on the private tier only",
+    typeof connJson.totals?.clans === "number" && connJson.totals.clans >= 1,
+    JSON.stringify(connJson.totals ?? {})
+  );
+
+  // leave the store the way we found it, so a second run starts from the same
+  // place as the first — a check suite that only passes once is a trap
+  await putAuth("/api/clan-map/publication", {
+    published: false,
+    displayName: "The Dela Cruz Clan",
+    place: "Malolos, Bulacan",
+  });
 
   console.log(`\n${pass} passed, ${fail} failed\n`);
   process.exit(fail ? 1 : 0);
