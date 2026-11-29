@@ -10,7 +10,6 @@ import {
   formatFamilyName,
   GalleryPhoto,
 } from "@/lib/family";
-import { FamilyMapGraph } from "./FamilyMapGraph";
 import { FamilyTreeExplorer } from "./FamilyTreeExplorer";
 import { PersonProfileModal } from "./PersonProfileModal";
 import { SmartRelativeModal } from "./SmartRelativeModal";
@@ -37,18 +36,9 @@ export function TreePageInteractiveClient({
     setLiveTree(initialTree);
   }, [initialTree]);
 
-  const [viewMode, setViewMode] = useState<"botanical" | "cards">("botanical");
-  const [fitTreeKey, setFitTreeKey] = useState(0);
-  const userToggledViewRef = useRef(false);
-
-  // Default to the fitted Chart view on phones (< 768px) unless the user picks the Family Map
-  useEffect(() => {
-    if (userToggledViewRef.current) return;
-    if (typeof window !== "undefined" && window.innerWidth < 768) {
-      setViewMode("cards");
-    }
-  }, []);
-
+  // People live in the Chart. Clans live on the Clan Map (/clan-map) — the
+  // radial Family Map that used to sit here drew the same clan at two different
+  // scales and made "which map am I looking at?" a real question.
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
   const [smartModalOpen, setSmartModalOpen] = useState(false);
   const [smartModalPersonId, setSmartModalPersonId] = useState<string | null>(
@@ -100,33 +90,22 @@ export function TreePageInteractiveClient({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <span className="font-label-sm text-label-sm uppercase tracking-widest text-secondary">
-            Screen-Sensitive Lineage View
+            The Chart
           </span>
           <h1 className="font-display-md text-2xl sm:text-3xl text-primary mt-0.5">
             {formatFamilyName(surname, { article: true })} Tree
           </h1>
           <p className="text-sm text-bark-muted mt-1 max-w-2xl">
-            Automatically defaults to the Chart on phones and the Family Map
-            on wider screens — tap either toggle anytime, or tap any relative to
-            inspect or edit their profile.
+            Every relative, their unions and their branches. Tap anyone to
+            inspect or edit their profile — and see how this clan connects to
+            others on the{" "}
+            <Link href="/clan-map" className="font-semibold text-secondary underline-offset-2 hover:underline">
+              Clan Map
+            </Link>.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              userToggledViewRef.current = true;
-              setViewMode("botanical");
-              setFitTreeKey((k) => k + 1);
-            }}
-            className="inline-flex items-center gap-1.5 rounded-full bg-secondary-fixed/85 border border-secondary-container px-3.5 py-2 text-xs font-bold text-on-secondary-fixed-variant shadow-xs hover:bg-secondary-fixed transition"
-          >
-            <span className="material-symbols-outlined text-[16px]">
-              fit_screen
-            </span>
-            View Full Tree (Fit to Screen)
-          </button>
 
           <Link
             href="/tree/fullscreen"
@@ -149,59 +128,14 @@ export function TreePageInteractiveClient({
             Export CSV
           </a>
 
-          <div className="inline-flex rounded-full border border-surface-variant bg-surface-container-low p-1">
-            <button
-              type="button"
-              onClick={() => {
-                userToggledViewRef.current = true;
-                setViewMode("cards");
-              }}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                viewMode === "cards"
-                  ? "bg-primary text-on-primary shadow-xs"
-                  : "text-on-surface-variant hover:text-primary"
-              }`}
-            >
-              <span className="material-symbols-outlined text-[16px]">
-                view_agenda
-              </span>
-              Chart
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                userToggledViewRef.current = true;
-                setViewMode("botanical");
-              }}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                viewMode === "botanical"
-                  ? "bg-primary text-on-primary shadow-xs"
-                  : "text-on-surface-variant hover:text-primary"
-              }`}
-            >
-              <span className="material-symbols-outlined text-[16px]">
-                park
-              </span>
-              Family Map
-            </button>
-          </div>
         </div>
       </div>
 
-      {viewMode === "botanical" ? (
-        <FamilyMapGraph
-          tree={liveTree}
-          surname={surname}
-          forceFitKey={fitTreeKey}
-          onPersonClick={(id) => setSelectedPersonId(id)}
-        />
-      ) : (
-        <FamilyTreeExplorer
-          tree={liveTree}
-          surname={surname}
-          onPersonClick={(id) => setSelectedPersonId(id)}
-        />
-      )}
+      <FamilyTreeExplorer
+        tree={liveTree}
+        surname={surname}
+        onPersonClick={(id) => setSelectedPersonId(id)}
+      />
 
       <PersonProfileModal
         personId={selectedPersonId}
