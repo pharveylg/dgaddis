@@ -656,6 +656,64 @@ export async function getPublishedClanMemberGraphs(
     }
   }
 
+  // Propagate merges to shared spouses & children of already-merged nodes
+  // (e.g. if Hilario & Proserphina are merged, their children with matching
+  // first name / nickname in both clans are also merged, and so on).
+  if (confirmedClanPairs.size > 0) {
+    const personLabel = new Map<string, string>();
+    for (const [slug, cfg] of clanConfigs.entries()) {
+      for (const p of cfg?.tree?.people || []) {
+        const lbl = (
+          (p.nickname || "").trim() ||
+          (p.fullName || "").trim().split(/\s+/)[0] ||
+          ""
+        ).toLowerCase();
+        if (lbl) personLabel.set(`${slug}::${p.id}`, lbl);
+      }
+    }
+
+    let changed = true;
+    for (let pass = 0; pass < 6 && changed; pass++) {
+      changed = false;
+      const childrenByParentRoot = new Map<string, Array<{ clan: string; rawId: string; lbl: string }>>();
+      for (const [slug, cfg] of clanConfigs.entries()) {
+        for (const u of cfg?.tree?.unions || []) {
+          const pa = u.personAId ? find(`${slug}::${u.personAId}`) : "";
+          const pb = u.personBId ? find(`${slug}::${u.personBId}`) : "";
+          for (const pRoot of [pa, pb]) {
+            if (!pRoot) continue;
+            for (const cid of u.childrenIds || []) {
+              const rawId = `${slug}::${cid}`;
+              const lbl = personLabel.get(rawId) || "";
+              if (!lbl) continue;
+              const arr = childrenByParentRoot.get(`${pRoot}|${lbl}`) || [];
+              arr.push({ clan: slug, rawId, lbl });
+              childrenByParentRoot.set(`${pRoot}|${lbl}`, arr);
+            }
+          }
+        }
+      }
+      for (const arr of childrenByParentRoot.values()) {
+        if (arr.length < 2) continue;
+        for (let i = 0; i < arr.length; i++) {
+          for (let j = i + 1; j < arr.length; j++) {
+            const a = arr[i];
+            const b = arr[j];
+            if (a.clan === b.clan) continue;
+            const pairKey = a.clan < b.clan ? `${a.clan}|${b.clan}` : `${b.clan}|${a.clan}`;
+            if (confirmedClanPairs.has(pairKey) && find(a.rawId) !== find(b.rawId)) {
+              confirmedBridgeIds.add(a.rawId);
+              confirmedBridgeIds.add(b.rawId);
+              union(a.rawId, b.rawId);
+              changed = true;
+            }
+          }
+        }
+      }
+    }
+  }
+  // end propagation
+
   const nodeById = new Map<string, PublishedMemberNode>();
   const edgeKeys = new Set<string>();
   const pushEdge = (source: string, target: string, kind: "blood" | "marriage") => {
