@@ -67,13 +67,15 @@ export function ClanExplodedGraph({
     const maxDepth = Math.max(0, ...Array.from(rings.keys()));
     const W = 760;
 
-    // the middle is the root; every ring sits a little further out
-    const ringRadius = (depth: number) => 62 + depth * 58;
-    const outerY = ringRadius(maxDepth) * 0.72;
+    // the progenitor's own generation sits BESIDE them, not on a ring: a ring
+    // of radius ~60 around the root put the spouse on top of the portrait.
+    // Depth 1 onwards gets real distance.
+    const ringRadius = (depth: number) => 150 + Math.max(0, depth - 1) * 64;
+    const outerY = maxDepth >= 1 ? ringRadius(maxDepth) * 0.8 : 40;
     const cx = W / 2;
     // room above for the root's photo and below for its name
-    const cy = 84;
-    const H = Math.round(cy + outerY + 56);
+    const cy = 92;
+    const H = Math.round(cy + outerY + 64);
 
     const nodes = people.map((p) => {
       if (p.id === root.id) {
@@ -81,6 +83,20 @@ export function ClanExplodedGraph({
       }
       const ring = rings.get(p.depth) ?? [p];
       const idx = Math.max(0, ring.findIndex((q) => q.id === p.id));
+
+      if (p.depth === 0) {
+        // the other progenitor: shoulder to shoulder with the root
+        const side = idx % 2 === 0 ? 1 : -1;
+        const step = Math.floor(idx / 2) + 1;
+        return {
+          ...p,
+          x: cx + side * (72 + (step - 1) * 46),
+          y: cy,
+          r: p.isConnector ? 21 : 18,
+          isRoot: false,
+        };
+      }
+
       // stagger alternate rings by half a step so children do not line up
       // behind their parent and vanish
       const offset = (p.depth % 2 === 0 ? 0 : Math.PI / Math.max(1, ring.length)) as number;
@@ -147,7 +163,8 @@ export function ClanExplodedGraph({
               y2={n.y}
               stroke={n.isConnector ? LINK_RED : "#d8d2c6"}
               strokeWidth={n.isConnector ? 2 : 1}
-              opacity={n.isConnector ? 0.5 : 0.7}
+              opacity={n.depth === 0 ? (n.isConnector ? 0.9 : 0.55) : n.isConnector ? 0.5 : 0.7}
+              strokeDasharray={n.depth === 0 ? "4 3" : undefined}
             />
           ))}
 

@@ -171,28 +171,40 @@ export function ClanNotificationsBell({ className = "" }: { className?: string }
             </div>
           )}
 
-          <div className="px-3.5 py-2.5 border-t border-outline-variant bg-surface-container-low flex items-center justify-between">
-            <Link
-              href="/clan-map"
-              onClick={() => setOpen(false)}
-              className="text-[11.5px] font-semibold text-secondary hover:underline"
-            >
-              Open the Clan Map
-            </Link>
+          <div className="border-t border-outline-variant bg-surface-container-low">
+            {/* exploring vs deciding: its own row, because three links in a
+                290px panel wrapped "See the connections" onto two lines */}
             <Link
               href="/clan-map/connections"
               onClick={() => setOpen(false)}
-              className="text-[11.5px] font-semibold text-secondary hover:underline"
+              className="flex items-center justify-between px-3.5 py-2.5 text-[11.5px] font-bold text-primary hover:bg-surface-container transition"
             >
-              See the connections
+              <span className="inline-flex items-center gap-1.5">
+                <span className="material-symbols-outlined text-[15px] text-secondary">
+                  diversity_2
+                </span>
+                See the connections
+              </span>
+              <span className="material-symbols-outlined text-[15px] text-bark-muted">
+                chevron_right
+              </span>
             </Link>
-            <Link
-              href="/edit/clan-map"
-              onClick={() => setOpen(false)}
-              className="text-[11.5px] font-semibold text-bark-muted hover:text-primary"
-            >
-              Settings
-            </Link>
+            <div className="flex items-center justify-between border-t border-outline-variant/70 px-3.5 py-2">
+              <Link
+                href="/clan-map"
+                onClick={() => setOpen(false)}
+                className="text-[11px] font-semibold text-secondary hover:underline"
+              >
+                Open the Clan Map
+              </Link>
+              <Link
+                href="/edit/clan-map"
+                onClick={() => setOpen(false)}
+                className="text-[11px] font-semibold text-bark-muted hover:text-primary"
+              >
+                Settings
+              </Link>
+            </div>
           </div>
         </div>
       )}
