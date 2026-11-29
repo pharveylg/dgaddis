@@ -204,6 +204,16 @@ function clanBox(n: {
 
 export function ClanMapGraph({ payload, homeSlug, onClanClick }: Props) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsFullscreen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isFullscreen]);
   const [size, setSize] = useState({ w: 900, h: 620 });
   const [hovered, setHovered] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -421,9 +431,24 @@ export function ClanMapGraph({ payload, homeSlug, onClanClick }: Props) {
   return (
     <div
       ref={wrapRef}
-      className="relative w-full rounded-2xl border border-[#e3ded4] overflow-hidden"
-      style={{ background: CANVAS_BG, height: wantedH }}
+      className={
+        isFullscreen
+          ? "fixed inset-0 z-50 overflow-hidden"
+          : "relative w-full rounded-2xl border border-[#e3ded4] overflow-hidden"
+      }
+      style={{ background: CANVAS_BG, height: isFullscreen ? "100vh" : wantedH }}
     >
+      <button
+        type="button"
+        onClick={() => setIsFullscreen((v) => !v)}
+        aria-label={isFullscreen ? "Exit fullscreen map" : "Expand map to fullscreen"}
+        className="absolute right-3 top-3 z-20 inline-flex items-center gap-1.5 rounded-full border border-[#d6d0c4] bg-white/90 px-3 py-1.5 text-xs font-semibold text-[#16382b] shadow-sm backdrop-blur hover:bg-white transition"
+      >
+        <span className="material-symbols-outlined text-[15px]">
+          {isFullscreen ? "close_fullscreen" : "open_in_full"}
+        </span>
+        {isFullscreen ? "Exit Fullscreen" : "Expand"}
+      </button>
       <svg
         ref={undefined}
         className="w-full h-full block"
