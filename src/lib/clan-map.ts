@@ -614,6 +614,18 @@ export async function getPublishedClanMemberGraphs(
     }
   }
 
+  const nodeById = new Map<string, PublishedMemberNode>();
+  const edgeKeys = new Set<string>();
+  const pushEdge = (source: string, target: string, kind: "blood" | "marriage") => {
+    const s = find(source);
+    const t = find(target);
+    if (!s || !t || s === t) return;
+    const key = `${kind}:${s < t ? `${s}|${t}` : `${t}|${s}`}`;
+    if (edgeKeys.has(key)) return;
+    edgeKeys.add(key);
+    edges.push({ source: s, target: t, kind });
+  };
+
   for (const clan of payload.clans) {
     const cfg = await getSiteConfig(clan.slug).catch(() => null);
     if (!cfg?.tree?.people?.length) continue;
@@ -626,9 +638,8 @@ export async function getPublishedClanMemberGraphs(
     const nid = (pid: string) => `${clan.slug}::${pid}`;
 
     for (const p of cfg.tree.people) {
-      const id = nid(p.id);
-      if (nodeIds.has(id)) continue;
-      nodeIds.add(id);
+      const rawId = nid(p.id);
+      const id = find(rawId);
 
       const fullKey = (p.fullName || "").trim().toLowerCase();
       const founderHit = founderByFull.get(fullKey);
@@ -637,32 +648,47 @@ export async function getPublishedClanMemberGraphs(
         (p.fullName || "").trim().split(/\s+/)[0] ||
         "?";
 
-      const isBridge = confirmedBridgeIds.has(id);
+      const isBridge = confirmedBridgeIds.has(rawId);
+      const photoUrl =
+        founderHit?.photoUrl || (isBridge ? (p.photoUrl || "").trim() : "");
 
-      nodes.push({
-        id,
-        clanSlug: clan.slug,
-        clanName: clan.displayName,
-        label,
-        isFounder: Boolean(founderHit),
-        isBridge,
-        photoUrl: founderHit?.photoUrl || (isBridge ? (p.photoUrl || "").trim() : ""),
-        initial: label.slice(0, 1).toUpperCase(),
-        accent: clan.accent,
-      });
+      const existing = nodeById.get(id);
+      if (existing) {
+        if (founderHit) existing.isFounder = true;
+        if (isBridge) existing.isBridge = true;
+        if (!existing.photoUrl && photoUrl) existing.photoUrl = photoUrl;
+        if (!existing.clanName.includes(clan.displayName)) {
+          existing.clanName = `${existing.clanName} · ${clan.displayName}`;
+        }
+      } else {
+        const node: PublishedMemberNode = {
+          id,
+          clanSlug: clan.slug,
+          clanName: clan.displayName,
+          label,
+          isFounder: Boolean(founderHit),
+          isBridge,
+          photoUrl,
+          initial: label.slice(0, 1).toUpperCase(),
+          accent: clan.accent,
+        };
+        nodeById.set(id, node);
+        nodeIds.add(id);
+        nodes.push(node);
+      }
     }
 
     for (const u of cfg.tree.unions || []) {
       const a = u.personAId ? nid(u.personAId) : "";
       const b = u.personBId ? nid(u.personBId) : "";
-      if (a && b && nodeIds.has(a) && nodeIds.has(b)) {
-        edges.push({ source: a, target: b, kind: "marriage" });
+      if (a && b && nodeIds.has(find(a)) && nodeIds.has(find(b))) {
+        pushEdge(a, b, "marriage");
       }
       for (const cid of u.childrenIds || []) {
         const c = nid(cid);
-        if (!nodeIds.has(c)) continue;
-        if (a && nodeIds.has(a)) edges.push({ source: a, target: c, kind: "blood" });
-        if (b && nodeIds.has(b)) edges.push({ source: b, target: c, kind: "blood" });
+        if (!nodeIds.has(find(c))) continue;
+        if (a && nodeIds.has(find(a))) pushEdge(a, c, "blood");
+        if (b && nodeIds.has(find(b))) pushEdge(b, c, "blood");
       }
     }
   }
