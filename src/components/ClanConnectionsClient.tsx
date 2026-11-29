@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ClanExplodedGraph, GraphPerson } from "@/components/ClanExplodedGraph";
 import { useFamilyPasscode } from "@/components/PasscodeProvider";
+import { useClanHref } from "@/lib/use-clan-href";
 
 interface ConnectionsLink {
   id: string;
@@ -110,6 +111,7 @@ export function ClanConnectionsClient({
   initial: Payload | null;
   passcodeRequired: boolean;
 }) {
+  const href = useClanHref();
   const { openModal, unlocked } = useFamilyPasscode();
   const [data, setData] = useState<Payload | null>(initial);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -162,7 +164,7 @@ export function ClanConnectionsClient({
             Enter family passcode
           </button>
           <Link
-            href="/clan-map"
+            href={href("/clan-map")}
             className="rounded-full border border-outline-variant bg-white px-3.5 py-2 text-xs font-bold text-primary hover:bg-surface-container transition"
           >
             View the public map
@@ -184,7 +186,7 @@ export function ClanConnectionsClient({
             </p>
           </div>
           <Link
-            href="/clan-map"
+            href={href("/clan-map")}
             className="shrink-0 rounded-full border border-outline-variant px-3.5 py-2 text-xs font-bold text-primary hover:bg-surface-container transition"
           >
             View the map
@@ -229,7 +231,7 @@ export function ClanConnectionsClient({
             <div className="flex items-center gap-2">
               {!mine.published && (
                 <Link
-                  href="/edit/clan-map"
+                  href={href("/edit/clan-map")}
                   className="rounded-full bg-primary px-3 py-1.5 text-[11px] font-bold text-on-primary hover:bg-primary-container transition"
                 >
                   Publish this clan

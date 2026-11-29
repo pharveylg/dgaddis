@@ -24,7 +24,21 @@ export function SiteChrome({
   children,
   hideBottomDock = false,
 }: SiteChromeProps) {
-  const pathname = usePathname();
+  const rawPathname = usePathname();
+  // The address bar is the source of truth, not a cookie: /c/dgaddis/tree is
+  // the Dgaddis clan and /tree is the demo. Every link below is built from
+  // this, so navigation stays inside whichever clan you are reading.
+  // The demo is sample data. Offering "Add / Update Member" on it is not a
+  // courtesy — it is a button that can only ever fail, and it makes a
+  // read-only site look editable right up until the moment it refuses you.
+  const readOnly = Boolean(config.clan?.isDefault);
+
+  const clanMatch = /^\/c\/([^/]+)/.exec(rawPathname || "");
+  const clanPrefix = clanMatch ? `/c/${clanMatch[1]}` : "";
+  const pathname = clanMatch
+    ? (rawPathname || "").slice(clanPrefix.length) || "/"
+    : rawPathname;
+  const href = (path: string) => `${clanPrefix}${path}`;
   const [addRelativeOpen, setAddRelativeOpen] = useState(false);
   const [clanModalOpen, setClanModalOpen] = useState(false);
   const [clanModalTab, setClanModalTab] = useState<ClanModalTab>("switch");
@@ -150,7 +164,7 @@ export function SiteChrome({
           {/* Left: Monogram Badge + Site Title & Founders Subtitle */}
           <div className="flex items-center gap-2 sm:gap-space-sm min-w-0 flex-1 lg:flex-none">
             <Link
-              href="/"
+              href={href("/")}
               className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden bg-primary-container flex items-center justify-center flex-shrink-0 shadow-[0_2px_6px_rgba(24,59,49,0.18)] hover:opacity-95 transition"
               title="Back to ClanRoots Home — Connected by roots, united by history."
             >
@@ -165,13 +179,13 @@ export function SiteChrome({
             <div className="flex flex-col min-w-0 flex-1">
               <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
                 <Link
-                  href="/"
+                  href={href("/")}
                   className="font-headline-sm text-base sm:text-headline-sm text-primary truncate leading-tight hover:underline decoration-bronze-burnished/60 underline-offset-2"
                 >
                   {family.siteTitle}
                 </Link>
                 <Link
-                  href="/edit/family"
+                  href={href("/edit/family")}
                   title="Edit family title, motto & hero portrait"
                   className="hidden sm:inline-flex items-center justify-center rounded-full p-0.5 text-secondary hover:bg-secondary-fixed/50 transition shrink-0"
                 >
@@ -181,7 +195,7 @@ export function SiteChrome({
                 </Link>
               </div>
               <Link
-                href="/edit/founders"
+                href={href("/edit/founders")}
                 title="Click to edit Patriarch & Matriarch"
                 className="font-label-sm text-label-sm text-bark-muted uppercase tracking-wider truncate hover:text-primary transition"
               >
@@ -202,7 +216,7 @@ export function SiteChrome({
             {navItems.map((item) => (
               <Link
                 key={item.label}
-                href={item.href}
+                href={href(item.href)}
                 className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full font-label-md text-label-md transition-all ${
                   item.active
                     ? "bg-primary text-on-primary shadow-xs"
@@ -303,7 +317,7 @@ export function SiteChrome({
             <ClanNotificationsBell />
 
             <Link
-              href="/#search"
+              href={href("/#search")}
               aria-label="Search Lineage"
               title="Search Lineage"
               className="w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-on-surface-variant hover:text-primary hover:bg-surface-container active:scale-95 transition-all"
@@ -313,9 +327,11 @@ export function SiteChrome({
               </span>
             </Link>
 
-            {/* Desktop Primary CTAs (replaces mobile floating bottom dock on lg+) */}
+            {/* Desktop Primary CTAs (replaces mobile floating bottom dock on lg+)
+                Hidden on the demo: it is read-only, so these could only 403. */}
+            {!readOnly && (
             <Link
-              href="/register"
+              href={href("/register")}
               aria-label="Register Household"
               title="Register Household"
               className="hidden lg:inline-flex items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-lowest px-2.5 xl:px-3.5 py-2 font-label-md text-label-md text-primary shadow-xs hover:bg-surface-container transition shrink-0"
@@ -325,7 +341,9 @@ export function SiteChrome({
               </span>
               <span className="hidden xl:inline">Register Household</span>
             </Link>
+            )}
 
+            {!readOnly && (
             <button
               type="button"
               onClick={() => setAddRelativeOpen(true)}
@@ -338,8 +356,10 @@ export function SiteChrome({
               </span>
               <span className="hidden xl:inline">Add / Update Member</span>
             </button>
+            )}
 
             {/* Mobile Add Relative Icon */}
+            {!readOnly && (
             <button
               type="button"
               onClick={() => setAddRelativeOpen(true)}
@@ -351,9 +371,11 @@ export function SiteChrome({
                 person_add
               </span>
             </button>
+            )}
 
+            {!readOnly && (
             <Link
-              href="/edit"
+              href={href("/edit")}
               aria-label="Edit site details"
               title="Option A — All Click-to-Edit Screens"
               className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center shadow-sm transition ${
@@ -366,6 +388,7 @@ export function SiteChrome({
                 tune
               </span>
             </Link>
+            )}
 
             {passcodeEnabled && (
               <button
@@ -417,7 +440,7 @@ export function SiteChrome({
           <div className="mx-auto max-w-7xl flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
             <div className="max-w-lg">
               <Link
-                href="/edit/family"
+                href={href("/edit/family")}
                 title="Click to edit family identity"
                 className="inline-flex items-center gap-1.5 font-headline-sm text-headline-sm text-primary hover:underline decoration-bronze-burnished underline-offset-4"
               >
@@ -432,7 +455,7 @@ export function SiteChrome({
                 {family.establishedYear} • {family.origin}
               </p>
               <Link
-                href="/edit/family"
+                href={href("/edit/family")}
                 title="Click to edit family motto"
                 className="mt-2 block font-body-sm text-body-sm italic text-bark-muted hover:text-primary transition"
               >
@@ -457,6 +480,7 @@ export function SiteChrome({
                 </span>
                 + Create Clan
               </button>
+              {!readOnly && (
               <button
                 type="button"
                 onClick={() => {
@@ -470,8 +494,10 @@ export function SiteChrome({
                 </span>
                 Clan Passcode
               </button>
+              )}
+              {!readOnly && (
               <Link
-                href="/edit"
+                href={href("/edit")}
                 className="inline-flex items-center gap-1.5 rounded-full bg-surface-container-lowest border border-outline-variant px-3.5 py-1.5 font-label-md text-label-md text-primary shadow-sm hover:bg-surface-container transition"
               >
                 <span className="material-symbols-outlined text-[15px] text-secondary">
@@ -479,8 +505,9 @@ export function SiteChrome({
                 </span>
                 Edit site details
               </Link>
+              )}
               <Link
-                href="/edit/reunion"
+                href={href("/edit/reunion")}
                 className="inline-flex items-center gap-1.5 rounded-full bg-surface-container-lowest border border-outline-variant px-3.5 py-1.5 font-label-md text-label-md text-bark-muted hover:text-primary transition"
               >
                 Coordinator: {reunion.coordinatorName}
@@ -500,7 +527,7 @@ export function SiteChrome({
             {navItems.map((tab) => (
               <Link
                 key={tab.label}
-                href={tab.href}
+                href={href(tab.href)}
                 aria-current={tab.active ? "page" : undefined}
                 className={`relative flex flex-col items-center justify-center gap-0.5 h-12 rounded-xl transition-colors active:scale-95 ${
                   tab.active

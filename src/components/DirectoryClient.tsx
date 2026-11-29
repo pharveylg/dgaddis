@@ -23,6 +23,7 @@ import {
 import { RelativeRecord } from "@/lib/seed";
 import { Avatar } from "./Avatar";
 import { PhotoPicker } from "./PhotoPicker";
+import { useClanHref } from "@/lib/use-clan-href";
 
 interface DirectoryClientProps {
   relatives: RelativeRecord[];
@@ -37,6 +38,7 @@ export function DirectoryClient({
   tree,
   surname,
 }: DirectoryClientProps) {
+  const href = useClanHref();
   const router = useRouter();
   const [branchFilter, setBranchFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
@@ -196,7 +198,7 @@ export function DirectoryClient({
           </button>
 
           <Link
-            href="/register"
+            href={href("/register")}
             className="inline-flex items-center gap-1.5 rounded-full bg-forest-700 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-forest-800 transition"
           >
             <UserPlus className="h-3.5 w-3.5" />
@@ -217,14 +219,14 @@ export function DirectoryClient({
             </p>
             <div className="mt-4 flex flex-wrap justify-center gap-2.5">
               <Link
-                href="/register"
+                href={href("/register")}
                 className="inline-flex items-center gap-1.5 rounded-full bg-forest-700 px-4 py-2 text-xs font-semibold text-white hover:bg-forest-800 transition"
               >
                 <UserPlus className="h-3.5 w-3.5" />
                 Register First Household
               </Link>
               <Link
-                href="/tree"
+                href={href("/tree")}
                 className="inline-flex items-center gap-1.5 rounded-full border border-parchment-300 bg-white px-4 py-2 text-xs font-semibold text-ink-800 hover:bg-parchment-100 transition"
               >
                 Open Family Tree
@@ -256,7 +258,7 @@ export function DirectoryClient({
                 <div className="rounded-2xl border border-dashed border-parchment-300 bg-white/60 p-6 text-center text-xs text-ink-500">
                   No households matching your filter in {b.name} yet.{" "}
                   <Link
-                    href={`/register?branch=${b.key}`}
+                    href={href(`/register?branch=${b.key}`)}
                     className="font-semibold text-forest-700 underline"
                   >
                     Be the first to register

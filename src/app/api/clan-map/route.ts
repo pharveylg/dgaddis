@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ACTIVE_CLAN_COOKIE } from "@/lib/db";
 import { normalizeClanSlug } from "@/lib/family";
 import { getClanMapPayload } from "@/lib/clan-map";
+import { clanSlugFromRequest } from "@/lib/demo-clan";
 
 export const dynamic = "force-dynamic";
 
@@ -13,9 +13,11 @@ export const dynamic = "force-dynamic";
  * cannot be probed to learn whether a given clan is published.
  */
 export async function GET(req: NextRequest) {
+  const resolved = normalizeClanSlug(clanSlugFromRequest(req));
+
   try {
     const viewerSlug = normalizeClanSlug(
-      req.cookies.get(ACTIVE_CLAN_COOKIE)?.value
+      resolved
     );
     const payload = await getClanMapPayload({ viewerSlug });
     return NextResponse.json({ ok: true, ...payload });

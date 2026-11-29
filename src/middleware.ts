@@ -1,68 +1,120 @@
 import { NextRequest, NextResponse } from "next/server";
 import { normalizeClanSlug } from "@/lib/family";
-
-const ACTIVE_CLAN_COOKIE = "clanroots_active_clan";
+import {
+  CLAN_HEADER,
+  DEMO_CLAN_SLUG,
+  RESERVED_CLAN_SLUGS,
+  parseClanPath,
+} from "@/lib/demo-clan";
 
 /**
- * Middleware handles:
- * 1. Shareable clan links `/c/<slug>` -> sets `clanroots_active_clan=<slug>` cookie and redirects cleanly to `/`
- *    (or `/c/<slug>/tree` -> redirects to `/tree` with that clan active!).
- * 2. `?clan=<slug>` query parameter on any page -> sets `clanroots_active_clan=<slug>` cookie and strips `?clan=` cleanly.
+ * ── how the site is addressed ───────────────────────────────────────────────
+ *
+ *   /                    the Dela Cruz demo (read-only sample data)
+ *   /c/dgaddis           that clan's home
+ *   /c/dgaddis/tree      that clan's tree
+ *   /tree                the demo's tree — NEVER a remembered clan's
+ *
+ * The clan lives in the PATH, and the path is rewritten away before the page
+ * runs: `/c/dgaddis/tree` becomes `/tree` plus an `x-clan-slug: dgaddis`
+ * header. Pages therefore never learn that clans have URLs, and all 77
+ * internal links keep working untouched.
+ *
+ * The root is ALWAYS the demo. We do not read a "remembered clan" cookie here,
+ * because that would mean the front door sometimes shows a private family to
+ * whoever last used the browser — and the requirement is the opposite: land on
+ * the sample, then choose.
+ *
+ * A slug that does not exist is treated as the demo on purpose. A mistyped
+ * link should look like a working sample site with "select a clan", not like a
+ * broken product — and never like an empty one, which would suggest a family
+ * deleted their tree.
  */
 export function middleware(req: NextRequest) {
-  const { pathname, searchParams } = req.nextUrl;
+  const { pathname } = req.nextUrl;
 
-  // 1. Handle /c/<slug> or /c/<slug>/<subpath>
-  if (pathname === "/c" || pathname.startsWith("/c/")) {
-    const rest = pathname.slice("/c/".length);
-    const segments = rest.split("/").filter(Boolean);
-    const rawSlug = segments[0] || "default";
-    const subPath = segments.length > 1 ? `/${segments.slice(1).join("/")}` : "/";
-    const slug = normalizeClanSlug(rawSlug);
-
-    const dest = req.nextUrl.clone();
-    dest.pathname = subPath;
-    dest.searchParams.delete("clan");
-
-    const res = NextResponse.redirect(dest);
-    if (slug === "default") {
-      res.cookies.delete(ACTIVE_CLAN_COOKIE);
-    } else {
-      res.cookies.set(ACTIVE_CLAN_COOKIE, slug, {
-        httpOnly: false,
-        sameSite: "lax",
-        secure: process.env.NODE_ENV === "production",
-        path: "/",
-        maxAge: 60 * 60 * 24 * 90,
-      });
+  // 0. API routes: the clan is not in the path, so it comes from the page that
+  //    issued the request. A browser sends Referer on same-origin fetches, which
+  //    is enough to know that a save made from /c/santos/edit belongs to santos.
+  //
+  //    Without this, every API call would resolve to the demo and every real
+  //    clan would be read-only — the bug this branch exists to prevent, arrived
+  //    at from the opposite direction.
+  if (pathname.startsWith("/api/")) {
+    const referer = req.headers.get("referer") || "";
+    let fromPage = "";
+    try {
+      const url = new URL(referer);
+      // only trust a referer that points at us
+      if (!req.headers.get("host") || url.host === req.headers.get("host")) {
+        const claimed = parseClanPath(url.pathname);
+        if (claimed) fromPage = claimed.slug;
+      }
+    } catch {
+      // no or malformed referer — fall through to the explicit header below
     }
-    return res;
+
+    const explicit = req.headers.get(CLAN_HEADER) || "";
+    const slug = normalizeClanSlug(explicit || fromPage) || DEMO_CLAN_SLUG;
+
+    const headers = new Headers(req.headers);
+    headers.set(CLAN_HEADER, slug);
+    return NextResponse.next({ request: { headers } });
   }
 
-  // 2. Handle ?clan=<slug> on any route
-  if (searchParams.has("clan")) {
-    const slug = normalizeClanSlug(searchParams.get("clan"));
-    const dest = req.nextUrl.clone();
-    dest.searchParams.delete("clan");
+  // 1. Clan-addressed path: /c/<slug>[/<rest>]
+  const claimed = parseClanPath(pathname);
+  if (claimed) {
+    const { slug, rest } = claimed;
 
-    const res = NextResponse.redirect(dest);
-    if (slug === "default") {
-      res.cookies.delete(ACTIVE_CLAN_COOKIE);
-    } else {
-      res.cookies.set(ACTIVE_CLAN_COOKIE, slug, {
-        httpOnly: false,
-        sameSite: "lax",
-        secure: process.env.NODE_ENV === "production",
-        path: "/",
-        maxAge: 60 * 60 * 24 * 90,
-      });
+    // The demo has no prefix; its address is the bare root.
+    if (!slug || slug === DEMO_CLAN_SLUG || slug === "default") {
+      return passThrough(req, rest, DEMO_CLAN_SLUG);
     }
-    return res;
+
+    // A reserved slug is the product's, not a family's.
+    if ((RESERVED_CLAN_SLUGS as readonly string[]).includes(slug)) {
+      return passThrough(req, rest, DEMO_CLAN_SLUG);
+    }
+
+    // An unknown clan is shown as the demo. We do NOT verify existence here:
+    // the middleware runs on the Edge before any database client exists, and a
+    // round trip on every page load to decide a status code is the wrong trade.
+    // The page-level lookup renders the demo for a slug it cannot resolve, so
+    // the promise "you never see an empty site" holds either way.
+    return passThrough(req, rest, slug);
   }
 
-  return NextResponse.next();
+  // 2. Every other path belongs to the demo. /tree is the demo's tree.
+  return passThrough(req, pathname, DEMO_CLAN_SLUG);
+}
+
+/**
+ * Rewrite `to` while carrying the clan in a header, and remember nothing.
+ *
+ * The legacy clan cookie is cleared so that a browser still holding one from
+ * the previous scheme cannot influence which family a later request resolves
+ * to. That is the entire fix: the old cookie WAS the ambiguity.
+ */
+function passThrough(req: NextRequest, to: string, slug: string) {
+  const url = req.nextUrl.clone();
+  url.pathname = to || "/";
+
+  const headers = new Headers(req.headers);
+  headers.set(CLAN_HEADER, normalizeClanSlug(slug) || DEMO_CLAN_SLUG);
+
+  const res = NextResponse.rewrite(url, { request: { headers } });
+  if (req.cookies.has("clanroots_active_clan")) {
+    res.cookies.delete("clanroots_active_clan");
+  }
+  return res;
 }
 
 export const config = {
-  matcher: ["/c", "/c/:path*", "/((?!api|_next/static|_next/image|images|favicon.ico).*)"],
+  matcher: [
+    "/api/:path*",
+    "/c",
+    "/c/:path*",
+    "/((?!api|_next/static|_next/image|images|favicon.ico).*)",
+  ],
 };

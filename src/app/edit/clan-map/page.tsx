@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { getSiteConfig, getActiveClanSlugFromCookies, getClanOwnershipProfile } from "@/lib/db";
+import { getSiteConfig, getClanOwnershipProfile , resolveActiveClanSlug } from "@/lib/db";
 import { getPublication, listLinks, getClanMapPayload } from "@/lib/clan-map";
 import { SiteChrome } from "@/components/SiteChrome";
 import { ClanMapPublishPanel } from "@/components/ClanMapPublishPanel";
@@ -33,7 +33,7 @@ const accentFor = (slug: string) => {
 export default async function EditClanMapPage() {
   const [config, slug] = await Promise.all([
     getSiteConfig(),
-    getActiveClanSlugFromCookies(),
+    resolveActiveClanSlug(),
   ]);
 
   if (!(await isSessionUnlocked(slug))) {

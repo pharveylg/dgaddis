@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useFamilyPasscode } from "@/components/PasscodeProvider";
+import { useClanHref } from "@/lib/use-clan-href";
 
 /**
  * ── what a locked clan sees ─────────────────────────────────────────────────
@@ -23,6 +24,7 @@ export function ClanLockedNotice({
   title?: string;
   reason?: string;
 }) {
+  const href = useClanHref();
   const router = useRouter();
   const { enabled, unlocked, openModal } = useFamilyPasscode();
 
@@ -54,7 +56,7 @@ export function ClanLockedNotice({
           Enter family passcode
         </button>
         <Link
-          href="/clan-map"
+          href={href("/clan-map")}
           className="inline-flex items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-lowest px-3.5 py-2 font-label-md text-label-md text-primary hover:bg-surface-container transition"
         >
           View the public map

@@ -13,8 +13,11 @@ import {
 import { FamilyTreeExplorer } from "./FamilyTreeExplorer";
 import { PersonProfileModal } from "./PersonProfileModal";
 import { SmartRelativeModal } from "./SmartRelativeModal";
+import { useClanHref } from "@/lib/use-clan-href";
 
 interface TreePageInteractiveClientProps {
+  /** The demo is read-only; it shows no editors. */
+  readOnly?: boolean;
   initialTree: FamilyTreeConfig;
   branches: Record<BranchSlug, BranchConfig>;
   gallery?: GalleryPhoto[];
@@ -30,7 +33,9 @@ export function TreePageInteractiveClient({
   gallery = EMPTY_TREE_GALLERY,
   crossClanMatches,
   surname,
+  readOnly = false,
 }: TreePageInteractiveClientProps) {
+  const href = useClanHref();
   const [liveTree, setLiveTree] = useState<FamilyTreeConfig>(initialTree);
   useEffect(() => {
     setLiveTree(initialTree);
@@ -62,6 +67,7 @@ export function TreePageInteractiveClient({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {!readOnly && (
           <button
             type="button"
             onClick={() => {
@@ -75,8 +81,9 @@ export function TreePageInteractiveClient({
             </span>
             + Add / Update Member
           </button>
+          )}
           <Link
-            href="/register"
+            href={href("/register")}
             className="inline-flex items-center gap-1 rounded-full border border-secondary-container bg-white px-3.5 py-1.5 text-xs font-bold text-primary hover:bg-parchment-subtle transition"
           >
             <span className="material-symbols-outlined text-[15px] text-secondary">
@@ -99,7 +106,7 @@ export function TreePageInteractiveClient({
             Every relative, their unions and their branches. Tap anyone to
             inspect or edit their profile — and see how this clan connects to
             others on the{" "}
-            <Link href="/clan-map" className="font-semibold text-secondary underline-offset-2 hover:underline">
+            <Link href={href("/clan-map")} className="font-semibold text-secondary underline-offset-2 hover:underline">
               Clan Map
             </Link>.
           </p>
@@ -108,7 +115,7 @@ export function TreePageInteractiveClient({
         <div className="flex flex-wrap items-center gap-2 shrink-0">
 
           <Link
-            href="/tree/fullscreen"
+            href={href("/tree/fullscreen")}
             className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-2 text-xs font-bold text-on-primary shadow-xs hover:bg-primary-container transition"
           >
             <span className="material-symbols-outlined text-[16px]">

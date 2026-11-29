@@ -21,6 +21,7 @@ import {
 } from "@/lib/family";
 import { Avatar } from "./Avatar";
 import { resizeImageFile } from "./PhotoPicker";
+import { useClanHref } from "@/lib/use-clan-href";
 
 interface GalleryClientProps {
   initialGallery: GalleryPhoto[];
@@ -45,6 +46,7 @@ export function GalleryClient({
   branches,
   surname,
 }: GalleryClientProps) {
+  const href = useClanHref();
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const backdropPressedRef = useRef(false);
@@ -312,7 +314,7 @@ export function GalleryClient({
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <Link
-              href="/tree"
+              href={href("/tree")}
               className="inline-flex items-center gap-1.5 rounded-full border border-outline-variant bg-parchment-canvas px-4 py-2 font-label-md text-label-md text-primary hover:bg-surface-container transition"
             >
               <span className="material-symbols-outlined text-[17px] text-secondary">

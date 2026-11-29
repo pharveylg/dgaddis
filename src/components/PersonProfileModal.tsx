@@ -26,6 +26,7 @@ import {
 } from "@/lib/family";
 import { Avatar, MourningRibbonSvg } from "./Avatar";
 import { resizeImageFile } from "./PhotoPicker";
+import { useClanHref } from "@/lib/use-clan-href";
 
 interface PersonProfileModalProps {
   personId: string | null;
@@ -53,6 +54,7 @@ export function PersonProfileModal({
   onTreeUpdated,
   onEditConnections,
 }: PersonProfileModalProps) {
+  const href = useClanHref();
   const safeGallery = gallery ?? EMPTY_GALLERY;
   const safeCrossClanMatches = crossClanMatches ?? EMPTY_CROSS_CLAN_MATCHES;
   const router = useRouter();
@@ -583,7 +585,7 @@ export function PersonProfileModal({
               </button>
             ) : (
               <Link
-                href={`/edit/tree?person=${encodeURIComponent(person.id)}`}
+                href={href(`/edit/tree?person=${encodeURIComponent(person.id)}`)}
                 title="Open in Full Tree & Relationships Editor"
                 className="inline-flex items-center gap-1 rounded-full border border-outline-variant bg-surface-container-lowest px-3 py-1.5 text-xs font-semibold text-on-surface-variant hover:text-primary hover:bg-surface-container transition"
               >
@@ -824,7 +826,7 @@ export function PersonProfileModal({
                   </p>
                 </div>
                 <Link
-                  href="/gallery"
+                  href={href("/gallery")}
                   className="shrink-0 rounded-full bg-parchment-canvas border border-branch-connector px-3 py-1 text-[11px] font-bold text-primary hover:bg-secondary-fixed/40"
                 >
                   Open Full Gallery →
@@ -1227,7 +1229,7 @@ export function PersonProfileModal({
                   {personClanBridges.map((bridge) => (
                     <a
                       key={`${bridge.remoteClanSlug}:${bridge.matchType}`}
-                      href={`/c/${encodeURIComponent(bridge.remoteClanSlug)}/tree`}
+                      href={href(`/c/${encodeURIComponent(bridge.remoteClanSlug)}/tree`)}
                       className="flex items-center justify-between gap-2 rounded-xl border border-secondary-container bg-white p-3 text-left shadow-xs hover:border-primary hover:bg-parchment-subtle transition"
                     >
                       <div className="min-w-0 flex-1">
@@ -1340,9 +1342,9 @@ export function PersonProfileModal({
                           : "Single Parent Household"}
                       </span>
                       <Link
-                        href={`/edit/tree?union=${encodeURIComponent(
+                        href={href(`/edit/tree?union=${encodeURIComponent(
                           union.id
-                        )}`}
+                        )}`)}
                         className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline"
                       >
                         <span className="material-symbols-outlined text-[13px] text-secondary">
@@ -1623,7 +1625,7 @@ export function PersonProfileModal({
                       </button>
                     ) : (
                       <Link
-                        href={`/edit/tree?person=${encodeURIComponent(person.id)}`}
+                        href={href(`/edit/tree?person=${encodeURIComponent(person.id)}`)}
                         className="shrink-0 rounded-full bg-surface-container-lowest border border-outline-variant px-3 py-1 text-xs font-semibold text-primary hover:bg-surface-container"
                       >
                         + Link spouse / child

@@ -1,8 +1,10 @@
 import fs from "fs/promises";
 import path from "path";
 import crypto from "crypto";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { Pool } from "pg";
+import { CLAN_HEADER, DEMO_CLAN_SLUG, toStorageSlug } from "@/lib/demo-clan";
+import { isReservedClanSlug } from "./demo-clan";
 import {
   autoPropagateTreeBranches,
   BRANCH_SLUGS,
@@ -56,11 +58,31 @@ export function hashClanPasscode(passcode: string): string {
     .digest("hex");
 }
 
+/**
+ * Link builder for server components: `/tree` becomes `/c/dgaddis/tree` when
+ * the current request belongs to the Dgaddis clan, and stays `/tree` for the
+ * demo. Sibling of SiteChrome's client-side `href()`, sharing one definition
+ * of the URL shape (clanHref in demo-clan.ts).
+ */
+export async function clanHrefForRequest(path: string): Promise<string> {
+  try {
+    const raw = (await headers()).get(CLAN_HEADER);
+    const { clanHref } = await import("@/lib/demo-clan");
+    return clanHref(toStorageSlug(raw), path);
+  } catch {
+    return path;
+  }
+}
+
+export async function resolveActiveClanSlug(): Promise<string> {
+  return resolveClanSlug();
+}
+
 export async function getActiveClanSlugFromCookies(): Promise<string> {
   try {
     const store = await cookies();
     const raw = store.get(ACTIVE_CLAN_COOKIE)?.value || "";
-    return normalizeClanSlug(raw);
+    return toStorageSlug(raw);
   } catch {
     return "default";
   }
@@ -914,6 +936,18 @@ async function resolveClanSlug(explicitSlug?: string): Promise<string> {
   if (explicitSlug !== undefined) {
     return normalizeClanSlug(explicitSlug);
   }
+
+  // The middleware owns the addressing model: it rewrites /c/<slug>/... and
+  // stamps the resolved clan on the request. Reading it here means every one of
+  // the call sites below — getSiteConfig, listRelatives, the wipe, the clan-map
+  // queries — follows the URL without any of them knowing that clans have URLs.
+  try {
+    const fromRequest = (await headers()).get(CLAN_HEADER);
+    if (fromRequest) return toStorageSlug(fromRequest);
+  } catch {
+    // no request scope (build time, scripts) — fall through to the cookie
+  }
+
   return getActiveClanSlugFromCookies();
 }
 
@@ -1157,9 +1191,11 @@ export async function createClanSpace(input: {
   const surname = normalizeClanSurname(input.surname) || "Our Family";
   const ownerEmail = input.ownerEmail.trim().toLowerCase();
   const baseSlug = normalizeClanSlug(input.slug || surname);
-  if (baseSlug === "default") {
+  // "demo" joins "default" on the reserved list: the sample data answers to
+  // that name forever, so a real family must not be able to take it over.
+  if (isReservedClanSlug(baseSlug)) {
     throw new Error(
-      "Slug 'default' is reserved for the primary clan. Please pick a unique clan code."
+      `Slug '${baseSlug}' is reserved by ClanRoots. Please pick a unique clan code.`
     );
   }
 
@@ -1471,8 +1507,14 @@ export async function getSiteConfig(explicitClanSlug?: string): Promise<SiteConf
   const requestedSlug = await resolveClanSlug(explicitClanSlug);
   const allClans = await getAllClanConfigsForBridges();
 
+  // No silent fallback. `|| allClans[0]` used to render whichever clan happened
+  // to be first for ANY unknown slug — which, once the demo and the real family
+  // are separate, is a private family shown to a stranger who mistyped a link.
+  // Unknown resolves to the demo, deliberately and visibly.
   const matched =
-    allClans.find((c) => c.slug === requestedSlug) || allClans[0];
+    allClans.find((c) => c.slug === requestedSlug) ||
+    allClans.find((c) => c.slug === "default") ||
+    allClans[0];
   const activeSlug = matched.slug;
   const cfg = deepClone(matched.config);
 

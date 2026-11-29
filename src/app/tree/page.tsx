@@ -61,6 +61,7 @@ export default async function FullBotanicalTreePage() {
           gallery={config.gallery}
           crossClanMatches={config.crossClanMatches}
           surname={config.family.surname}
+          readOnly={Boolean(config.clan?.isDefault)}
         />
       </section>
     </SiteChrome>

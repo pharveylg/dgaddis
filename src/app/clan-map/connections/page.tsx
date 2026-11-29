@@ -1,5 +1,5 @@
 import React from "react";
-import { getSiteConfig, getActiveClanSlugFromCookies } from "@/lib/db";
+import { getSiteConfig , resolveActiveClanSlug } from "@/lib/db";
 import { SiteChrome } from "@/components/SiteChrome";
 import { ClanConnectionsClient } from "@/components/ClanConnectionsClient";
 import { isSessionUnlocked } from "@/lib/passcode";
@@ -18,7 +18,7 @@ export const metadata = { title: "Connected Clans" };
 export default async function ConnectionsPage() {
   const [config, slug] = await Promise.all([
     getSiteConfig(),
-    getActiveClanSlugFromCookies(),
+    resolveActiveClanSlug(),
   ]);
   const unlocked = await isSessionUnlocked(slug);
 

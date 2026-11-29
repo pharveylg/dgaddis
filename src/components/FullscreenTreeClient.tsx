@@ -11,6 +11,7 @@ import {
   normalizeClanSurname,
 } from "@/lib/family";
 import { FlowChartTree } from "./FlowChartTree";
+import { useClanHref } from "@/lib/use-clan-href";
 
 interface FullscreenTreeClientProps {
   initialTree: FamilyTreeConfig;
@@ -53,6 +54,7 @@ export function FullscreenTreeClient({
   gallery = EMPTY_GALLERY,
   surname,
 }: FullscreenTreeClientProps) {
+  const href = useClanHref();
   const router = useRouter();
   const shellRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
@@ -241,7 +243,7 @@ export function FullscreenTreeClient({
             </button>
           )}
           <Link
-            href="/tree"
+            href={href("/tree")}
             onClick={() => {
               void exitFullscreen();
             }}

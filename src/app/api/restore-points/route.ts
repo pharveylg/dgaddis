@@ -1,7 +1,6 @@
 import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import {
-  ACTIVE_CLAN_COOKIE,
   applyRestorePoint,
   createRestorePoint,
   deleteRestorePoint,
@@ -13,6 +12,7 @@ import {
   timingSafeMatch,
   verifySubmittedClanPasscode,
 } from "@/lib/passcode";
+import { clanSlugFromRequest } from "@/lib/demo-clan";
 
 export const dynamic = "force-dynamic";
 
@@ -88,9 +88,11 @@ async function verifyAdminEmailAndPasscode(
 }
 
 export async function GET(req: NextRequest) {
+  const resolved = normalizeClanSlug(clanSlugFromRequest(req));
+
   try {
     const activeSlug = normalizeClanSlug(
-      req.cookies.get(ACTIVE_CLAN_COOKIE)?.value
+      resolved
     );
     const restorePoints = await listRestorePoints(activeSlug);
     return NextResponse.json({
@@ -113,9 +115,11 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const resolved = normalizeClanSlug(clanSlugFromRequest(req));
+
   try {
     const activeSlug = normalizeClanSlug(
-      req.cookies.get(ACTIVE_CLAN_COOKIE)?.value
+      resolved
     );
     const body = await req.json();
     const action =
@@ -183,9 +187,11 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const resolved = normalizeClanSlug(clanSlugFromRequest(req));
+
   try {
     const activeSlug = normalizeClanSlug(
-      req.cookies.get(ACTIVE_CLAN_COOKIE)?.value
+      resolved
     );
     const body = await req.json();
     const id = String(body?.id || "").trim();

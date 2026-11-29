@@ -32,9 +32,9 @@ const ok = (name, cond, detail = "") => {
   }
 };
 
-const get = async (path, cookie) => {
+const get = async (path, referer) => {
   const res = await fetch(`${BASE}${path}`, {
-    headers: cookie ? { cookie } : {},
+    headers: referer ? { referer } : {},
     redirect: "manual",
   });
   const text = await res.text();
@@ -63,10 +63,10 @@ const put = async (path, body, cookie) => {
   return { status: res.status, text, json };
 };
 
-const post = async (path, body, cookie) => {
+const post = async (path, body, referer) => {
   const res = await fetch(`${BASE}${path}`, {
     method: "POST",
-    headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+    headers: { "content-type": "application/json", ...(referer ? { referer } : {}) },
     body: JSON.stringify(body),
   });
   const text = await res.text();
@@ -82,9 +82,18 @@ const post = async (path, body, cookie) => {
 const main = async () => {
   console.log(`\nClan Map checks against ${BASE}\n`);
 
-  // the demo clan's passcode is the built-in default
-  const PASSCODE = process.env.FAMILY_PASSCODE || "delacruz1928";
-  const auth = { "x-family-passcode": PASSCODE };
+  // NOTE: this suite must run as a REAL clan, not the demo.
+  //
+  // It used to publish the demo clan. Now that the demo is read-only by design,
+  // every write here would (correctly) return DEMO_READ_ONLY and the suite would
+  // be testing the wrong thing. Publication is a real family's decision; the
+  // sample data has no opinion and no switch.
+  const TEST_CLAN = process.env.TEST_CLAN || "santos";
+  const PASSCODE = process.env.TEST_CLAN_PASSCODE || "santos1975";
+  // Clans are addressed by PATH now; a cookie would be ignored (and cleared).
+  const CLAN_COOKIE = `clanroots_active_clan=${TEST_CLAN}`;
+  const REFERER = `${BASE}/c/${TEST_CLAN}/edit`;
+  const auth = { "x-family-passcode": PASSCODE, referer: REFERER };
   const putAuth = async (path, body) => {
     const res = await fetch(`${BASE}${path}`, {
       method: "PUT",
@@ -115,9 +124,9 @@ const main = async () => {
   // to hold other clans — the claim under test is about THIS one, and asserting
   // global emptiness would just mean the suite only runs on a blank machine.
   ok(
-    "the demo clan is not on the map before it publishes",
+    "the test clan is not on the map before it publishes",
     Array.isArray(map0.json?.clans) &&
-      !map0.json.clans.some((c) => c.slug === "default"),
+      !map0.json.clans.some((c) => c.slug === TEST_CLAN),
     `${map0.json?.clans?.length ?? "?"} other clan(s) visible`
   );
 
@@ -134,8 +143,8 @@ const main = async () => {
 
   const published = await putAuth("/api/clan-map/publication", {
     published: true,
-    displayName: "The Dela Cruz Clan",
-    place: "Malolos, Bulacan",
+    displayName: "The Santos Clan",
+    place: "San Fernando, Pampanga",
   });
   ok(
     "publishing with the passcode succeeds",
@@ -144,7 +153,7 @@ const main = async () => {
   );
 
   const map1 = await get("/api/clan-map");
-  const demo = map1.json?.clans?.find((c) => c.slug === "default");
+  const demo = map1.json?.clans?.find((c) => c.slug === TEST_CLAN);
   ok("the published clan is now on the map", Boolean(demo));
   ok("its seal is published, not its tree", demo?.emblem === "seal");
   ok(
@@ -155,18 +164,18 @@ const main = async () => {
   );
   ok(
     "the stub carries a headcount and a place",
-    demo?.memberCount > 0 && demo?.place === "Malolos, Bulacan",
+    demo?.memberCount > 0 && demo?.place === "San Fernando, Pampanga",
     `${demo?.memberCount} members`
   );
 
   // ── 2. a link is a request, not a fact ─────────────────────────────────
-  const links0 = await get("/api/clan-map/links");
+  const links0 = await get("/api/clan-map/links", REFERER);
   ok("the owner can read their own links", links0.status === 200);
 
   const confirmNothing = await post("/api/clan-map/links", {
     id: "does-not-exist",
     accept: true,
-  });
+  }, REFERER);
   ok(
     "answering a link that does not exist fails cleanly",
     confirmNothing.status === 401 || confirmNothing.status === 404,
@@ -189,12 +198,12 @@ const main = async () => {
   ok(
     "the clan is gone from the public map",
     Array.isArray(map2.json?.clans) &&
-      !map2.json.clans.some((c) => c.slug === "default"),
+      !map2.json.clans.some((c) => c.slug === TEST_CLAN),
     `${map2.json?.clans?.length ?? "?"} other clan(s) still visible`
   );
   ok(
     "and its name is not leaked in the payload",
-    !/Dela Cruz/i.test(map2.text)
+    !/Santos/i.test(map2.text)
   );
 
   // the empty-state copy only shows when the map is empty overall; with other
@@ -207,7 +216,7 @@ const main = async () => {
       ? // the chrome names the ACTIVE clan on every page, so the claim under
         // test is about the map itself: no seal labelled with the demo clan
         !/No clan has joined the Clan Map yet/i.test(page2.text) &&
-        !/"displayName":"The Dela Cruz Clan"/.test(page2.text)
+        !/"displayName":"The Santos Clan"/.test(page2.text)
       : /No clan has joined the Clan Map yet/i.test(page2.text),
     others > 0 ? `${others} other clan(s) on the map` : ""
   );
@@ -219,12 +228,12 @@ const main = async () => {
   // call in between, and the requests must show up anyway.
   await putAuth("/api/clan-map/publication", {
     published: true,
-    displayName: "The Dela Cruz Clan",
-    place: "Malolos, Bulacan",
+    displayName: "The Santos Clan",
+    place: "San Fernando, Pampanga",
   });
 
   if (process.env.CLAN_MAP_EXPECT_SECOND_CLAN === "1") {
-    const bell = await get("/api/clan-map/notifications", "clanroots_active_clan=default");
+    const bell = await get("/api/clan-map/notifications", REFERER);
     ok(
       "the bell answers with a count",
       bell.status === 200 && typeof bell.json?.pending === "number",
@@ -288,7 +297,7 @@ const main = async () => {
   // keeps the check independent of the browser jar
   const connUnlocked = await fetch(`${BASE}/api/clan-map/connections`, {
     headers: {
-      cookie: "clanroots_active_clan=default",
+      cookie: CLAN_COOKIE,
       "x-family-passcode": PASSCODE,
     },
   });
@@ -318,8 +327,8 @@ const main = async () => {
   // place as the first — a check suite that only passes once is a trap
   await putAuth("/api/clan-map/publication", {
     published: false,
-    displayName: "The Dela Cruz Clan",
-    place: "Malolos, Bulacan",
+    displayName: "The Santos Clan",
+    place: "San Fernando, Pampanga",
   });
 
   console.log(`\n${pass} passed, ${fail} failed\n`);

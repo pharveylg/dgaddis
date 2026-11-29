@@ -1,7 +1,6 @@
 import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import {
-  ACTIVE_CLAN_COOKIE,
   getSiteConfig,
   updateSiteConfigSection,
 } from "@/lib/db";
@@ -17,10 +16,13 @@ import {
   verifySubmittedClanPasscode,
 } from "@/lib/passcode";
 import { validateImageUrl, validateYearField } from "@/lib/validation";
+import { clanSlugFromRequest } from "@/lib/demo-clan";
 
 export const dynamic = "force-dynamic";
 
 export async function PATCH(req: NextRequest) {
+  const resolved = normalizeClanSlug(clanSlugFromRequest(req));
+
   const denied = await requireWritePasscode(req);
   if (denied) return denied;
 
@@ -216,8 +218,10 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const resolved = normalizeClanSlug(clanSlugFromRequest(req));
+
   const activeSlug = normalizeClanSlug(
-    req.cookies.get(ACTIVE_CLAN_COOKIE)?.value
+    resolved
   );
 
   try {
