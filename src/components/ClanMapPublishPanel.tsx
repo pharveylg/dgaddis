@@ -137,11 +137,16 @@ export function ClanMapPublishPanel(props: Props) {
               so connections with them can be confirmed. Off by default — a clan
               that has never opened this stays invisible.
             </p>
+            {props.clanSlug === "default" && (
+              <p className="mt-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                You are viewing the <strong>Dela Cruz</strong> sample clan. Switch to your own clan using the clan switcher in the top right (or visit <code className="font-mono">/c/your-clan/edit/clan-map</code>) to publish your clan.
+              </p>
+            )}
           </div>
           <button
             type="button"
             onClick={() => save(!published)}
-            disabled={busy === "save"}
+            disabled={busy === "save" || props.clanSlug === "default"}
             aria-pressed={published}
             className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition disabled:opacity-50 ${
               published ? "bg-primary" : "bg-surface-variant"
