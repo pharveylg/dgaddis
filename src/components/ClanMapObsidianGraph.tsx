@@ -308,8 +308,8 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
                 x2={b.x}
                 y2={b.y}
                 stroke={stroke}
-                strokeWidth={e.kind === "bridge" ? 2 : 1.1}
-                strokeOpacity={active ? (e.kind === "bridge" ? 0.9 : 0.45) : 0.08}
+                strokeWidth={e.kind === "bridge" ? 2.6 : 1.8}
+                strokeOpacity={active ? (e.kind === "bridge" ? 0.95 : 0.78) : 0.14}
               />
             );
           })}
