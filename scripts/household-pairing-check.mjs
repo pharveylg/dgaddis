@@ -41,6 +41,11 @@ const call = async (method, path, body) => {
   return { status: res.status, json: await res.json().catch(() => null) };
 };
 
+const countUnionsOf = (tree, personId) =>
+  (tree?.unions || []).filter(
+    (u) => u.personAId === personId || u.personBId === personId
+  );
+
 const unionsOf = (tree, personId) =>
   (tree?.unions || []).filter(
     (u) => u.personAId === personId || u.personBId === personId
@@ -207,6 +212,50 @@ const main = async () => {
       !reneUnions.some((u) => u.partner === null && u.children.length === 0),
     JSON.stringify(reneUnions)
   );
+
+  // ── 4. a one-parent link is a RELATIONSHIP, not an omission ────────────
+  //
+  // The rule the whole feature rests on: a child linked to a couple is
+  // related to that couple; a child linked to one person is related to that
+  // person. Both are complete statements. Nothing anywhere may "helpfully"
+  // supply the missing parent, because it cannot know one is missing.
+  console.log("\nthe one-parent link is respected everywhere\n");
+
+  const finalTree = (await call("GET", "/api/export?format=json")).json.tree;
+  const peopleById = new Map((finalTree.people || []).map((p) => [p.id, p]));
+
+  // Patrick's shape survives a later marriage untouched
+  const patrickUnions = countUnionsOf(finalTree, patrick);
+  ok(
+    "children admitted with one parent keep exactly that parent",
+    patrickUnions.some(
+      (u) => !u.personBId && u.childrenIds.length === 2
+    ),
+    JSON.stringify(patrickUnions.map((u) => ({
+      b: u.personBId ? peopleById.get(u.personBId)?.fullName : null,
+      kids: u.childrenIds.length,
+    })))
+  );
+
+  // the editor must not silently complete a parent either
+  const edited = await call("PATCH", "/api/tree/person", {
+    personId: oscar,
+    // an ordinary edit that touches no relationship at all
+    nickname: "Oskie",
+  });
+  if (edited.json?.tree) {
+    const after = countUnionsOf(edited.json.tree, oscar);
+    ok(
+      "editing a person never invents a second parent for their children",
+      after.some((u) => !u.personBId && u.childrenIds.length >= 1),
+      JSON.stringify(after.map((u) => ({
+        b: u.personBId ? "has partner" : null,
+        kids: u.childrenIds.length,
+      })))
+    );
+  } else {
+    ok("editing a person never invents a second parent", false, `status ${edited.status}`);
+  }
 
   console.log(`\n${pass} passed, ${fail} failed\n`);
   process.exit(fail ? 1 : 0);
