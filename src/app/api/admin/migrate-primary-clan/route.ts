@@ -97,6 +97,14 @@ async function readPrimaryClan() {
         (row.config as { family?: { surname?: string } })?.family?.surname || ""
       ),
       relativeCount: Array.isArray(row.relatives) ? row.relatives.length : 0,
+      // The family is not the household directory. 57 people in the tree and
+      // no registered households is the NORMAL state — and "verifying" by
+      // comparing household counts made the check 0 === 0, unable to fail.
+      people: Array.isArray(
+        (row.config as { tree?: { people?: unknown[] } } | null)?.tree?.people
+      )
+        ? (row.config as { tree: { people: unknown[] } }).tree.people.length
+        : 0,
       updatedAt: String(row.updated_at || ""),
     };
   }
@@ -214,6 +222,7 @@ export async function POST(req: NextRequest) {
         ? ["clan: nothing — /c/dgaddis already holds this family"]
         : [
             `clan: create clan_spaces row '${PRIMARY_CLAN_SLUG}' (${sourceSurname} Clan)`,
+            `clan: copy the configuration — ${sourceMembers} people, all unions, branches, founders, gallery, reunion settings`,
             `clan: copy ${source.relativeCount} household record(s)`,
             `clan: set its passcode hash from FAMILY_PASSCODE (${envPasscode.length} chars, never logged)`,
           ]),
@@ -288,8 +297,15 @@ export async function POST(req: NextRequest) {
     // verify the clan half before touching the demo — if the copy failed we
     // must NOT clear the slot we were copying from
     const after = await readPrimaryClan();
+    // Compare PEOPLE, and require a non-zero match. Household counts are a
+    // tautology for a family that never registered any (0 === 0), so the
+    // original check could not fail — and the source is deleted moments later.
+    // This whole block exists to avoid destroying a family we only think we copied.
+    const peopleMatch = Boolean(after) && after!.people === sourceMembers;
+    const householdsMatch = Boolean(after) && after!.relativeCount === source.relativeCount;
+    const surnameMatch = Boolean(after) && after!.surname === sourceSurname;
     const clanVerified =
-      Boolean(after) && after!.relativeCount === source.relativeCount;
+      sourceMembers > 0 && peopleMatch && householdsMatch && surnameMatch;
     if (!clanVerified) {
       return NextResponse.json(
         {
