@@ -597,6 +597,7 @@ export async function getPublishedClanMemberGraphs(
   };
 
   const confirmedBridgeIds = new Set<string>();
+  const confirmedClanPairs = new Set<string>();
   for (const link of Object.values(store.links)) {
     if (
       link.status !== "confirmed" ||
@@ -605,12 +606,53 @@ export async function getPublishedClanMemberGraphs(
     ) {
       continue;
     }
+    const pairKey =
+      link.clanA < link.clanB
+        ? `${link.clanA}|${link.clanB}`
+        : `${link.clanB}|${link.clanA}`;
+    confirmedClanPairs.add(pairKey);
     for (const ev of link.evidence || []) {
       const a = `${link.clanA}::${ev.aPersonId}`;
       const b = `${link.clanB}::${ev.bPersonId}`;
       confirmedBridgeIds.add(a);
       confirmedBridgeIds.add(b);
       union(a, b);
+    }
+  }
+
+  // Also merge any members with the exact same full name across two clans
+  // that have a confirmed link (e.g. shared couple + their shared descendants).
+  const clanConfigs = new Map<string, Awaited<ReturnType<typeof getSiteConfig>>>();
+  const byNameAndClan = new Map<string, Array<{ clanSlug: string; rawId: string }>>();
+  for (const clan of payload.clans) {
+    const cfg = await getSiteConfig(clan.slug).catch(() => null);
+    if (!cfg?.tree?.people?.length) continue;
+    clanConfigs.set(clan.slug, cfg);
+    for (const p of cfg.tree.people) {
+      const key = (p.fullName || "").trim().toLowerCase().replace(/\s+/g, " ");
+      if (!key) continue;
+      const list = byNameAndClan.get(key) || [];
+      list.push({ clanSlug: clan.slug, rawId: `${clan.slug}::${p.id}` });
+      byNameAndClan.set(key, list);
+    }
+  }
+  for (const list of byNameAndClan.values()) {
+    if (list.length < 2) continue;
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const a = list[i];
+        const b = list[j];
+        if (a.clanSlug === b.clanSlug) continue;
+        const pairKey =
+          a.clanSlug < b.clanSlug
+            ? `${a.clanSlug}|${b.clanSlug}`
+            : `${b.clanSlug}|${a.clanSlug}`;
+        if (confirmedClanPairs.has(pairKey)) {
+          confirmedBridgeIds.add(a.rawId);
+          confirmedBridgeIds.add(b.rawId);
+          union(a.rawId, b.rawId);
+        }
+      }
     }
   }
 
