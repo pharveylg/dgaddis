@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   BRANCH_PALETTES,
@@ -238,6 +238,16 @@ export function FamilyTreeExplorer({
   const href = useClanHref();
   const [internalFilter, setInternalFilter] = useState<BranchSlug | "all">("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const treeScrollRef = useRef<HTMLDivElement>(null);
+  const panStateRef = useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    scrollLeft: number;
+    scrollY: number;
+    moved: boolean;
+  }>({ active: false, startX: 0, startY: 0, scrollLeft: 0, scrollY: 0, moved: false });
+  const [isPanning, setIsPanning] = useState(false);
 
   const activeFilter = controlledFilter ?? internalFilter;
   const setFilter = (next: BranchSlug | "all") => {
@@ -614,8 +624,57 @@ export function FamilyTreeExplorer({
         </div>
       </div>
 
-      {/* Scrollable Tree Canvas — Fits mobile width cleanly via flex-wrap; scrolls horizontally on wide desktop trees */}
-      <div className="mt-6 w-full max-w-full overflow-x-auto pb-3">
+      {/* Scrollable Tree Canvas — Free drag-to-pan & wheel/touch scrolling without bottom scrollbar */}
+      <div
+        ref={treeScrollRef}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          const target = e.target as HTMLElement | null;
+          if (target?.closest("button, a, input, select, textarea")) return;
+          const el = treeScrollRef.current;
+          if (!el) return;
+          panStateRef.current = {
+            active: true,
+            startX: e.clientX,
+            startY: e.clientY,
+            scrollLeft: el.scrollLeft,
+            scrollY: window.scrollY,
+            moved: false,
+          };
+          setIsPanning(true);
+          el.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          const pan = panStateRef.current;
+          if (!pan.active) return;
+          const dx = e.clientX - pan.startX;
+          const dy = e.clientY - pan.startY;
+          if (!pan.moved && Math.hypot(dx, dy) > 4) {
+            pan.moved = true;
+          }
+          if (pan.moved && treeScrollRef.current) {
+            treeScrollRef.current.scrollLeft = pan.scrollLeft - dx;
+            window.scrollTo({ top: pan.scrollY - dy, behavior: "instant" as ScrollBehavior });
+          }
+        }}
+        onPointerUp={(e) => {
+          if (!panStateRef.current.active) return;
+          panStateRef.current.active = false;
+          setIsPanning(false);
+          try {
+            treeScrollRef.current?.releasePointerCapture(e.pointerId);
+          } catch {
+            // ignore
+          }
+        }}
+        onPointerCancel={() => {
+          panStateRef.current.active = false;
+          setIsPanning(false);
+        }}
+        className={`mt-6 w-full max-w-full overflow-x-auto pb-3 select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+          isPanning ? "cursor-grabbing" : "cursor-grab"
+        }`}
+      >
         <div className="w-full lg:w-auto lg:min-w-fit mx-auto flex justify-center px-1 sm:px-2">
           {treeContent || (
             <div className="py-10 text-center text-sm text-bark-muted">

@@ -129,8 +129,15 @@ export function ClanSwitcherModal({
       const raw = localStorage.getItem(RECENT_CLANS_STORAGE_KEY);
       const parsed: RecentClanItem[] = raw ? JSON.parse(raw) : [];
       const nextList = [
-        { slug: currentSlug, name: currentName },
-        ...parsed.filter((item) => item.slug && item.slug !== currentSlug),
+        ...(currentSlug && currentSlug !== "default"
+          ? [{ slug: currentSlug, name: currentName }]
+          : []),
+        ...parsed.filter(
+          (item) =>
+            item.slug &&
+            item.slug !== "default" &&
+            item.slug !== currentSlug
+        ),
       ].slice(0, 8);
       setRecentClans(nextList);
       localStorage.setItem(RECENT_CLANS_STORAGE_KEY, JSON.stringify(nextList));
@@ -164,8 +171,10 @@ export function ClanSwitcherModal({
       const raw = localStorage.getItem(RECENT_CLANS_STORAGE_KEY);
       const parsed: RecentClanItem[] = raw ? JSON.parse(raw) : [];
       const next = [
-        { slug, name },
-        ...parsed.filter((item) => item.slug && item.slug !== slug),
+        ...(slug && slug !== "default" ? [{ slug, name }] : []),
+        ...parsed.filter(
+          (item) => item.slug && item.slug !== "default" && item.slug !== slug
+        ),
       ].slice(0, 8);
       setRecentClans(next);
       localStorage.setItem(RECENT_CLANS_STORAGE_KEY, JSON.stringify(next));
