@@ -542,3 +542,104 @@ async function writeMapStore(store: MapStoreShape): Promise<void> {
 }
 
 export type { ClanOwnershipProfile };
+
+export interface PublishedMemberNode {
+  id: string;
+  clanSlug: string;
+  clanName: string;
+  label: string;
+  isFounder: boolean;
+  photoUrl: string;
+  initial: string;
+  accent: string;
+}
+
+export interface PublishedMemberEdge {
+  source: string;
+  target: string;
+  kind: "blood" | "marriage" | "bridge";
+}
+
+export interface PublishedMemberGraphPayload {
+  nodes: PublishedMemberNode[];
+  edges: PublishedMemberEdge[];
+}
+
+/**
+ * Builds the Obsidian-style member network for all PUBLISHED clans only.
+ * Unpublished clans are never touched. Only founders carry photos; all other
+ * members show initials + short display label.
+ */
+export async function getPublishedClanMemberGraphs(
+  payload: ClanMapPayload
+): Promise<PublishedMemberGraphPayload> {
+  const { getSiteConfig } = await import("./db");
+  const nodes: PublishedMemberNode[] = [];
+  const edges: PublishedMemberEdge[] = [];
+  const nodeIds = new Set<string>();
+  const founderNodeByClan = new Map<string, string>();
+
+  for (const clan of payload.clans) {
+    const cfg = await getSiteConfig(clan.slug).catch(() => null);
+    if (!cfg?.tree?.people?.length) continue;
+
+    const founders = await getClanFoundersForMap(clan.slug);
+    const founderByFull = new Map(
+      founders.map((f) => [f.fullName.trim().toLowerCase(), f])
+    );
+
+    const nid = (pid: string) => `${clan.slug}::${pid}`;
+
+    for (const p of cfg.tree.people) {
+      const id = nid(p.id);
+      if (nodeIds.has(id)) continue;
+      nodeIds.add(id);
+
+      const fullKey = (p.fullName || "").trim().toLowerCase();
+      const founderHit = founderByFull.get(fullKey);
+      const label =
+        (p.nickname || "").trim() ||
+        (p.fullName || "").trim().split(/\s+/)[0] ||
+        "?";
+
+      if (founderHit && !founderNodeByClan.has(clan.slug)) {
+        founderNodeByClan.set(clan.slug, id);
+      }
+
+      nodes.push({
+        id,
+        clanSlug: clan.slug,
+        clanName: clan.displayName,
+        label,
+        isFounder: Boolean(founderHit),
+        photoUrl: founderHit?.photoUrl || "",
+        initial: label.slice(0, 1).toUpperCase(),
+        accent: clan.accent,
+      });
+    }
+
+    for (const u of cfg.tree.unions || []) {
+      const a = u.personAId ? nid(u.personAId) : "";
+      const b = u.personBId ? nid(u.personBId) : "";
+      if (a && b && nodeIds.has(a) && nodeIds.has(b)) {
+        edges.push({ source: a, target: b, kind: "marriage" });
+      }
+      for (const cid of u.childrenIds || []) {
+        const c = nid(cid);
+        if (!nodeIds.has(c)) continue;
+        if (a && nodeIds.has(a)) edges.push({ source: a, target: c, kind: "blood" });
+        if (b && nodeIds.has(b)) edges.push({ source: b, target: c, kind: "blood" });
+      }
+    }
+  }
+
+  for (const link of payload.links) {
+    const a = founderNodeByClan.get(link.clanA);
+    const b = founderNodeByClan.get(link.clanB);
+    if (a && b && nodeIds.has(a) && nodeIds.has(b)) {
+      edges.push({ source: a, target: b, kind: "bridge" });
+    }
+  }
+
+  return { nodes, edges };
+}

@@ -1,0 +1,371 @@
+"use client";
+
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import type {
+  PublishedMemberEdge,
+  PublishedMemberGraphPayload,
+  PublishedMemberNode,
+} from "@/lib/clan-map";
+
+interface Props {
+  graph: PublishedMemberGraphPayload;
+  homeSlug?: string;
+}
+
+interface SimNode extends PublishedMemberNode {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+}
+
+export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const [size, setSize] = useState({ w: 960, h: 560 });
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [transform, setTransform] = useState({ x: 0, y: 0, k: 1 });
+
+  const panRef = useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+  }>({ active: false, startX: 0, startY: 0, origX: 0, origY: 0 });
+
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsFullscreen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isFullscreen]);
+
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver((entries) => {
+      const r = entries[0]?.contentRect;
+      if (r && r.width > 0 && r.height > 0) {
+        setSize({ w: Math.round(r.width), h: Math.round(r.height) });
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [isFullscreen]);
+
+  // Deterministic force-directed layout (Obsidian-style)
+  const { simNodes, simEdges, neighbors } = useMemo(() => {
+    const W = size.w;
+    const H = size.h;
+    const clanSlugs = Array.from(new Set(graph.nodes.map((n) => n.clanSlug)));
+    const clusterCenter = new Map<string, { cx: number; cy: number }>();
+    clanSlugs.forEach((slug, i) => {
+      const angle = (i / Math.max(1, clanSlugs.length)) * Math.PI * 2;
+      const spread = clanSlugs.length === 1 ? 0 : Math.min(W, H) * 0.24;
+      clusterCenter.set(slug, {
+        cx: W / 2 + Math.cos(angle) * spread,
+        cy: H / 2 + Math.sin(angle) * spread,
+      });
+    });
+
+    const nodes: SimNode[] = graph.nodes.map((n, idx) => {
+      const c = clusterCenter.get(n.clanSlug) || { cx: W / 2, cy: H / 2 };
+      const angle = (idx * 2.39996) % (Math.PI * 2);
+      const dist = n.isFounder ? 18 : 40 + ((idx * 17) % 140);
+      return {
+        ...n,
+        x: c.cx + Math.cos(angle) * dist,
+        y: c.cy + Math.sin(angle) * dist,
+        vx: 0,
+        vy: 0,
+        r: n.isFounder ? 20 : 7,
+      };
+    });
+
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    const edges = graph.edges.filter(
+      (e) => byId.has(e.source) && byId.has(e.target)
+    );
+
+    const adj = new Map<string, Set<string>>();
+    for (const n of nodes) adj.set(n.id, new Set());
+    for (const e of edges) {
+      adj.get(e.source)?.add(e.target);
+      adj.get(e.target)?.add(e.source);
+    }
+
+    // Run 140 iterations of force simulation
+    const iters = nodes.length > 180 ? 90 : 140;
+    for (let step = 0; step < iters; step++) {
+      // Repulsion
+      for (let i = 0; i < nodes.length; i++) {
+        const a = nodes[i];
+        for (let j = i + 1; j < nodes.length; j++) {
+          const b = nodes[j];
+          const dx = b.x - a.x || 0.1;
+          const dy = b.y - a.y || 0.1;
+          const d2 = dx * dx + dy * dy + 25;
+          const rep = (a.isFounder || b.isFounder ? 1400 : 650) / d2;
+          const fx = dx * rep;
+          const fy = dy * rep;
+          a.vx -= fx;
+          a.vy -= fy;
+          b.vx += fx;
+          b.vy += fy;
+        }
+      }
+
+      // Springs
+      for (const e of edges) {
+        const a = byId.get(e.source)!;
+        const b = byId.get(e.target)!;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const target = e.kind === "marriage" ? 36 : e.kind === "bridge" ? 130 : 54;
+        const k = e.kind === "marriage" ? 0.08 : e.kind === "bridge" ? 0.02 : 0.05;
+        const f = ((dist - target) / dist) * k;
+        a.vx += dx * f;
+        a.vy += dy * f;
+        b.vx -= dx * f;
+        b.vy -= dy * f;
+      }
+
+      // Gentle pull toward clan cluster center
+      for (const n of nodes) {
+        const c = clusterCenter.get(n.clanSlug)!;
+        n.vx += (c.cx - n.x) * 0.012;
+        n.vy += (c.cy - n.y) * 0.012;
+        n.vx *= 0.82;
+        n.vy *= 0.82;
+        n.x += n.vx;
+        n.y += n.vy;
+      }
+    }
+
+    return { simNodes: nodes, simEdges: edges, neighbors: adj };
+  }, [graph, size.w, size.h]);
+
+  const byId = useMemo(
+    () => new Map(simNodes.map((n) => [n.id, n])),
+    [simNodes]
+  );
+
+  const focusId = selectedId ?? hoveredId;
+  const focusNeighbors = focusId ? neighbors.get(focusId) : null;
+  const focusNode = focusId ? byId.get(focusId) : null;
+
+  return (
+    <div
+      ref={wrapRef}
+      className={
+        isFullscreen
+          ? "fixed inset-0 z-50 overflow-hidden bg-[#0f1411]"
+          : "relative w-full rounded-2xl border border-[#263029] overflow-hidden bg-[#0f1411]"
+      }
+      style={{ height: isFullscreen ? "100vh" : 560 }}
+      onWheel={(e) => {
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.1 : 0.91;
+        setTransform((t) => ({
+          ...t,
+          k: Math.max(0.35, Math.min(3.5, t.k * factor)),
+        }));
+      }}
+      onPointerDown={(e) => {
+        if ((e.target as HTMLElement).closest("button")) return;
+        panRef.current = {
+          active: true,
+          startX: e.clientX,
+          startY: e.clientY,
+          origX: transform.x,
+          origY: transform.y,
+        };
+      }}
+      onPointerMove={(e) => {
+        if (!panRef.current.active) return;
+        setTransform((t) => ({
+          ...t,
+          x: panRef.current.origX + (e.clientX - panRef.current.startX),
+          y: panRef.current.origY + (e.clientY - panRef.current.startY),
+        }));
+      }}
+      onPointerUp={() => {
+        panRef.current.active = false;
+      }}
+    >
+      {/* Top-right controls */}
+      <div className="absolute right-3 top-3 z-20 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setTransform({ x: 0, y: 0, k: 1 })}
+          className="rounded-full border border-[#2d3a31] bg-[#17201a]/90 px-3 py-1.5 text-xs font-semibold text-[#d6e2d9] hover:bg-[#1f2b23] transition"
+        >
+          Reset view
+        </button>
+        <button
+          type="button"
+          onClick={() => setIsFullscreen((v) => !v)}
+          className="inline-flex items-center gap-1.5 rounded-full border border-[#2d3a31] bg-[#17201a]/90 px-3 py-1.5 text-xs font-semibold text-[#d6e2d9] hover:bg-[#1f2b23] transition"
+        >
+          <span className="material-symbols-outlined text-[15px]">
+            {isFullscreen ? "close_fullscreen" : "open_in_full"}
+          </span>
+          {isFullscreen ? "Exit Fullscreen" : "Expand"}
+        </button>
+      </div>
+
+      {/* Legend */}
+      <div className="pointer-events-none absolute left-3 bottom-3 z-20 flex flex-wrap items-center gap-3 rounded-xl border border-[#263029] bg-[#141b16]/90 px-3 py-2 text-[11px] text-[#b8c7bc]">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-[#38a17e]" />
+          Blood link
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-[#d4a44a]" />
+          Marriage
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-[#e06c75]" />
+          Cross-clan bridge
+        </span>
+        <span className="text-[#7f9184]">· Scroll to zoom · Drag to pan</span>
+      </div>
+
+      {/* Selected / hovered info */}
+      {focusNode && (
+        <div className="pointer-events-none absolute left-3 top-3 z-20 rounded-xl border border-[#2d3a31] bg-[#17201a]/95 px-3 py-2 text-xs text-[#e8efe9] shadow-lg">
+          <p className="font-bold">
+            {focusNode.label} {focusNode.isFounder ? "· Founder" : ""}
+          </p>
+          <p className="text-[11px] text-[#9ab0a0]">
+            {focusNode.clanName} · {focusNeighbors?.size || 0} direct links
+          </p>
+        </div>
+      )}
+
+      <svg className="w-full h-full block cursor-grab active:cursor-grabbing">
+        <defs>
+          {simNodes
+            .filter((n) => n.isFounder && n.photoUrl)
+            .map((n) => (
+              <clipPath id={`obs-clip-${n.id.replace(/[^a-zA-Z0-9_-]/g, "_")}`} key={n.id}>
+                <circle r={n.r - 2} />
+              </clipPath>
+            ))}
+        </defs>
+
+        <g transform={`translate(${transform.x} ${transform.y}) scale(${transform.k})`}>
+          {/* Edges */}
+          {simEdges.map((e, i) => {
+            const a = byId.get(e.source);
+            const b = byId.get(e.target);
+            if (!a || !b) return null;
+            const active =
+              !focusId || e.source === focusId || e.target === focusId;
+            const stroke =
+              e.kind === "bridge"
+                ? "#e06c75"
+                : e.kind === "marriage"
+                ? "#d4a44a"
+                : "#38a17e";
+            return (
+              <line
+                key={i}
+                x1={a.x}
+                y1={a.y}
+                x2={b.x}
+                y2={b.y}
+                stroke={stroke}
+                strokeWidth={e.kind === "bridge" ? 2 : 1.1}
+                strokeOpacity={active ? (e.kind === "bridge" ? 0.9 : 0.45) : 0.08}
+              />
+            );
+          })}
+
+          {/* Nodes */}
+          {simNodes.map((n) => {
+            const isFocus = n.id === focusId;
+            const isNeighbor = focusNeighbors?.has(n.id);
+            const active = !focusId || isFocus || isNeighbor;
+            const isHome = n.clanSlug === homeSlug;
+            const clipId = `obs-clip-${n.id.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+
+            return (
+              <g
+                key={n.id}
+                transform={`translate(${n.x} ${n.y})`}
+                opacity={active ? 1 : 0.18}
+                className="cursor-pointer"
+                onMouseEnter={() => setHoveredId(n.id)}
+                onMouseLeave={() => setHoveredId(null)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSelectedId((prev) => (prev === n.id ? null : n.id));
+                }}
+              >
+                {n.isFounder ? (
+                  <>
+                    <circle
+                      r={n.r + 3}
+                      fill="none"
+                      stroke={isHome ? "#38a17e" : n.accent || "#d4a44a"}
+                      strokeWidth={2}
+                      strokeOpacity={0.85}
+                    />
+                    <circle r={n.r} fill="#18221b" />
+                    {n.photoUrl ? (
+                      <image
+                        href={n.photoUrl}
+                        x={-(n.r - 2)}
+                        y={-(n.r - 2)}
+                        width={(n.r - 2) * 2}
+                        height={(n.r - 2) * 2}
+                        clipPath={`url(#${clipId})`}
+                        preserveAspectRatio="xMidYMid slice"
+                      />
+                    ) : (
+                      <text
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fontSize={12}
+                        fontWeight="700"
+                        fill="#e8efe9"
+                      >
+                        {n.initial}
+                      </text>
+                    )}
+                  </>
+                ) : (
+                  <circle
+                    r={n.r}
+                    fill={isHome ? "#38a17e" : n.accent || "#8fb39b"}
+                    stroke="#0f1411"
+                    strokeWidth={1.5}
+                  />
+                )}
+
+                {(n.isFounder || isFocus || isNeighbor || transform.k > 1.35) && (
+                  <text
+                    y={n.r + 12}
+                    textAnchor="middle"
+                    fontSize={n.isFounder ? 11 : 9.5}
+                    fontWeight={n.isFounder ? "700" : "500"}
+                    fill="#dce7df"
+                  >
+                    {n.label}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+        </g>
+      </svg>
+    </div>
+  );
+}

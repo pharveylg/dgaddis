@@ -1,8 +1,8 @@
 import React from "react";
 import Link from "next/link";
-import { getClanMapPayload } from "@/lib/clan-map";
+import { getClanMapPayload, getPublishedClanMemberGraphs } from "@/lib/clan-map";
 import { getSiteConfig , resolveActiveClanSlug, clanHrefForRequest } from "@/lib/db";
-import { ClanMapGraph } from "@/components/ClanMapGraph";
+import { ClanMapTabsClient } from "@/components/ClanMapTabsClient";
 import { SiteChrome } from "@/components/SiteChrome";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +25,7 @@ export default async function ClanMapPage() {
     getSiteConfig(),
     resolveActiveClanSlug(),
   ]);
+  const memberGraph = await getPublishedClanMemberGraphs(payload);
 
   const published = payload.clans.some((c) => c.slug === viewerSlug);
 
@@ -42,7 +43,11 @@ export default async function ClanMapPage() {
           </p>
         </header>
 
-        <ClanMapGraph payload={payload} homeSlug={viewerSlug} />
+        <ClanMapTabsClient
+          payload={payload}
+          memberGraph={memberGraph}
+          homeSlug={viewerSlug}
+        />
 
         <div className="flex flex-wrap items-center gap-3 text-xs">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-lowest px-3 py-1.5 font-semibold text-bark-muted">
