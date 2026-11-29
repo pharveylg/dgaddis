@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
+import { demoReadOnlyResponse, isDemoRequest } from "@/lib/demo-clan";
 import {
   ACTIVE_CLAN_COOKIE,
   getClanSecurityRecord,
@@ -147,6 +148,12 @@ export async function isSessionUnlocked(explicitClanSlug?: string): Promise<bool
 export async function requireWritePasscode(
   req: NextRequest
 ): Promise<NextResponse | null> {
+  // The demo clan is refused BEFORE any credential is examined. Checking the
+  // passcode first would mean the sample data answers "wrong passcode" to a
+  // correct FAMILY_PASSCODE, which reads as a bug rather than a rule — and it
+  // would leave the demo writable to anyone who knew the shared passcode.
+  if (isDemoRequest(req)) return demoReadOnlyResponse();
+
   const activeSlug = normalizeClanSlug(
     req.cookies.get(ACTIVE_CLAN_COOKIE)?.value
   );

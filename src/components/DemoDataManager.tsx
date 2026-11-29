@@ -38,6 +38,13 @@ export function DemoDataManager({ hasSampleData }: { hasSampleData: boolean }) {
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
+        // The demo clan is read-only. Rather than print "forbidden" and stop,
+        // send the visitor somewhere useful — this is the moment they were
+        // actively trying to start their own clan.
+        if (data.code === "DEMO_READ_ONLY") {
+          router.push("/register");
+          return;
+        }
         setFeedback({
           type: "error",
           text: data.error || "Action could not be completed.",

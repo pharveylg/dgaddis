@@ -1,5 +1,6 @@
 import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
+import { demoReadOnlyResponse, isDemoRequest } from "@/lib/demo-clan";
 import {
   ACTIVE_CLAN_COOKIE,
   getSiteConfig,
@@ -261,6 +262,13 @@ export async function DELETE(req: NextRequest) {
   const activeSlug = normalizeClanSlug(
     req.cookies.get(ACTIVE_CLAN_COOKIE)?.value
   );
+
+  // This endpoint verifies the passcode itself instead of calling
+  // requireWritePasscode (wiping demands a live re-entry even when the session
+  // is already unlocked), so it does NOT inherit that function's demo guard.
+  // Without this line the sample data would be the one thing a visitor could
+  // still destroy — the exact opposite of read-only.
+  if (isDemoRequest(req)) return demoReadOnlyResponse();
 
   try {
     // Destructive Wipe/Reset ALWAYS requires explicit live passcode confirmation (even if session cookie is already unlocked)

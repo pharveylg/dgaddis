@@ -3,6 +3,7 @@ import path from "path";
 import crypto from "crypto";
 import { cookies } from "next/headers";
 import { Pool } from "pg";
+import { isReservedClanSlug } from "./demo-clan";
 import {
   autoPropagateTreeBranches,
   BRANCH_SLUGS,
@@ -1157,9 +1158,11 @@ export async function createClanSpace(input: {
   const surname = normalizeClanSurname(input.surname) || "Our Family";
   const ownerEmail = input.ownerEmail.trim().toLowerCase();
   const baseSlug = normalizeClanSlug(input.slug || surname);
-  if (baseSlug === "default") {
+  // "demo" joins "default" on the reserved list: the sample data answers to
+  // that name forever, so a real family must not be able to take it over.
+  if (isReservedClanSlug(baseSlug)) {
     throw new Error(
-      "Slug 'default' is reserved for the primary clan. Please pick a unique clan code."
+      `Slug '${baseSlug}' is reserved by ClanRoots. Please pick a unique clan code.`
     );
   }
 
