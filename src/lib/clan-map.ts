@@ -10,6 +10,7 @@ import {
   PublicClanLink,
 } from "./family";
 import {
+  getClanFoundersForMap,
   getClanOwnershipProfile,
   getDbPool,
   type ClanOwnershipProfile,
@@ -180,11 +181,32 @@ export async function setPublication(input: {
  * Built from the PUBLICATION row plus a count — never from `config`. If a clan
  * has not published, this returns null and the caller 404s.
  */
+/**
+ * Build the public stub for ONE published clan.
+ *
+ * The early return below is the privacy boundary in miniature: no publication
+ * row, no stub — and therefore no founders, because the founders are read on
+ * the far side of that check.
+ */
 async function stubFor(clanSlug: string): Promise<ClanStub | null> {
   const pub = await getPublication(clanSlug);
   if (!pub || !pub.published || !pub.displayName) return null;
   const profile = await getClanOwnershipProfile(clanSlug);
   if (!profile) return null;
+
+  // Founders are read only after publication is established. If this were
+  // above the guard, the map would be assembling faces for clans nobody has
+  // agreed to show.
+  //
+  // `fullName` is deliberately not copied into the stub. It exists so the
+  // passcode-gated connections view can match a founder to their tree entry;
+  // the public map publishes first names, and this is where that stays true.
+  const founders = (await getClanFoundersForMap(clanSlug)).map((f) => ({
+    name: f.name,
+    photoUrl: f.photoUrl,
+    initial: f.initial,
+  }));
+
   return {
     slug: clanSlug,
     displayName: pub.displayName,
@@ -196,6 +218,7 @@ async function stubFor(clanSlug: string): Promise<ClanStub | null> {
     emblem: "seal",
     initial: initialOf(pub.displayName || profile.surname || clanSlug),
     publishedAt: pub.publishedAt,
+    progenitors: founders,
   };
 }
 

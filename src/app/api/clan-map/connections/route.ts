@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   getAllClanConfigsForBridges,
   getActiveClanSlugFromCookies,
+  getClanFoundersForMap,
   getClanOwnershipProfile,
   listPublishedClanSlugs,
 } from "@/lib/db";
@@ -173,6 +174,28 @@ export async function GET(req: NextRequest) {
         const all = tree.people.slice(0, MAX_GRAPH_PEOPLE);
         truncated = tree.people.length > all.length;
 
+        // ── whose face may this clan's graph draw? ───────────────────────────
+        // Its FOUNDERS, and only for a clan that is on the public map. The
+        // rule that makes the Clan Map safe is the same rule here: publishing
+        // is the act that makes two faces public, and it does not make a
+        // thirty-person family public along with them. Your own clan is exempt
+        // because you are, definitionally, allowed to see your own people.
+        const founders = !isYou && isPublished
+          ? await getClanFoundersForMap(otherSlug).catch(() => [])
+          : [];
+        // Match on the FULL name, not the first name: two people in one tree
+        // can share a first name, and giving the wrong person a founder's face
+        // is worse than giving nobody a face.
+        const founderNames = new Set(
+          founders.map((f) => f.fullName.trim().toLowerCase()).filter(Boolean)
+        );
+        const faceFor = (p: (typeof tree.people)[number]) => {
+          if (isYou) return p.photoUrl || "";
+          const key = (p.fullName || "").trim().toLowerCase();
+          if (!founderNames.has(key)) return "";
+          return founders.find((f) => f.fullName.trim().toLowerCase() === key)?.photoUrl || "";
+        };
+
         people = all.map((p) => ({
           id: p.id,
           fullName: p.fullName,
@@ -180,7 +203,7 @@ export async function GET(req: NextRequest) {
           born: p.born || "",
           depth: depths.get(p.id) ?? 0,
           isConnector: false, // filled in below, once we know the evidence
-          photoUrl: p.photoUrl || "",
+          photoUrl: faceFor(p),
         }));
 
         const rootPerson = people.find((p) => p.id === rootId) || people[0] || null;

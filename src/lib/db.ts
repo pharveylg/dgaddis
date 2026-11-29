@@ -1037,6 +1037,90 @@ export interface ClanOwnershipProfile {
 }
 
 /** the few facts a published stub needs, and nothing beyond them */
+/**
+ * The two founders of a clan, for the Clan Map.
+ *
+ * Deliberately narrower than the config: it reads `founders` and nothing else.
+ * No tree, no households, no reunion settings, no gallery. A published clan
+ * has agreed to show these two faces on the map, so these two faces are all
+ * this function will ever return.
+ *
+ * First names only. A public map with a clan's full legal names on it is a
+ * different product from the one people opted into.
+ */
+export async function getClanFoundersForMap(clanSlug: string): Promise<
+  Array<{
+    /** first name only — this is the field the public map may publish */
+    name: string;
+    photoUrl: string;
+    initial: string;
+    /**
+     * The founder's full name, returned only so callers that hold it behind
+     * their own gate (the passcode-protected connections view) can match the
+     * founder to their entry in a tree. `stubFor` drops it before the payload
+     * leaves the server; it must never reach a public response.
+     */
+    fullName: string;
+  }>
+> {
+  const slug = normalizeClanSlug(clanSlug);
+  let raw: PartialSiteConfig | null = null;
+
+  const pool = getPool();
+  if (pool) {
+    await ensurePgSchema(pool);
+    const row =
+      slug === "default"
+        ? (await pool.query("SELECT config FROM site_config WHERE id = 1 LIMIT 1"))
+            .rows[0]
+        : (
+            await pool.query(
+              "SELECT config FROM clan_spaces WHERE slug = $1 LIMIT 1",
+              [slug]
+            )
+          ).rows[0];
+    raw = (row?.config as PartialSiteConfig) || null;
+  } else {
+    const store = await readLocalStore();
+    raw =
+      slug === "default"
+        ? store.siteConfigOverride
+        : store.clans?.[slug]?.config || null;
+  }
+
+  // Read the clan's OWN founders block, not the merged one: mergeWithDefaults
+  // fills an empty slot with the template's "Patriarch (Click to Edit)"
+  // placeholder, and a placeholder is not a person. A clan that has recorded
+  // one founder gets one face.
+  const own = (raw?.founders || {}) as {
+    patriarch?: { fullName?: string; shortName?: string; photoUrl?: string };
+    matriarch?: { fullName?: string; shortName?: string; photoUrl?: string };
+  };
+
+  const pick = (person?: {
+    fullName?: string;
+    shortName?: string;
+    photoUrl?: string;
+  }) => {
+    const full = (person?.fullName || "").trim();
+    const short = (person?.shortName || "").trim();
+    // A slot the owner never filled is empty, whatever the template says.
+    const name = short || full.split(/\s+/)[0] || "";
+    const photoUrl = (person?.photoUrl || "").trim();
+    if (!name) return null;
+    return {
+      name,
+      photoUrl,
+      initial: name.slice(0, 1).toUpperCase(),
+      fullName: full || short || name,
+    };
+  };
+
+  return [pick(own.patriarch), pick(own.matriarch)].filter(
+    (p): p is NonNullable<ReturnType<typeof pick>> => Boolean(p)
+  );
+}
+
 export async function getClanOwnershipProfile(
   clanSlug: string
 ): Promise<ClanOwnershipProfile | null> {

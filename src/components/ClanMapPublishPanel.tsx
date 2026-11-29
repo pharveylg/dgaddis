@@ -25,6 +25,8 @@ interface Props {
   establishedYear: number;
   accent: string;
   initial: string;
+  /** the owner's own founders, previewed as they will appear on the map */
+  progenitors?: ClanStub["progenitors"];
   pendingLinks: Array<{ link: ClanLink; otherName: string }>;
   confirmedLinks: Array<{ link: ClanLink; otherName: string }>;
   otherClanNames: Record<string, string>;
@@ -54,6 +56,10 @@ export function ClanMapPublishPanel(props: Props) {
       emblem: "seal",
       initial: (displayName.trim().replace(/^the\s+/i, "")[0] || props.initial).toUpperCase(),
       publishedAt: "",
+      // The live preview below is the owner's own clan, so their own founders
+      // are theirs to see before publishing — this is the whole point of the
+      // preview: it shows exactly what becomes public.
+      progenitors: props.progenitors || [],
     }),
     [displayName, place, props]
   );

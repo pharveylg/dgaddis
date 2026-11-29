@@ -131,9 +131,30 @@ export interface ClanStub {
   /** one of the accent family used by the Family Map, so the map stays of a piece */
   accent: string;
   emblem: "seal";
-  /** the seal is the initial, nothing more */
+  /** the seal is the initial, shown when a founder has no portrait */
   initial: string;
   publishedAt: string;
+
+  /**
+   * The clan's two founders, and ONLY for a clan that published itself.
+   *
+   * This is the one place where something other than a name crosses between
+   * clans, so the rule is explicit: publishing the clan publishes the faces of
+   * its founders. That is the trade the owner makes when they turn publication
+   * on, and it is the only face the public map will ever show.
+   *
+   * Every other person in the clan is a circle with their initials, always —
+   * see ClanMapGraph. There is no path from another clan's tree to this
+   * payload; `stubFor` reads the founders block and nothing else.
+   */
+  progenitors: Array<{
+    /** first name only — a full legal name is not the map's business */
+    name: string;
+    /** data URL or /images path; "" when the family never uploaded one */
+    photoUrl: string;
+    /** what to draw when there is no photo */
+    initial: string;
+  }>;
 }
 
 export type ClanLinkKind = "shared_member" | "intermarriage";
