@@ -21,7 +21,6 @@ import {
   TreeUnion,
 } from "@/lib/family";
 import { Avatar, MourningRibbonSvg } from "./Avatar";
-import { FamilyMapGraph } from "./FamilyMapGraph";
 import { FamilyTreeExplorer } from "./FamilyTreeExplorer";
 import { PersonProfileModal } from "./PersonProfileModal";
 import { SmartRelativeModal } from "./SmartRelativeModal";
@@ -78,11 +77,6 @@ export function HomeLineageExperience({
   const [canvasBranchFilter, setCanvasBranchFilter] = useState<
     BranchSlug | "all"
   >("all");
-  const [canvasStyle, setCanvasStyle] = useState<"botanical" | "cards">(
-    "botanical"
-  );
-  const [fitTreeKey, setFitTreeKey] = useState(0);
-  const userToggledCanvasRef = React.useRef(false);
 
   // Quick-Action Welcome Prompt ("What would you like to do today?") + Step-by-Step Guide Prompts
   const [welcomePromptOpen, setWelcomePromptOpen] = useState(false);
@@ -136,12 +130,6 @@ export function HomeLineageExperience({
       // ignore
     }
   }
-  useEffect(() => {
-    if (userToggledCanvasRef.current) return;
-    if (typeof window !== "undefined" && window.innerWidth < 768) {
-      setCanvasStyle("cards");
-    }
-  }, []);
 
   const peopleById = useMemo(() => {
     const map = new Map<string, TreePerson>();
@@ -375,7 +363,6 @@ export function HomeLineageExperience({
                   completeWelcomeChoice();
                   setActiveGuideStep("tree");
                   setCanvasBranchFilter("all");
-                  setFitTreeKey((k) => k + 1);
                   setTimeout(() => {
                     document
                       .getElementById("canvas")
@@ -386,12 +373,12 @@ export function HomeLineageExperience({
               >
                 <div className="h-11 w-11 rounded-xl bg-secondary-fixed text-on-secondary-fixed-variant flex items-center justify-center shrink-0 shadow-xs">
                   <span className="material-symbols-outlined text-[22px]">
-                    park
+                    view_agenda
                   </span>
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="font-title-md text-sm sm:text-base font-bold text-primary">
-                    View Tree
+                    Open the Chart
                   </p>
                   <p className="text-xs text-bark-muted leading-snug">
                     Jump to {liveTree.people.length} family members.
@@ -505,7 +492,6 @@ export function HomeLineageExperience({
               onClick={() => {
                 setActiveGuideStep("tree");
                 setCanvasBranchFilter("all");
-                setFitTreeKey((k) => k + 1);
                 document
                   .getElementById("canvas")
                   ?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -513,11 +499,11 @@ export function HomeLineageExperience({
               className="flex items-center gap-3 rounded-2xl border border-secondary-container bg-white text-primary px-4 py-3 text-left shadow-xs hover:border-primary hover:bg-parchment-subtle transition active:scale-[0.99]"
             >
               <span className="material-symbols-outlined text-[22px] text-secondary shrink-0">
-                park
+                view_agenda
               </span>
               <div className="min-w-0">
                 <p className="text-xs sm:text-sm font-bold leading-tight">
-                  View Tree
+                  Open the Chart
                 </p>
                 <p className="text-[11px] text-bark-muted leading-snug">
                   {liveTree.people.length} family members
@@ -1411,7 +1397,7 @@ export function HomeLineageExperience({
       )}
 
       {/* Home Unlinked Relatives Tray (if any exist and cards view is active, or before tree) */}
-      {canvasStyle === "cards" && unlinkedPeople.length > 0 && (
+      {unlinkedPeople.length > 0 && (
         <section className="mb-space-lg">
           <UnlinkedRelativesTray
             unlinkedPeople={unlinkedPeople}
@@ -1430,7 +1416,7 @@ export function HomeLineageExperience({
         </section>
       )}
 
-      {/* Full Interactive Lineage Canvas (Family Map w/ Avatars + Nicknames + Years, OR the Chart) */}
+      {/* The Chart — people live here; clans live on the Clan Map */}
       <section id="canvas" className="mb-space-xl scroll-mt-20 space-y-3 min-w-0">
         {/* Post-Save Next-Steps Guide Banner (After Adding or Updating a Member) */}
         {activeGuideStep === "member_saved" && (
@@ -1579,89 +1565,30 @@ export function HomeLineageExperience({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="font-headline-sm sm:text-headline-md text-primary">
-              Full Family Tree View
+              The Chart
             </h2>
             <p className="text-xs text-bark-muted">
-              Defaults to the Chart on phones — switch anytime between
-              the Chart and the Family Map, or{" "}
+              Every relative with their unions and branches —{" "}
               <Link href="/tree" className="font-semibold text-secondary underline">
-                open the dedicated full-screen tree
+                open the full Chart
+              </Link>
+              , or see how this clan connects to others on the{" "}
+              <Link href="/clan-map" className="font-semibold text-secondary underline">
+                Clan Map
               </Link>
               .
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                userToggledCanvasRef.current = true;
-                setCanvasStyle("botanical");
-                setFitTreeKey((k) => k + 1);
-              }}
-              className="inline-flex items-center gap-1 rounded-full bg-secondary-fixed/85 border border-secondary-container px-3 py-1.5 text-xs font-bold text-on-secondary-fixed-variant shadow-xs hover:bg-secondary-fixed transition"
-            >
-              <span className="material-symbols-outlined text-[15px]">
-                fit_screen
-              </span>
-              View Full Tree (Fit to Screen)
-            </button>
-
-            <div className="inline-flex rounded-full border border-surface-variant bg-surface-container-low p-1">
-              <button
-                type="button"
-                onClick={() => {
-                  userToggledCanvasRef.current = true;
-                  setCanvasStyle("cards");
-                }}
-                className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold transition ${
-                  canvasStyle === "cards"
-                    ? "bg-primary text-on-primary shadow-xs"
-                    : "text-on-surface-variant hover:text-primary"
-                }`}
-              >
-                <span className="material-symbols-outlined text-[15px]">
-                  view_agenda
-                </span>
-                Chart
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  userToggledCanvasRef.current = true;
-                  setCanvasStyle("botanical");
-                }}
-                className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold transition ${
-                  canvasStyle === "botanical"
-                    ? "bg-primary text-on-primary shadow-xs"
-                    : "text-on-surface-variant hover:text-primary"
-                }`}
-              >
-                <span className="material-symbols-outlined text-[15px]">
-                  park
-                </span>
-                Family Map
-              </button>
-            </div>
-          </div>
         </div>
 
-        {canvasStyle === "botanical" ? (
-          <FamilyMapGraph
-            tree={liveTree}
-            surname={family.surname}
-            forceFitKey={fitTreeKey}
-            onPersonClick={(id) => setSelectedPersonId(id)}
-          />
-        ) : (
-          <FamilyTreeExplorer
-            tree={liveTree}
-            surname={family.surname}
-            activeBranchFilter={canvasBranchFilter}
-            onBranchFilterChange={setCanvasBranchFilter}
-            onPersonClick={(id) => setSelectedPersonId(id)}
-          />
-        )}
+        <FamilyTreeExplorer
+          tree={liveTree}
+          surname={family.surname}
+          activeBranchFilter={canvasBranchFilter}
+          onBranchFilterChange={setCanvasBranchFilter}
+          onPersonClick={(id) => setSelectedPersonId(id)}
+        />
       </section>
 
       {/* Secondary Reunion Strip */}
@@ -1792,20 +1719,17 @@ export function HomeLineageExperience({
           <button
             type="button"
             onClick={() => {
-              userToggledCanvasRef.current = true;
-              setCanvasStyle("botanical");
-              setFitTreeKey((k) => k + 1);
               document
                 .getElementById("canvas")
                 ?.scrollIntoView({ behavior: "smooth", block: "start" });
             }}
-            title="View Full Tree (Fit to Screen)"
+            title="Jump to the Chart"
             className="h-12 px-3.5 rounded-full bg-secondary-fixed border border-secondary-container text-on-secondary-fixed-variant shadow-md font-label-md text-xs font-bold flex items-center justify-center gap-1 hover:bg-secondary-container active:scale-[0.98] transition-all"
           >
             <span className="material-symbols-outlined text-[18px]">
-              fit_screen
+              view_agenda
             </span>
-            <span>Full Tree</span>
+            <span>Chart</span>
           </button>
         </div>
       </div>
