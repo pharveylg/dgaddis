@@ -66,7 +66,7 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
     const clusterCenter = new Map<string, { cx: number; cy: number }>();
     clanSlugs.forEach((slug, i) => {
       const angle = (i / Math.max(1, clanSlugs.length)) * Math.PI * 2;
-      const spread = clanSlugs.length === 1 ? 0 : Math.min(W, H) * 0.24;
+      const spread = clanSlugs.length === 1 ? 0 : Math.min(W, H) * 0.16;
       clusterCenter.set(slug, {
         cx: W / 2 + Math.cos(angle) * spread,
         cy: H / 2 + Math.sin(angle) * spread,
@@ -76,14 +76,14 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
     const nodes: SimNode[] = graph.nodes.map((n, idx) => {
       const c = clusterCenter.get(n.clanSlug) || { cx: W / 2, cy: H / 2 };
       const angle = (idx * 2.39996) % (Math.PI * 2);
-      const dist = n.isFounder ? 18 : 40 + ((idx * 17) % 140);
+      const dist = n.isFounder ? 16 : 30 + ((idx * 13) % 95);
       return {
         ...n,
         x: c.cx + Math.cos(angle) * dist,
         y: c.cy + Math.sin(angle) * dist,
         vx: 0,
         vy: 0,
-        r: n.isFounder ? 20 : n.isBridge ? 15 : 7,
+        r: n.isFounder ? 22 : n.isBridge ? 17 : 10,
       };
     });
 
@@ -110,7 +110,7 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
           const dx = b.x - a.x || 0.1;
           const dy = b.y - a.y || 0.1;
           const d2 = dx * dx + dy * dy + 25;
-          const rep = (a.isFounder || b.isFounder ? 1400 : 650) / d2;
+          const rep = (a.isFounder || b.isFounder ? 700 : 320) / d2;
           const fx = dx * rep;
           const fy = dy * rep;
           a.vx -= fx;
@@ -139,8 +139,8 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
       // Gentle pull toward clan cluster center
       for (const n of nodes) {
         const c = clusterCenter.get(n.clanSlug)!;
-        n.vx += (c.cx - n.x) * 0.012;
-        n.vy += (c.cy - n.y) * 0.012;
+        n.vx += (c.cx - n.x) * 0.03;
+        n.vy += (c.cy - n.y) * 0.03;
         n.vx *= 0.82;
         n.vy *= 0.82;
         n.x += n.vx;
