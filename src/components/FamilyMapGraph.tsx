@@ -244,7 +244,7 @@ const RIBBON_PATH =
 function MourningBadge({ size = 15 }: { size?: number }) {
   const scale = size / 24;
   return (
-    <g data-ribbon transform={`scale(${scale}) translate(-12 -12)`} aria-hidden>
+    <g transform={`scale(${scale}) translate(-12 -12)`} aria-hidden>
       <circle r={11.4} fill="#1b1817" />
       <path
         d={RIBBON_PATH}
@@ -278,7 +278,6 @@ export function FamilyMapGraph({
   const [shape, setShape] = useState({ x: 1, y: 1 });
   const [hovered, setHovered] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [findOpen, setFindOpen] = useState(false);
   const [fitKey, setFitKey] = useState(0);
 
   const posRef = useRef(new Map<string, { x: number; y: number }>());
@@ -789,7 +788,6 @@ export function FamilyMapGraph({
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if (!(e.target as Element).closest("[data-node-id]")) setHovered(null);
     // Pan only. A medallion dragged off its ring would leave its routed blood
     // line behind, and the ring IS the generation story this map tells.
     dragRef.current = { id: null, panning: true, lx: e.clientX, ly: e.clientY };
@@ -811,120 +809,6 @@ export function FamilyMapGraph({
     dragRef.current = { id: null, panning: false, lx: 0, ly: 0 };
   };
 
-  /**
-   * Marriage-year badges, placed and then separated.
-   *
-   * A badge is 38x17, which is wider than a gen-3 medallion, so on a busy ring
-   * the naive "push it off the chain" position regularly lands on a cousin.
-   * This resolves each badge against every medallion and against the badges
-   * already placed: nudge it along its own chain axis first (cheapest, keeps
-   * the badge reading as part of that marriage), and only then rotate it.
-   */
-  const badgePlacements = useMemo(() => {
-    const out = new Map<string, { x: number; y: number }>();
-    const couples = edges
-      .filter((e) => e.kind === "spouse" && e.marriedYear)
-      .map((e) => {
-        const a = posRef.current.get(e.source);
-        const b = posRef.current.get(e.target);
-        if (!a || !b) return null;
-        const ra = byId.get(e.source)?.r ?? 14;
-        const rb = byId.get(e.target)?.r ?? 14;
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const len = Math.hypot(dx, dy) || 1;
-        const ux = dx / len;
-        const uy = dy / len;
-        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-        const nx = -uy;
-        const ny = ux;
-        const outward = mid.x * nx + mid.y * ny >= 0 ? 1 : -1;
-        return { id: e.id, mid, nx, ny, outward, ra, rb };
-      })
-      .filter((c): c is NonNullable<typeof c> => Boolean(c));
-
-    const nodePts = nodes
-      .map((n) => {
-        const p = posRef.current.get(n.id);
-        return p ? { x: p.x, y: p.y, r: n.r } : null;
-      })
-      .filter((p): p is { x: number; y: number; r: number } => Boolean(p));
-
-    const BADGE_W = 38;
-    const BADGE_H = 17;
-    // name labels under each medallion are obstacles too: a badge landing on
-    // one turns "Marcelo" and "1928" into a single unreadable string
-    const labelBoxes = nodes
-      .map((n) => {
-        const p = posRef.current.get(n.id);
-        if (!p) return null;
-        const w = (firstWord(n.person.fullName).length || 4) * 7.2 + 6;
-        return { x: p.x, y: p.y + n.r + 15, w, h: 17 };
-      })
-      .filter((b): b is { x: number; y: number; w: number; h: number } =>
-        Boolean(b)
-      );
-
-    const hitsBox = (
-      x: number,
-      y: number,
-      w: number,
-      h: number
-    ): boolean =>
-      labelBoxes.some(
-        (b) =>
-          Math.abs(x - b.x) < (w + b.w) / 2 + 2 &&
-          Math.abs(y - b.y) < (h + b.h) / 2 + 2
-      );
-
-    const hitsNode = (x: number, y: number) =>
-      nodePts.some((p) => {
-        // circle vs rounded box, approximated generously
-        const cx = Math.max(
-          Math.abs(x - p.x) - BADGE_W / 2,
-          0
-        );
-        const cy = Math.max(
-          Math.abs(y - p.y) - BADGE_H / 2,
-          0
-        );
-        return Math.hypot(cx, cy) < p.r + 3;
-      });
-
-    const placed: Array<{ x: number; y: number }> = [];
-    for (const c of couples) {
-      const baseLift = Math.max(c.ra, c.rb) + 11;
-      let best: { x: number; y: number } | null = null;
-
-      // try: straight out along the chain axis, then further out, then the
-      // mirrored side — the badge is small, two or three candidates is enough
-      for (const lift of [baseLift, baseLift + 12, baseLift + 22]) {
-        for (const side of [c.outward, -c.outward]) {
-          const x = c.mid.x + c.nx * lift * side;
-          const y = c.mid.y + c.ny * lift * side;
-          if (hitsNode(x, y)) continue;
-          if (hitsBox(x, y, BADGE_W, BADGE_H)) continue;
-          const crowded = placed.some(
-            (p) => Math.abs(p.x - x) < BADGE_W * 0.95 && Math.abs(p.y - y) < BADGE_H + 3
-          );
-          if (crowded) continue;
-          best = { x, y };
-          break;
-        }
-        if (best) break;
-      }
-      if (!best) {
-        best = {
-          x: c.mid.x + c.nx * baseLift * c.outward,
-          y: c.mid.y + c.ny * baseLift * c.outward,
-        };
-      }
-      placed.push(best);
-      out.set(c.id, best);
-    }
-    return out;
-  }, [edges, nodes, byId, posRef.current.size]);
-
   const matches = (id: string) => {
     const q = query.trim().toLowerCase();
     if (!q) return true;
@@ -935,66 +819,6 @@ export function FamilyMapGraph({
       (p.nickname || "").toLowerCase().includes(q)
     );
   };
-
-  /** everyone whose name or nickname contains the query */
-  const matchedIds = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return [] as string[];
-    return nodes
-      .filter((n) => {
-        const p = peopleById.get(n.id);
-        if (!p) return false;
-        return (
-          p.fullName.toLowerCase().includes(q) ||
-          (p.nickname || "").toLowerCase().includes(q)
-        );
-      })
-      .map((n) => n.id);
-  }, [query, nodes, peopleById]);
-
-  /**
-   * Centre the camera on a set of people.
-   *
-   * Before this, searching only dimmed everyone else — on a 75-member clan the
-   * one person you wanted could be a screen away with no way to know which
-   * direction, which made the find box nearly useless at real size.
-   */
-  const focusOn = useCallback(
-    (ids: string[], zoom?: number) => {
-      const pts = ids
-        .map((id) => posRef.current.get(id))
-        .filter((p): p is { x: number; y: number } => Boolean(p));
-      if (!pts.length) return;
-      const xs = pts.map((p) => p.x);
-      const ys = pts.map((p) => p.y);
-      const cxg = (Math.min(...xs) + Math.max(...xs)) / 2;
-      const cyg = (Math.min(...ys) + Math.max(...ys)) / 2;
-      const spread = Math.max(
-        60,
-        Math.max(...xs) - Math.min(...xs),
-        Math.max(...ys) - Math.min(...ys)
-      );
-      setView((v) => {
-        const k =
-          zoom ??
-          Math.min(
-            2.2,
-            Math.max(v.k, Math.min(size.w, size.h) / (spread + 260))
-          );
-        return {
-          x: -cxg * k,
-          y: -cyg * k + 10,
-          k,
-        };
-      });
-    },
-    [size.w, size.h]
-  );
-
-  // A query that resolves to one person is a find request: take the user there.
-  useEffect(() => {
-    if (matchedIds.length === 1) focusOn(matchedIds);
-  }, [matchedIds, focusOn]);
 
   const hoveredPerson = hovered ? peopleById.get(hovered) : undefined;
 
@@ -1191,9 +1015,6 @@ export function FamilyMapGraph({
                 // away from the centre so the badge lands on the outside of
                 // the ring where there is empty sky
                 const outward = mid.x * nx + mid.y * ny >= 0 ? 1 : -1;
-                const spot = badgePlacements.get(e.id);
-                const bx = spot?.x ?? mid.x + nx * lift * outward;
-                const by = spot?.y ?? mid.y + ny * lift * outward;
 
                 return (
                   <g key={e.id}>
@@ -1201,7 +1022,7 @@ export function FamilyMapGraph({
                       <ChainLink span={span} />
                     </g>
                     {e.marriedYear ? (
-                      <g transform={`translate(${bx} ${by})`}>
+                      <g transform={`translate(${mid.x + nx * lift * outward} ${mid.y + ny * lift * outward})`}>
                         <rect
                           x={-19}
                           y={-8.5}
@@ -1339,21 +1160,10 @@ export function FamilyMapGraph({
                   opacity={hit ? 1 : 0.12}
                   style={{ cursor: onPersonClick ? "pointer" : "grab" }}
                   onPointerEnter={() => setHovered(n.id)}
-                  onPointerLeave={(e) => {
-                    // a touch produces a leave immediately after the tap; keep
-                    // the label until something else is tapped or the canvas
-                    // itself is touched
-                    if (e.pointerType === "touch") return;
-                    setHovered((h) => (h === n.id ? null : h));
-                  }}
+                  onPointerLeave={() => setHovered((h) => (h === n.id ? null : h))}
                   onFocus={() => setHovered(n.id)}
                   onBlur={() => setHovered((h) => (h === n.id ? null : h))}
-                  onClick={() => {
-                    // on a phone there is no hover, so a tap must reveal the
-                    // name as well as opening the profile
-                    setHovered(n.id);
-                    onPersonClick?.(n.id);
-                  }}
+                  onClick={() => onPersonClick?.(n.id)}
                   tabIndex={0}
                   role={onPersonClick ? "button" : undefined}
                   aria-label={`${n.person.fullName}${n.person.nickname ? `, “${n.person.nickname}”` : ""}${deceased ? ", in memoriam" : ""}`}
@@ -1459,73 +1269,19 @@ export function FamilyMapGraph({
       )}
 
       {/* search */}
-      <div className="absolute left-3 top-3 flex items-center gap-1.5">
-        <button
-          type="button"
-          onClick={() => setFindOpen((o) => !o)}
-          aria-label={findOpen ? "Close search" : "Find a member"}
-          aria-expanded={findOpen}
-          className="grid h-[34px] w-[34px] shrink-0 place-items-center overflow-hidden rounded-full border border-white/15 bg-white/5 text-[#e4e4e7] hover:bg-white/10"
-        >
-          {/* The icon is a ligature in the Material Symbols font. If that font
-              is blocked or slow, the span would otherwise render the word
-              "search" and blow the pill out to 120px wide, so the glyph area is
-              clipped to the button and a plain-text fallback sits underneath. */}
-          <span
-            aria-hidden
-            className="material-symbols-outlined block max-h-[17px] max-w-[17px] overflow-hidden text-[17px] leading-[17px]"
-          >
-            {findOpen ? "close" : "search"}
-          </span>
-        </button>
-        {findOpen && (
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Find a member…"
-            aria-label="Find a member"
-            autoFocus
-            className="min-w-0 flex-1 rounded-full border border-white/15 bg-white/5 py-1.5 pl-3 pr-3 text-[12px] text-[#e4e4e7] placeholder:text-white/35 focus:border-[#4ea8de] focus:outline-none"
-            style={{ width: "min(11rem, 40vw)" }}
-          />
-        )}
+      <div className="absolute left-3 top-3">
+        <span className="material-symbols-outlined pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[15px] text-[#7d7d86]">
+          search
+        </span>
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Find a member…"
+          aria-label="Find a member"
+          className="w-44 rounded-full border border-white/15 bg-white/5 py-1.5 pl-8 pr-3 text-[12px] text-[#e4e4e7] placeholder:text-white/35 focus:border-[#4ea8de] focus:outline-none"
+        />
       </div>
-
-      {/* what the find box found — name + generation, tap to travel */}
-      {query.trim() && (
-        <div className="absolute left-3 top-14 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-1.5">
-          <span className="rounded-full bg-white/5 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#9a9aa2]">
-            {matchedIds.length === 0
-              ? "No match"
-              : `${matchedIds.length} ${matchedIds.length === 1 ? "match" : "matches"}`}
-          </span>
-          {matchedIds.slice(0, 4).map((id) => {
-            const p = peopleById.get(id);
-            const n = byId.get(id);
-            if (!p) return null;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => focusOn([id])}
-                className="max-w-[10.5rem] truncate rounded-full border border-white/20 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-[#e4e4e7] hover:border-[#f5b041]"
-                title={p.fullName}
-              >
-                {p.fullName.split(" ")[0]}
-                <span className="ml-1 font-normal text-[#7d7d86]">
-                  G{n?.gen ?? 0}
-                </span>
-              </button>
-            );
-          })}
-          {matchedIds.length > 4 && (
-            <span className="text-[10px] text-[#7d7d86]">
-              +{matchedIds.length - 4} more
-            </span>
-          )}
-        </div>
-      )}
 
       {/* zoom controls — stacked clear of the search field on narrow screens */}
       <div className="absolute right-3 top-3 flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-1.5 py-1 shadow-xs backdrop-blur">
@@ -1547,11 +1303,7 @@ export function FamilyMapGraph({
         </button>
         <button
           type="button"
-          onClick={() => {
-            setQuery("");
-            setFindOpen(false);
-            setFitKey((k) => k + 1);
-          }}
+          onClick={() => setFitKey((k) => k + 1)}
           className="rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#e4e4e7] hover:bg-white/10"
         >
           Fit
