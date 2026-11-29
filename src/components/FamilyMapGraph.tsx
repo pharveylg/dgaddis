@@ -9,30 +9,34 @@ import {
 } from "@/lib/family";
 
 /**
- * Family Map — the clan as a radial network graph.
+ * Family Map — the clan as a constellation of households.
  *
  * Two link kinds, and they always mean different things (identical language to
  * the Chart):
  *
- *  · BLOOD (bright crimson, the only saturated line on the canvas): descends
- *    from a couple's union midpoint and terminates on each biological child's
+ *  · BLOOD (crimson, the only saturated line on the canvas): descends from a
+ *    couple's union midpoint and terminates on each biological child's
  *    medallion. It starts at the union — not at one parent's medallion — so the
  *    line never appears to come out of a spouse.
- *  · SPOUSE (muted gold, drawn as an interlocking CHAIN): joins the two
- *    partners and stops there. It never descends to children.
+ *  · SPOUSE (blue, a glowing bar): joins the two partners and stops there. It
+ *    never descends to children.
  *
- * LAYOUT is a radial tidy tree: each couple owns an angular wedge and its
- * descendants live inside that wedge, splitting it by subtree weight. That is
- * what keeps descent lines from crossing — a force simulation and an
- * even-angle fan both produced lines straight across the middle.
+ * LAYOUT is a tidy tree folded into a constellation. Each couple is a unit;
+ * a unit's children stack in a row beneath it, and that whole block is what
+ * gets positioned. A cluster (a couple plus everything under it) is placed
+ * once, as a rectangle — beside its brothers when there is width for it,
+ * otherwise stacked below them. Nothing sits on a shared ring, so a household
+ * with nine descendants can spread wide while a household with one stays
+ * narrow.
  *
- * GENERATION RINGS are enforced, so generation is POSITION rather than
- * something you infer from size or colour. The ring system is elliptical so a
- * tall phone canvas is used instead of wasted.
+ * HOUSEHOLD SPHERES are the map's headline: a dim glowing circle is drawn
+ * around every couple and everything descending from them. Colour comes from
+ * the BLOODLINE the household belongs to — an in-law wears their partner's ring
+ * colour, so a couple's rings always match and a branch reads as one family.
  *
- * Nodes are avatars only: no names, no dates, no occupations. The single piece
- * of text on the canvas is the marriage year, in a badge beside the chain.
- * A name appears on hover (and on focus), in one small corner label.
+ * Nodes are avatars plus a first name. Nothing else — no dates, occupations or
+ * badges except the marriage year beside each spouse bar. Full details on
+ * hover (and on focus), in one small corner label.
  */
 
 interface FamilyMapGraphProps {
@@ -61,30 +65,66 @@ interface GEdge {
 // is the ONLY saturated red on screen, and spouse links are the ONLY blue.
 // Everything else (rings, labels, grid) is deliberately near-invisible so the
 // two link kinds read without a legend.
-const CANVAS_BG = "#18181b";
-const CANVAS_EDGE = "#111113";
-const GRID_LINE = "#26262a";
-const BLOOD = "#e04f4f"; // biological descent
-const SPOUSE = "#4ea8de"; // marriage — the chain links
-const RING_STROKE = "#2c2c31";
-const RING_LABEL = "#5a5a63";
-const INK = "#e4e4e7"; // node label / hover ink
-const INK_DIM = "#8b8b94";
+const CANVAS_BG = "#1c1c1c";
+const GRID_LINE = "#2b2b2b";
+const BLOOD = "#f2695f"; // biological descent
+const SPOUSE = "#5fa8f5"; // marriage — the glowing bar between partners
+const INK = "#efe6d6"; // names
+const INK_DIM = "#a89f92";
+const DUST_GOLD = "#c9a227";
+const DUST_BLUE = "#5b7fa8";
 
-// generation accents, used for the node ring stroke
-const GEN_ACCENT = ["#f5b041", "#f5b041", "#8b5cf6", "#8b5cf6", "#60a5fa", "#60a5fa"];
+/**
+ * Household accents, indexed by BLOODLINE — not by generation.
+ *
+ * A family of ten in-laws would otherwise wear ten different ring colours and
+ * read as ten unrelated families. Rings inherit: your spouse's bloodline
+ * decides your ring, so the two people inside a sphere always match.
+ */
+const BLOODLINE_ACCENT = ["#f5b041", "#8b5cf6", "#4ade80", "#f472b6", "#2dd4bf"];
+/** anyone born outside the clan — the ring says "married in" at a glance */
+const IN_LAW_ACCENT = "#5fa8f5";
+/** every ring colour in index order; the in-law blue always sits last */
+const ACCENTS = [...BLOODLINE_ACCENT, IN_LAW_ACCENT];
+const accentIndex = (idx: number) =>
+  idx < 0 ? ACCENTS.length - 1 : idx % BLOODLINE_ACCENT.length;
+const accentColour = (idx: number) => ACCENTS[accentIndex(idx)];
+const accentGlow = (idx: number) => `a${accentIndex(idx)}`;
 
-/** Ring radius per generation. */
-const RING_RADIUS = [0, 165, 320, 465, 600, 725];
-/** Node radius per generation. */
-const NODE_RADIUS = [40, 34, 30, 26, 23, 21];
-/** Clear gap between two partners' medallions, holding the chain glyph. */
-const CHAIN_GAP = 30;
+/**
+ * Faint dust motes, in fractions of the canvas, so they stay put through pans
+ * and zooms. Seeded once at module load: a Math.random field would jitter on
+ * every render.
+ */
+const DUST = (() => {
+  let seed = 20261127;
+  const rnd = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+  return Array.from({ length: 46 }, () => ({
+    x: rnd(),
+    y: rnd(),
+    r: 0.6 + rnd() * 1.5,
+    o: 0.12 + rnd() * 0.4,
+    blue: rnd() > 0.78,
+  }));
+})();
+
+/** Node radius per generation — founders read biggest. */
+const NODE_RADIUS = [42, 35, 30, 26, 23, 21];
+/** Clear gap between two partners, holding the marriage bar. */
+const COUPLE_GAP = 58; /** must clear the 38px year pill drawn on the bar */
+/** Horizontal space between two sibling medallions. */
+const SIB_GAP = 70; /** wide enough that two neighbouring household spheres clear each other */
 /** Minimum surface-to-surface clearance between any two medallions. */
 const NODE_PAD = 7;
+/** Vertical space between one row of a cluster and the next. */
+const ROW_GAP = 38;
+/** the marriage-year pill, drawn at a fixed size in graph units */
+const BADGE_W = 38;
+const BADGE_H = 17;
 
-const ringRadiusOf = (gen: number) =>
-  RING_RADIUS[Math.min(gen, RING_RADIUS.length - 1)];
 /**
  * Node scale, set once per layout from the measured canvas.
  *
@@ -98,22 +138,9 @@ let nodeScale = 1;
 const nodeRadiusOf = (gen: number) =>
   NODE_RADIUS[Math.min(gen, NODE_RADIUS.length - 1)] * nodeScale;
 
-/**
- * Angular gap between the two partners of a couple, derived from the chord that
- * has to clear both medallions plus the chain glyph. A fixed angle fails at
- * small radius (collapses to a few pixels) and at large radius (leaves a gap
- * too wide to read as a pair).
- */
-const coupleAngle = (radius: number, rA: number, rB: number) =>
-  Math.min(Math.PI * 0.42, (rA + rB + CHAIN_GAP) / Math.max(1, radius));
-
 /** first name only — what the reference map labels a node with */
 const firstWord = (full: string) =>
   full.replace(/\b(Jr|Sr|III|IV|MD|PhD)\.?\b/g, "").trim().split(/\s+/)[0] ?? "";
-
-/** which glow filter a generation uses */
-const glowKey = (gen: number) =>
-  gen <= 1 ? "yellow" : gen <= 3 ? "violet" : "blue";
 
 const initialsOf = (full: string) =>
   full
@@ -156,79 +183,6 @@ function angleFrom(
   );
 }
 
-/**
- * Route one blood line from a couple's union midpoint down to a child's
- * medallion.
- *
- * A straight chord from the couple to the child is only honest when the child
- * sits directly below its parents — the wedge layout guarantees that for
- * uncluttered clans. As soon as a ring is crowded the child is offset, and a
- * chord then cuts across the middle of the canvas and looks like it belongs to
- * some other branch. So the line is drawn as an elbow instead:
- *
- *   couple midpoint → radial spur out to the gap below the parents' ring →
- *   ARC along that gap to the child's angle → radial drop onto the child.
- *
- * The arc radius is the empty annulus between the parents' ring and the
- * child's ring, which is dead space in a ring layout, so the horizontal leg
- * never crosses a medallion.  When parent and child share an angle the arc is
- * degenerate and the whole path is a single clean radial line.
- */
-function bloodPath(
-  from: { x: number; y: number },
-  fromRing: number,
-  fromAngle: number,
-  to: { x: number; y: number },
-  toRing: number,
-  toAngle: number,
-  toR: number,
-  cx: number,
-  cy: number,
-  aspect: { x: number; y: number }
-): string {
-  const straight = Math.hypot(to.x - from.x, to.y - from.y);
-  const gapRing = Math.max(fromRing, toRing - 1);
-  const gapInner = ringRadiusOf(gapRing) + nodeRadiusOf(gapRing) + 6;
-  const gapOuter = ringRadiusOf(Math.min(gapRing + 1, toRing)) - 4;
-  const corridor = (gapInner + gapOuter) / 2;
-  const dropOff = Math.abs(toAngle - fromAngle);
-
-  // short, nearly-radial descents read better as a line than as an elbow
-  if (gapOuter <= gapInner + 6 || straight < 70 || dropOff < 0.06) {
-    const dx = to.x - from.x;
-    const dy = to.y - from.y;
-    const len = Math.hypot(dx, dy) || 1;
-    const ex = to.x - (dx / len) * (toR + 1.5);
-    const ey = to.y - (dy / len) * (toR + 1.5);
-    return `M${from.x.toFixed(1)} ${from.y.toFixed(1)}L${ex.toFixed(1)} ${ey.toFixed(1)}`;
-  }
-
-  const pt = (angle: number, radius: number) => ({
-    x: cx + Math.cos(angle) * radius * aspect.x,
-    y: cy + Math.sin(angle) * radius * aspect.y,
-  });
-  const p1 = pt(fromAngle, corridor);
-  const p2 = pt(toAngle, corridor);
-  // sweep the short way around the corridor
-  let delta = toAngle - fromAngle;
-  while (delta > Math.PI) delta -= Math.PI * 2;
-  while (delta < -Math.PI) delta += Math.PI * 2;
-  const sweep = delta > 0 ? 1 : 0;
-
-  const endIn = pt(toAngle, ringRadiusOf(toRing) - toR - 2);
-  const ex = toAngle === fromAngle ? to.x : endIn.x;
-  const ey = toAngle === fromAngle ? to.y - toR - 1.5 : endIn.y;
-
-  const f = (n: number) => n.toFixed(1);
-  return [
-    `M${f(from.x)} ${f(from.y)}`,
-    `L${f(p1.x)} ${f(p1.y)}`,
-    `A${f(corridor * aspect.x)} ${f(corridor * aspect.y)} 0 0 ${sweep} ${f(
-      p2.x
-    )} ${f(p2.y)}`,
-    `L${f(ex)} ${f(ey)}`,
-  ].join('');
-}
 
 /**
  * Mourning ribbon drawn as SVG primitives with explicit units.
@@ -275,20 +229,19 @@ export function FamilyMapGraph({
 
   const [size, setSize] = useState({ w: 800, h: 560 });
   const [view, setView] = useState({ x: 0, y: 0, k: 1 });
-  const [shape, setShape] = useState({ x: 1, y: 1 });
   const [hovered, setHovered] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [fitKey, setFitKey] = useState(0);
 
   const posRef = useRef(new Map<string, { x: number; y: number }>());
-  /** angle of each medallion around the centre — used to route blood lines */
-  const angleRef = useRef(new Map<string, number>());
-  /** generation index of each medallion — used to route blood lines */
+  /** generation index of each medallion */
   const ringRef = useRef(new Map<string, number>());
-  /** mid angle of each union's wedge — used to route blood lines */
-  const midAngleRef = useRef(new Map<string, number>());
-  /** outermost medallion radius per ring — the ellipse each ring is drawn on */
-  const ringMaxRef = useRef(new Map<number, number>());
+  /** who is in each couple, in seat order — the sphere and the bar use this */
+  const unionMembersRef = useRef(new Map<string, string[]>());
+  /** the drawn extent of the map, halos and labels included */
+  const contentBoxRef = useRef({ x0: 0, x1: 0, y0: 0, y1: 0 });
+  /** one entry per household: its union, its bloodline, its people */
+  const clustersRef = useRef<Array<{ unionId: string; accent: number; ids: string[] }>>([]);
   const dragRef = useRef({ id: null as string | null, panning: false, lx: 0, ly: 0 });
 
   // ── derive: people, unions, generations, married-in ──────────────────────
@@ -432,290 +385,485 @@ export function FamilyMapGraph({
     return groups;
   }, [tree.unions, byId]);
 
+  // ── household colours ────────────────────────────────────────────────────
+  //
+  // A ring shows the bloodline you were BORN into. A founding child's whole
+  // line keeps that branch colour; anyone who married in wears the in-law
+  // blue. So the two people inside a marriage never match by accident, and a
+  // couple's mixed rings state exactly who brought the line.
+  const accentOf = useMemo(() => {
+    const out = new Map<string, number>();
+    const seen = new Set<string>();
+    const kids = new Set<string>();
+    for (const u of tree.unions) for (const c of u.childrenIds) kids.add(c);
+
+    // The founders are gold. Each of their children FOUNDS A BRANCH, and every
+    // descendant of that child — blood and in-law alike — wears the branch
+    // colour. That is what makes a household read as one family and lets two
+    // neighbouring households differ, which a single inherited bloodline could
+    // never do: every descendant would have come out the same colour.
+    const queue: Array<{ id: string; idx: number }> = [];
+    if (rootUnion) {
+      queue.push({ id: rootUnion.personAId, idx: 0 });
+      if (rootUnion.personBId) queue.push({ id: rootUnion.personBId, idx: 1 });
+    }
+    const rootKids = rootUnion
+      ? sortChildIdsByBirthYear(rootUnion.childrenIds, new Map(tree.people.map((p) => [p.id, p])))
+      : [];
+    rootKids.forEach((cid, i) => queue.push({ id: cid, idx: i + 1 }));
+
+    while (queue.length) {
+      const { id, idx } = queue.shift()!;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.set(id, idx);
+      const u = tree.unions.find((x) => x.personAId === id || x.personBId === id);
+      if (!u) continue;
+      const born = [u.personAId, u.personBId].find((x) => x && kids.has(x)) ?? u.personAId;
+      if (born !== id) continue; // only the blood partner walks the line down
+      for (const c of u.childrenIds) queue.push({ id: c, idx });
+    }
+    // everyone still unclaimed married in: their own colour, not the clan's
+    for (const p of tree.people) if (!out.has(p.id)) out.set(p.id, -1);
+    return out;
+  }, [tree, rootUnion]);
+
   // ── layout ───────────────────────────────────────────────────────────────
   //
-  // The map is a radial tidy tree drawn on ellipses that match the canvas, so
-  // a phone gets a tall map and a desktop a wide one instead of a circle
-  // marooned in the middle of a rectangle.
+  // A tidy tree folded into a constellation — not a ring chart.
   //
-  // What made this need a rewrite at real clan size (the user's own is ~45
-  // people; the stress build is 75) was not the tree walk, it was the two
-  // things that go wrong once a ring is busy:
+  // Every couple is a UNIT: the pair sits side by side with the marriage bar
+  // between them, the unit's children sit in a row underneath, and a child who
+  // is married carries its own unit (that child + spouse + their children) as
+  // one block. Blocks are laid out bottom-up as rectangles, then a cluster is
+  // placed once: beside its brothers when the sky is wide enough, otherwise
+  // stacked under them. Because nothing has to share a circle, a branch of nine
+  // can spread wide while a branch of one stays narrow, which is the whole
+  // reason the old ring layout needed five fixed radii to hold the clan.
   //
-  //  · SPACING. Giving each family a fixed angular slice means a couple that
-  //    sits at a funny angle on the ellipse takes up far more arc than its
-  //    neighbours, which is what left nodes touching and lines long.
-  //    Instead every family is measured in ARC LENGTH (pixels along that ring
-  //    on that canvas), handed the pixels it needs, and only then converted
-  //    back to an angle. Uniform on phones, uniform on desktop.
-  //
-  //  · ROUTING. A straight chord from the couple's midpoint to each child cuts
-  //    across neighbouring rings wherever the child is offset. Every family's
-  //    descent is instead drawn as a spine: out from the union midpoint into
-  //    the empty annulus under their ring, then one elbow per child along that
-  //    annulus onto the child's radial. The annulus is dead space in a ring
-  //    layout, so those legs never cross a medallion.
-  //
+  // The sphere around a couple is fitted to that block at the end, so it
+  // encloses the pair AND their descendants — the reference's cue that a
+  // household is one thing.
   const layout = useCallback(
     (cx: number, cy: number, aspect: { x: number; y: number }) => {
+      void aspect;
       const pos = new Map<string, { x: number; y: number }>();
-      // Recorded at seat time, per PERSON. Deriving it later from a union's
-      // wedge missed everyone who never married, which silently sent every one
-      // of their ticks out to angle 0 and fanned the whole canvas.
-      const angleOf = new Map<string, number>();
-      const midAngleOf = new Map<string, number>();
       const ringOf = new Map<string, number>();
+      const unionOfChild = new Map<string, string>();
+      const membersOfUnion = new Map<string, string[]>();
 
-      nodeScale = Math.max(0.46, Math.min(1, size.w / 900));
+      nodeScale = Math.max(0.46, Math.min(1, size.w / 940));
+      /** the width the tree is allowed to spread to before it wraps a row */
+      const SKY_W = Math.max(300, (size.w - 110) / nodeScale);
 
-      const a0x = Math.max(0.05, aspect.x);
-      const a0y = Math.max(0.05, aspect.y);
-
-      const polar = (angle: number, radius: number, r: number) => ({
-        x: cx + Math.cos(angle) * (radius + r) * a0x,
-        y: cy + Math.sin(angle) * (radius + r) * a0y,
-      });
-
-      interface Unit {
-        union: TreeUnion | null;
-        persons: string[];
-        children: Unit[];
-      }
+      const unitsOf = (pid: string) =>
+        tree.unions.filter((u) => u.personAId === pid || u.personBId === pid);
 
       const seen = new Set<string>();
-      const unionFor = (cid: string) =>
-        tree.unions.find((u) => u.personAId === cid) ||
-        tree.unions.find((u) => u.personBId === cid) ||
-        null;
+      /** every household in the clan, biggest first — each gets a sphere */
+      const households: Array<{ unionId: string; accent: number; ids: string[] }> = [];
+      const unionFor = (pid: string) =>
+        unitsOf(pid).find((u) => {
+          const other = u.personAId === pid ? u.personBId : u.personAId;
+          if (!other) return true;
+          // the couple the person is a MEMBER of: they married into it
+          return !seen.has(u.id);
+        }) ?? null;
 
-      const build = (union: TreeUnion | null, single?: string): Unit => {
-        if (!union)
-          return { union: null, persons: single ? [single] : [], children: [] };
-        if (seen.has(union.id))
-          return { union, persons: [], children: [] };
+      interface Block {
+        w: number;
+        h: number;
+        /** write absolute positions for every person in this subtree */
+        place: (x: number, y: number) => void;
+        /** every medallion, so the sphere can be fitted to them */
+        nodes: Array<{ id: string; gen: number }>;
+        unionId: string | null;
+        accent: number;
+      }
+
+      const build = (union: TreeUnion, gen: number, skyW: number): Block => {
+        if (seen.has(union.id)) {
+          return { w: 0, h: 0, place: () => {}, nodes: [], unionId: null, accent: 0 };
+        }
         seen.add(union.id);
+
+        const r = nodeRadiusOf(gen);
+        const rChild = nodeRadiusOf(gen + 1);
         const persons = [union.personAId, union.personBId].filter(
           (id): id is string => Boolean(id) && peopleById.has(id)
         );
-        const children = sortChildIdsByBirthYear(union.childrenIds, peopleById)
-          .filter((cid) => peopleById.has(cid))
-          .map((cid) => build(unionFor(cid), cid));
-        // a couple with no partnered child still owns its own medallions
-        if (!children.length && union.childrenIds.length) {
-          for (const cid of union.childrenIds) {
-            if (!peopleById.has(cid) || persons.includes(cid)) continue;
-            children.push({ union: null, persons: [cid], children: [] });
-          }
-        }
-        return { union, persons, children };
-      };
+        const accent = accentOf.get(persons[0]) ?? 0;
 
-      const root = rootUnion ? build(rootUnion) : null;
+        // the pair's own row: two medallions with COUPLE_GAP of clear sky
+        // between their edges (a centre distance would have them touching)
+        const coupleW = persons.length === 2 ? 2 * r + COUPLE_GAP : r * 2;
 
-      // ── how much arc, in pixels, a family genuinely needs ────────────────
-      const needKey = (unit: Unit) =>
-        unit.union?.id ?? unit.persons[0] ?? "stray";
-
-      const leafMemo = new Map<string, number>();
-      const leafCount = (unit: Unit): number => {
-        const key = needKey(unit);
-        const cached = leafMemo.get(key);
-        if (cached !== undefined) return cached;
-        const value = unit.children.length
-          ? unit.children.reduce((s, c) => s + leafCount(c), 0)
-          : 1;
-        leafMemo.set(key, value);
-        return value;
-      };
-
-      const needOf = (unit: Unit, gen: number, memo: Map<string, number>): number => {
-        const key = needKey(unit);
-        const cached = memo.get(key);
-        if (cached !== undefined) return cached;
-        const r = nodeRadiusOf(gen);
-        // two medallions + the chain glyph between them, plus clearance
-        const own = gen === 0 ? 0 : 2 * r + CHAIN_GAP + NODE_PAD + 6;
-        const value: number = unit.children.length
-          ? Math.max(
-              own,
-              unit.children.reduce((s, c) => s + needOf(c, gen + 1, memo), 0)
-            )
-          : own;
-        memo.set(key, value);
-        return value;
-      };
-
-      // ── tidy wedges, water-filled in arc length ──────────────────────────
-      const midAngleOfUnit = new Map<string, number>();
-
-      const placeWedges = (
-        unit: Unit,
-        gen: number,
-        a0: number,
-        a1: number,
-        memo: Map<string, number>
-      ) => {
-        const mid = (a0 + a1) / 2;
-
-        if (gen === 0) {
-          // the founders are the hub: a centred pair straddling the origin
-          const [p1, p2] = unit.persons;
-          const half = p2 ? (nodeRadiusOf(0) * 2 + CHAIN_GAP) / 2 : 0;
-          if (p1) {
-            pos.set(p1, { x: cx - half, y: cy });
-            angleOf.set(p1, Math.PI);
-            ringOf.set(p1, 0);
-          }
-          if (p2) {
-            pos.set(p2, { x: cx + half, y: cy });
-            angleOf.set(p2, 0);
-            ringOf.set(p2, 0);
-          }
-          if (unit.union) midAngleOfUnit.set(unit.union.id, -Math.PI / 2);
-        } else {
-          const R = ringRadiusOf(gen);
-          const r = nodeRadiusOf(gen);
-          // gap between partners, as an angle at this radius on this ellipse
-          const chord = Math.hypot(
-            Math.cos(mid) * (R + r) * a0x,
-            Math.sin(mid) * (R + r) * a0y
-          );
-          const wanted = (2 * r + CHAIN_GAP) / Math.max(1, chord);
-          const half = Math.min(wanted / 2, Math.max(0, (a1 - a0) / 2));
-
-          const seat = (id: string, angle: number) => {
-            pos.set(id, polar(angle, R, r));
-            angleOf.set(id, angle);
-            ringOf.set(id, gen);
-          };
-          if (unit.persons.length === 2) {
-            seat(unit.persons[0], mid - half);
-            seat(unit.persons[1], mid + half);
-          } else if (unit.persons.length === 1) {
-            seat(unit.persons[0], mid);
-          }
-          if (unit.union) midAngleOfUnit.set(unit.union.id, mid);
-        }
-
-        if (!unit.children.length) return;
-
-        // needOf() is measured in CANVAS UNITS (the width two medallions plus
-        // their chain glyph actually take) because that is the only honest unit
-        // for "does this family fit". The parent's budget is in RADIANS, so it
-        // has to be converted before the two can be compared — mixing them made
-        // every ring look thousands of times overfull and let sibling slices
-        // run backwards, which is what drew lines straight through the hub.
-        const avail = a1 - a0;
-        const childGen = gen + 1;
-        const radiusUnits =
-          (ringRadiusOf(childGen) + nodeRadiusOf(childGen)) *
-          ((a0x + a0y) / 2);
-        const mins = unit.children.map(
-          (c) => needOf(c, childGen, memo) / Math.max(1e-6, radiusUnits)
+        const kids = sortChildIdsByBirthYear(union.childrenIds, peopleById).filter((c) =>
+          peopleById.has(c)
         );
-        const sumMin = mins.reduce((s, m) => s + m, 0) || 1e-6;
 
-        // Every child is first guaranteed the room its own medallions occupy.
-        // If even that does not fit, the ring is overfull and everyone is
-        // scaled down pro rata (the relaxation pass then untangles the rest).
-        // Any leftover slack is shared by subtree size, so a branch with a
-        // dozen descendants gets more sky than a childless brother.
-        const weights = unit.children.map((c) => leafCount(c) + 1);
-        const sumW = weights.reduce((s, w) => s + w, 0) || 1;
-        const shares =
-          sumMin >= avail
-            ? mins.map((m) => (avail * m) / sumMin)
-            : mins.map(
-                (m, i) => m + ((avail - sumMin) * weights[i]) / sumW
-              );
+        const blocks: Block[] = [];
+        const leaves: string[] = [];
+        for (const cid of kids) {
+          const cu = unionFor(cid);
+          if (cu) {
+            const b = build(cu, gen + 1, skyW);
+            if (b.nodes.length) {
+              unionOfChild.set(cid, cu.id);
+              blocks.push(b);
+              continue;
+            }
+          }
+          leaves.push(cid);
+        }
 
-        let cursor = a0;
-        unit.children.forEach((child, i) => {
-          placeWedges(child, gen + 1, cursor, cursor + shares[i], memo);
-          cursor += shares[i];
+        // a childless-by-marriage child still gets a medallion
+        const leafNodes = leaves.map((id) => ({ id, gen: gen + 1 }));
+
+        // ── how the children are arranged ────────────────────────────────
+        //
+        // Side by side is the truth of a generation, but it is also what made
+        // a five-branch clan render as a flat strip on a phone. When the row
+        // would be wider than the sky is wide, the children are packed into
+        // several rows instead — same birth order, row by row, so reading order
+        // survives. Desktop keeps one long row.
+
+        interface Cell {
+          w: number;
+          h: number;
+          node?: string;
+          block?: Block;
+        }
+        const order: Cell[] = ([
+          ...blocks.map((b): Cell => ({ w: b.w, h: b.h, block: b })),
+          ...leafNodes.map((n): Cell => ({ w: rChild * 2, h: rChild * 2, node: n.id })),
+        ] as Cell[]).sort((a, b) => {
+          const ka = a.node ?? a.block?.nodes[0]?.id ?? "";
+          const kb = b.node ?? b.block?.nodes[0]?.id ?? "";
+          return kids.indexOf(ka) - kids.indexOf(kb);
+        });
+
+        const oneRowW =
+          order.reduce((s2, it) => s2 + it.w, 0) + SIB_GAP * Math.max(0, order.length - 1);
+
+        // greedy row breaking, in birth order
+        const packed: Cell[][] = [];
+        if (oneRowW <= skyW || order.length <= 1) {
+          if (order.length) packed.push(order);
+        } else {
+          let cur: Cell[] = [];
+          let curW = 0;
+          for (const it of order) {
+            const add = cur.length ? SIB_GAP : 0;
+            if (cur.length && curW + add + it.w > skyW) {
+              packed.push(cur);
+              cur = [];
+              curW = 0;
+            }
+            cur.push(it);
+            curW += (cur.length > 1 ? SIB_GAP : 0) + it.w;
+          }
+          if (cur.length) packed.push(cur);
+        }
+
+        const rowWidths = packed.map(
+          (row) => row.reduce((s2, it) => s2 + it.w, 0) + SIB_GAP * Math.max(0, row.length - 1)
+        );
+        const rowHeights = packed.map((row) => row.reduce((m, it) => Math.max(m, it.h), 0));
+
+        const itemsW = rowWidths.length ? Math.max(...rowWidths) : 0;
+        const itemsH =
+          rowHeights.reduce((a, b) => a + b, 0) +
+          ROW_GAP * Math.max(0, rowHeights.length - 1);
+        const w = Math.max(coupleW, itemsW);
+        const h = 2 * r + (packed.length ? ROW_GAP + itemsH : 0);
+
+        const nodes = [...persons.map((id) => ({ id, gen })), ...leafNodes];
+        for (const b of blocks) nodes.push(...b.nodes);
+
+        const place = (x: number, y: number) => {
+          const centreY = y + r; // top of the block is the pair's medallion top
+          const firstX = x + (w - coupleW) / 2;
+          if (persons.length === 2) {
+            pos.set(persons[0], { x: firstX + r, y: centreY });
+            pos.set(persons[1], { x: firstX + r + COUPLE_GAP + 2 * r, y: centreY });
+          } else if (persons.length === 1) {
+            pos.set(persons[0], { x: x + w / 2, y: centreY });
+          }
+          for (const id of persons) ringOf.set(id, gen);
+          membersOfUnion.set(union.id, persons);
+
+          if (!packed.length) return;
+
+          let rowTop = y + 2 * r + ROW_GAP;
+          packed.forEach((row, ri) => {
+            const rh = rowHeights[ri];
+            const rw = rowWidths[ri];
+            let cursor = x + (w - rw) / 2;
+            for (const it of row) {
+              if (it.block) {
+                it.block.place(cursor + (it.w - it.block.w) / 2, rowTop + (rh - it.h) / 2);
+              } else if (it.node) {
+                pos.set(it.node, { x: cursor + it.w / 2, y: rowTop + rh / 2 });
+                ringOf.set(it.node, gen + 1);
+              }
+              cursor += it.w + SIB_GAP;
+            }
+            rowTop += rh + ROW_GAP;
+          });
+        };
+
+        return { w, h, place, nodes, unionId: union.id, accent };
+      };
+
+      interface Cluster {
+        w: number;
+        h: number;
+        place: (x: number, y: number) => void;
+        nodes: Array<{ id: string; gen: number }>;
+        unionId: string;
+        accent: number;
+      }
+
+      /** build the tree at a given width budget and place every cluster */
+      const runAt = (sky: number) => {
+        seen.clear();
+        households.length = 0;
+        unionOfChild.clear();
+        membersOfUnion.clear();
+        pos.clear();
+        ringOf.clear();
+
+        const clusters: Cluster[] = [];
+        if (rootUnion) {
+          const rootBlock = build(rootUnion, 0, sky);
+          clusters.push({
+            w: rootBlock.w,
+            h: rootBlock.h,
+            place: (x, y) => rootBlock.place(x, y),
+            nodes: rootBlock.nodes,
+            unionId: rootBlock.unionId ?? rootUnion.id,
+            accent: rootBlock.accent,
+          });
+        }
+
+        // anyone the traversal missed gets their own single cluster
+        const placed = new Set<string>();
+        for (const c of clusters) for (const n of c.nodes) placed.add(n.id);
+        for (const p of tree.people) {
+          if (placed.has(p.id) || !byId.has(p.id)) continue;
+          const r = byId.get(p.id)!.r;
+          clusters.push({
+            w: r * 2,
+            h: r * 2,
+            place: (x, y) => {
+              pos.set(p.id, { x: x + r, y: y + r });
+              ringOf.set(p.id, 1);
+            },
+            nodes: [{ id: p.id, gen: 1 }],
+            unionId: `solo-${p.id}`,
+            accent: accentOf.get(p.id) ?? 0,
+          });
+        }
+
+        const CLUSTER_GAP_X = 90;
+        const CLUSTER_GAP_Y = 110;
+        const widest = clusters.reduce((m, c) => Math.max(m, c.w), 1);
+        const totalW =
+          clusters.reduce((s2, c) => s2 + c.w, 0) + CLUSTER_GAP_X * (clusters.length - 1);
+        const totalH = clusters.reduce((s2, c) => s2 + c.h, 0);
+        const ratio = size.w / Math.max(1, size.h);
+        const rowWidth = Math.max(
+          widest,
+          Math.sqrt(totalW * totalH * Math.max(0.4, Math.min(2.6, ratio)))
+        );
+
+        const rows: Cluster[][] = [];
+        let row: Cluster[] = [];
+        let rowW = 0;
+        for (const c of clusters) {
+          const add = row.length ? CLUSTER_GAP_X : 0;
+          if (row.length && rowW + add + c.w > rowWidth) {
+            rows.push(row);
+            row = [];
+            rowW = 0;
+          }
+          row.push(c);
+          rowW += (row.length > 1 ? CLUSTER_GAP_X : 0) + c.w;
+        }
+        if (row.length) rows.push(row);
+
+        const rowHs = rows.map((r2) => r2.reduce((m, c) => Math.max(m, c.h), 0));
+        const sheetH =
+          rowHs.reduce((a, b) => a + b, 0) + CLUSTER_GAP_Y * Math.max(0, rows.length - 1);
+
+        let y = cy - sheetH / 2;
+        rows.forEach((r2, ri) => {
+          const rw =
+            r2.reduce((s2, c) => s2 + c.w, 0) + CLUSTER_GAP_X * Math.max(0, r2.length - 1);
+          let x = cx - rw / 2;
+          for (const c of r2) {
+            c.place(x, y + (rowHs[ri] - c.h) / 2);
+            x += c.w + CLUSTER_GAP_X;
+          }
+          y += rowHs[ri] + CLUSTER_GAP_Y;
         });
       };
 
-      if (root) {
-        placeWedges(root, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2, new Map());
-      }
-
-      // ── relaxation: nothing may touch ────────────────────────────────────
-      // Arc-length budgeting should already prevent this, but a fallback push
-      // is cheaper than a wall of overlapping medallions if it ever slips.
-      const list = nodes.filter((n) => pos.has(n.id));
-      for (let iter = 0; iter < 60; iter++) {
-        let moved = false;
-        for (let i = 0; i < list.length; i++) {
-          for (let j = i + 1; j < list.length; j++) {
-            const a = list[i];
-            const b = list[j];
-            const pa = pos.get(a.id)!;
-            const pb = pos.get(b.id)!;
-            let dx = pb.x - pa.x;
-            let dy = pb.y - pa.y;
-            let d = Math.hypot(dx, dy);
-            const min = a.r + b.r + NODE_PAD;
-            if (d >= min) continue;
-            moved = true;
-            if (d < 0.001) {
-              dx = Math.cos(i);
-              dy = Math.sin(i);
-              d = 1;
-            }
-            const push = (min - d) / 2 + 0.4;
-            const ux = dx / d;
-            const uy = dy / d;
-            pa.x -= ux * push;
-            pa.y -= uy * push;
-            pb.x += ux * push;
-            pb.y += uy * push;
-          }
+      /**
+       * The true extent of the drawing.
+       *
+       * Medallions alone are not the picture: every node carries a name below
+       * it, every couple a year badge above it, and every household a halo
+       * wider than its medallions. Fitting to medallions only is what let the
+       * founder halo and the outer names fall off the top and bottom edges.
+       */
+      const contentBox = () => {
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+        const bump = (x: number, y: number) => {
+          x0 = Math.min(x0, x); x1 = Math.max(x1, x);
+          y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+        };
+        for (const n of nodes) {
+          const q = pos.get(n.id);
+          if (!q) continue;
+          const halfLabel =
+            (firstWord(n.person.fullName).length * 8.4 * Math.max(0.82, nodeScale)) / 2;
+          // Clearances are the ones the drawing actually uses: the name hangs
+          // ~15px below the medallion and is ~18px tall. The year pill rides
+          // the marriage bar, so it sits inside the couple's own row and needs
+          // no headroom.
+          bump(q.x - Math.max(n.r, halfLabel) - 4, q.y - n.r - 6);
+          bump(q.x + Math.max(n.r, halfLabel) + 4, q.y + n.r + 33);
         }
-        for (const n of list) {
-          if (n.gen === 0) continue; // founders sit at the hub, not on a ring
-          const p = pos.get(n.id)!;
-          const ang = Math.atan2(
-            (p.y - cy) / a0y,
-            (p.x - cx) / a0x
-          );
-          const seated = polar(ang, ringRadiusOf(n.gen), n.r);
-          p.x = seated.x;
-          p.y = seated.y;
+        for (const ids of membersOfUnion.values()) {
+          const pts = ids.map((id) => pos.get(id)).filter(Boolean) as Array<{ x: number; y: number }>;
+          if (pts.length < 2) continue;
+          const xs = pts.map((q) => q.x);
+          const ys = pts.map((q) => q.y);
+          const r = byId.get(ids[0])?.r ?? 30;
+          const rad = (Math.max(...xs) - Math.min(...xs)) / 2 + r * 1.75 + 6;
+          bump((Math.min(...xs) + Math.max(...xs)) / 2 - rad, (Math.min(...ys) + Math.max(...ys)) / 2 - rad);
+          bump((Math.min(...xs) + Math.max(...xs)) / 2 + rad, (Math.min(...ys) + Math.max(...ys)) / 2 + rad);
+        }
+        return { x0, x1, y0, y1 };
+      };
+
+      // The install banner floats over the bottom of the canvas on narrow
+      // screens, and the search/zoom pills over the top on all of them. Fit to
+      // what is actually visible, not to the raw rectangle.
+      const topInset = 64;
+      const bottomInset = size.w < 520 ? 168 : 34;
+
+      /** how big the finished map can be drawn in this canvas */
+      const fitZoom = () => {
+        const c = contentBox();
+        const w = Math.max(1, c.x1 - c.x0);
+        const h = Math.max(1, c.y1 - c.y0);
+        return Math.min((size.w - 40) / w, (size.h - topInset - bottomInset) / h);
+      };
+
+      // ── choose the packing that lets the map be drawn BIGGEST ───────────
+      //
+      // Fitting a wide sheet into a narrow canvas shrinks everything to fit
+      // the width: a five-branch clan on a phone came out at 0.35x, a smudge
+      // in the middle of the screen. A squarer sheet fits at a higher zoom, so
+      // the wrap width is chosen by measurement — try a few budgets, keep the
+      // one with the best fit.
+      const budgets = [
+        SKY_W,
+        SKY_W * 0.78,
+        SKY_W * 0.6,
+        SKY_W * 0.46,
+        SKY_W * 0.34,
+        SKY_W * 0.24,
+      ];
+      let bestSky = SKY_W;
+      let bestZoom = -1;
+      for (const b of budgets) {
+        runAt(b);
+        const z = fitZoom();
+        if (z > bestZoom * 1.01) {
+          bestZoom = z;
+          bestSky = b;
+        }
+      }
+      runAt(bestSky);
+
+      // ── legibility pass: names are canvas, not decoration ────────────────
+      //
+      // A tidy tree puts a couple 46px apart, which is narrower than two first
+      // names, so every pair's labels collided and read as one word
+      // ("AntonioClara"). Cousins collide too when one is called Christopher
+      // and the next Ed. Rather than guess at padding, measure each label, find
+      // the boxes that intersect, and push the row apart until they no longer
+      // do. Rows move horizontally only, so descent lines and generations stay
+      // where they were.
+      const labelWidth = (n: (typeof nodes)[number]) =>
+        (firstWord(n.person.fullName).length * 8.4 + 10) * Math.max(0.82, nodeScale);
+
+      // Boxes the tidy tree does not know about: the name under every
+      // medallion, and the year pill above every couple. The pass below moves
+      // whole rows apart until none of them intersect — medallions included.
+      type Item = { id: string; x: number; y: number; w: number; h: number };
+      const items = (): Item[] => {
+        const out: Item[] = [];
+        for (const n of nodes) {
+          const q = pos.get(n.id);
+          if (!q) continue;
+          out.push({ id: `m:${n.id}`, x: q.x, y: q.y, w: n.r * 2, h: n.r * 2 });
+          out.push({
+            id: `l:${n.id}`,
+            x: q.x,
+            y: q.y + n.r + 15 * Math.max(0.8, nodeScale),
+            w: labelWidth(n),
+            h: 18 * Math.max(0.82, nodeScale),
+          });
+        }
+        return out;
+      };
+
+      for (let pass = 0; pass < 26; pass++) {
+        const all = items();
+        // only boxes whose vertical extents actually overlap can collide, so
+        // bucket by y first — at 75 members the naive n^2 walk is too slow
+        all.sort((a, b) => a.y - b.y);
+        let moved = false;
+        for (let i = 0; i < all.length; i++) {
+          const A = all[i];
+          for (let j = i + 1; j < all.length; j++) {
+            const B = all[j];
+            if (B.y - B.h / 2 > A.y + A.h / 2 + 2) break; // sorted: nothing below can overlap
+            const ox = (A.w + B.w) / 2 + 4 - Math.abs(B.x - A.x);
+            const oy = (A.h + B.h) / 2 + 8 - Math.abs(B.y - A.y);
+            if (ox <= 0 || oy <= 0) continue;
+            // rows move horizontally: that is the axis a tidy tree leaves free
+            const dir = B.x >= A.x ? 1 : -1;
+            const moveNode = (id: string, dx: number) => {
+              const q = pos.get(id);
+              if (q) q.x += dx;
+            };
+            const applyTo = (item: Item, dx: number) => {
+              const [kind, ...rest] = item.id.split(":");
+              if (kind === "m" || kind === "l") moveNode(rest.join(":"), dx);
+              else for (const id of rest[0].split("-")) moveNode(id, dx);
+            };
+            const shift = (ox / 2 + 0.4) * dir;
+            applyTo(A, -shift);
+            applyTo(B, shift);
+            moved = true;
+          }
         }
         if (!moved) break;
       }
 
-      // anyone the traversal missed: evenly on an extra outer ring
-      const strays = nodes.filter((n) => !pos.has(n.id));
-      if (strays.length) {
-        const g = Math.max(...nodes.map((n) => n.gen), 1) + 1;
-        const R = ringRadiusOf(g);
-        strays.forEach((n, i) => {
-          const ang = -Math.PI / 2 + ((i + 0.5) / strays.length) * Math.PI * 2;
-          pos.set(n.id, polar(ang, R, n.r));
-          angleOf.set(n.id, ang);
-          ringOf.set(n.id, g);
-        });
-      }
-
-      // ── per-ring maximum radius, for the ellipse the rings are drawn on ──
-      const ringMax = new Map<number, number>();
-      for (const n of nodes) {
-        const p = pos.get(n.id);
-        if (!p || n.gen === 0) continue;
-        // radius in the unit-circle frame
-        const rr = Math.hypot((p.x - cx) / a0x, (p.y - cy) / a0y);
-        ringMax.set(n.gen, Math.max(ringMax.get(n.gen) ?? 0, rr));
-      }
-
       posRef.current = pos;
-      angleRef.current = angleOf;
+      contentBoxRef.current = contentBox();
       ringRef.current = ringOf;
-      midAngleRef.current = midAngleOfUnit;
-      ringMaxRef.current = ringMax;
+      unionMembersRef.current = membersOfUnion;
+      clustersRef.current = households.sort((a, b) => b.ids.length - a.ids.length);
     },
-    [nodes, peopleById, rootUnion, tree.unions, maxGen, size.w]
+    [nodes, peopleById, rootUnion, tree.unions, tree.people, byId, accentOf, size.w, size.h]
   );
 
   // measure
@@ -734,35 +882,16 @@ export function FamilyMapGraph({
 
   // lay out + fit
   useEffect(() => {
-    // the rings are drawn on an ellipse with the canvas's own proportions, so
-    // a phone gets a tall map and a desktop a wide one instead of a circle
-    // stranded in the middle of a rectangle
-    const nextShape =
-      size.w / Math.max(1, size.h) < 0.78
-        ? { x: 0.78, y: 1.16 }
-        : { x: 1.22, y: 0.86 };
-    setShape(nextShape);
-    layout(0, 0, nextShape);
+    layout(0, 0, { x: 1, y: 1 });
 
-    let x0 = Infinity;
-    let x1 = -Infinity;
-    let y0 = Infinity;
-    let y1 = -Infinity;
-    for (const n of nodes) {
-      const p = posRef.current.get(n.id);
-      if (!p) continue;
-      x0 = Math.min(x0, p.x - n.r - 6);
-      x1 = Math.max(x1, p.x + n.r + 6);
-      y0 = Math.min(y0, p.y - n.r - 6);
-      y1 = Math.max(y1, p.y + n.r + 6);
-    }
+    const { x0, x1, y0, y1 } = contentBoxRef.current;
     const w = Math.max(1, x1 - x0);
     const h = Math.max(1, y1 - y0);
     // asymmetric: the search field and zoom pills float over the top of the
     // canvas, so a medallion fits under them or not at all
-    const padSide = 34;
-    const padTop = 62;
-    const padBottom = 34;
+    const padSide = 20;
+    const padTop = 64;
+    const padBottom = size.w < 520 ? 168 : 34;
     const k = Math.min(
       2.4,
       (size.w - padSide * 2) / w,
@@ -854,38 +983,38 @@ export function FamilyMapGraph({
           >
             <path d="M 32 0 L 0 0 0 32" fill="none" stroke={GRID_LINE} strokeWidth="1" />
           </pattern>
-          <radialGradient id="fm-vignette" cx="50%" cy="50%" r="72%">
-            <stop offset="0%" stopColor="#1f1f23" stopOpacity="0.35" />
-            <stop offset="100%" stopColor="#111113" stopOpacity="0.85" />
+          <radialGradient id="fm-vignette" cx="50%" cy="45%" r="78%">
+            <stop offset="0%" stopColor="#242424" stopOpacity="0.3" />
+            <stop offset="55%" stopColor="#1c1c1c" stopOpacity="0.15" />
+            <stop offset="100%" stopColor="#101010" stopOpacity="0.88" />
           </radialGradient>
-          <radialGradient id="fm-sphere" cx="50%" cy="45%" r="55%">
-            <stop offset="0%" stopColor="#f5b041" stopOpacity="0.13" />
-            <stop offset="100%" stopColor="#f5b041" stopOpacity="0.03" />
-          </radialGradient>
-          <filter id="glow-yellow" x="-40%" y="-40%" width="180%" height="180%">
-            <feGaussianBlur stdDeviation="5" result="b" />
+          {/* one filled sphere per household, tinted by bloodline */}
+          {ACCENTS.map((c, i) => (
+            <radialGradient key={`sphere-${i}`} id={`fm-sphere-${i}`} cx="50%" cy="38%" r="62%">
+              <stop offset="0%" stopColor={c} stopOpacity="0.11" />
+              <stop offset="62%" stopColor={c} stopOpacity="0.07" />
+              <stop offset="100%" stopColor={c} stopOpacity="0.02" />
+            </radialGradient>
+          ))}
+          <filter id="glow-sphere" x="-25%" y="-25%" width="150%" height="150%">
+            <feGaussianBlur stdDeviation="6" result="b" />
             <feMerge>
               <feMergeNode in="b" />
               <feMergeNode in="SourceGraphic" />
             </feMerge>
           </filter>
-          <filter id="glow-violet" x="-40%" y="-40%" width="180%" height="180%">
-            <feGaussianBlur stdDeviation="5" result="b" />
-            <feMerge>
-              <feMergeNode in="b" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-          <filter id="glow-blue" x="-40%" y="-40%" width="180%" height="180%">
-            <feGaussianBlur stdDeviation="4" result="b" />
-            <feMerge>
-              <feMergeNode in="b" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-          {/* the blood lines carry a subtle red bloom, as in the reference */}
-          <filter id="glow-blood" x="-25%" y="-25%" width="150%" height="150%">
-            <feGaussianBlur stdDeviation="2.2" result="b" />
+          {/* one bloom filter per accent, so glow always matches the ring */}
+          {ACCENTS.map((_, i) => (
+            <filter key={`glow-${i}`} id={`glow-a${i}`} x="-60%" y="-60%" width="220%" height="220%">
+              <feGaussianBlur stdDeviation={i === ACCENTS.length - 1 ? 6 : 7} result="b" />
+              <feMerge>
+                <feMergeNode in="b" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          ))}
+          <filter id="glow-blood" x="-30%" y="-30%" width="160%" height="160%">
+            <feGaussianBlur stdDeviation="2.6" result="b" />
             <feMerge>
               <feMergeNode in="b" />
               <feMergeNode in="SourceGraphic" />
@@ -918,72 +1047,65 @@ export function FamilyMapGraph({
           fill="url(#fm-vignette)"
           pointerEvents="none"
         />
+        {/* faint dust motes — the reference's sky is not perfectly empty */}
+        <g aria-hidden pointerEvents="none" opacity="0.55">
+          {DUST.map((d, i) => (
+            <circle
+              key={`dust-${i}`}
+              cx={d.x * size.w}
+              cy={d.y * size.h}
+              r={d.r}
+              fill={d.blue ? DUST_BLUE : DUST_GOLD}
+              opacity={d.o}
+            />
+          ))}
+        </g>
 
         <g transform={`translate(${size.w / 2 + view.x} ${size.h / 2 + view.y}) scale(${view.k})`}>
-          {/* generation rings */}
-          <g aria-hidden>
-            {Array.from(new Set(nodes.map((n) => n.gen)))
-              .sort((a, b) => a - b)
-              .map((gen) => {
-                const r = ringRadiusOf(gen);
-                if (r === 0) return null;
-                return (
-                  <g key={`ring-${gen}`}>
-                    <ellipse
-                      cx={0}
-                      cy={0}
-                      rx={(ringMaxRef.current.get(gen) || r) * shape.x}
-                      ry={(ringMaxRef.current.get(gen) || r) * shape.y}
-                      fill="none"
-                      stroke={RING_STROKE}
-                      strokeWidth={1}
-                      strokeDasharray="2 7"
-                    />
-                    <text
-                      x={7}
-                      y={-r * shape.y - 7}
-                      fontSize={10}
-                      letterSpacing="0.14em"
-                      fill={RING_LABEL}
-                    >
-                      GEN {gen}
-                    </text>
-                  </g>
-                );
-              })}
-          </g>
-
-          {/* couple spheres — the reference's signature cue: a soft halo
-              around each marriage, so a pair reads as a pair before you
-              follow the chain between them */}
+          {/* household spheres — a dim glowing circle around each couple and
+              everything descending from them, tinted by bloodline */}
           <g aria-hidden pointerEvents="none">
-            {edges
-              .filter((e) => e.kind === "spouse")
-              .map((e) => {
-                const a = posRef.current.get(e.source);
-                const b = posRef.current.get(e.target);
-                if (!a || !b) return null;
-                const gen = ringRef.current.get(e.source) ?? 1;
-                const cx0 = (a.x + b.x) / 2;
-                const cy0 = (a.y + b.y) / 2;
-                const rad = Math.hypot(b.x - a.x, b.y - a.y) / 2 + 13;
-                return (
-                  <circle
-                    key={`sphere-${e.id}`}
-                    cx={cx0}
-                    cy={cy0}
-                    r={rad}
-                    fill="url(#fm-sphere)"
-                    stroke={GEN_ACCENT[Math.min(gen, GEN_ACCENT.length - 1)]}
-                    strokeWidth={1.4}
-                    strokeOpacity={0.32}
-                    filter={`url(#glow-${glowKey(gen)})`}
-                  />
-                );
-              })}
+            {unionMembersRef.current.size === 0
+              ? null
+              : [...unionMembersRef.current.entries()].map(([unionId, ids]) => {
+                  const pts = ids
+                    .map((id) => posRef.current.get(id))
+                    .filter((p): p is { x: number; y: number } => Boolean(p));
+                  if (pts.length < 2) return null;
+                  const xs = pts.map((p) => p.x);
+                  const ys = pts.map((p) => p.y);
+                  const r = byId.get(ids[0])?.r ?? 30;
+                  // The halo wraps the COUPLE — partner to partner plus a
+                  // generous margin — not the whole subtree. Wrapped around
+                  // every descendant it swallowed its own children's households
+                  // and ten of them turned the canvas into overlapping hoops.
+                  const cx0 = (Math.min(...xs) + Math.max(...xs)) / 2;
+                  const cy0 = (Math.min(...ys) + Math.max(...ys)) / 2;
+                  const rad = (Math.max(...xs) - Math.min(...xs)) / 2 + r * 1.75;
+                  // the household belongs to whichever partner was born into
+                  // the clan, so an in-law never repaints their spouse's sphere
+                  const acc = ids
+                    .map((id) => accentOf.get(id) ?? 0)
+                    .find((a) => a >= 0) ?? 0;
+                  const colour = accentColour(acc);
+                  return (
+                    <g key={`sphere-${unionId}`}>
+                      <circle
+                        cx={cx0}
+                        cy={cy0}
+                        r={rad}
+                        fill={`url(#fm-sphere-${accentIndex(acc)})`}
+                        stroke={colour}
+                        strokeWidth={2.2}
+                        strokeOpacity={0.42}
+                        filter="url(#glow-sphere)"
+                      />
+                    </g>
+                  );
+                })}
           </g>
 
-          {/* spouse chains */}
+          {/* marriage bars — one glowing blue bar between partners, nothing else */}
           <g aria-hidden>
             {edges
               .filter((e) => e.kind === "spouse")
@@ -1000,51 +1122,19 @@ export function FamilyMapGraph({
                 const uy = dy / len;
                 const start = { x: a.x + ux * ra, y: a.y + uy * ra };
                 const end = { x: b.x - ux * rb, y: b.y - uy * rb };
-                const span = Math.hypot(end.x - start.x, end.y - start.y);
-                const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
                 const mid = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
-                // The year badge belongs to the CHAIN, so it rides the chain's
-                // own axis — pushed off the chord far enough to clear both
-                // medallions. Pushing it radially outward instead (the old
-                // behaviour) walked it along the ring into whichever cousin
-                // happened to sit next door.
-                const nx = -uy;
-                const ny = ux;
-                const lift = Math.max(ra, rb) + 11;
-                // on the hub (gen 0) "outward" is ambiguous; below it, push
-                // away from the centre so the badge lands on the outside of
-                // the ring where there is empty sky
-                const outward = mid.x * nx + mid.y * ny >= 0 ? 1 : -1;
 
+                const f = (n: number) => n.toFixed(1);
                 return (
                   <g key={e.id}>
-                    <g transform={`translate(${start.x} ${start.y}) rotate(${angle})`}>
-                      <ChainLink span={span} />
-                    </g>
-                    {e.marriedYear ? (
-                      <g transform={`translate(${mid.x + nx * lift * outward} ${mid.y + ny * lift * outward})`}>
-                        <rect
-                          x={-19}
-                          y={-8.5}
-                          width={38}
-                          height={17}
-                          rx={8.5}
-                          fill="#1c1c20"
-                          stroke={SPOUSE}
-                          strokeWidth={1.1}
-                          opacity={0.95}
-                        />
-                        <text
-                          y={3.8}
-                          fontSize={10}
-                          fontWeight={700}
-                          textAnchor="middle"
-                          fill={SPOUSE}
-                        >
-                          {e.marriedYear}
-                        </text>
-                      </g>
-                    ) : null}
+                    <path
+                      d={`M${f(start.x)} ${f(start.y)}L${f(end.x)} ${f(end.y)}`}
+                      stroke={SPOUSE}
+                      strokeWidth={3.4}
+                      strokeLinecap="round"
+                      fill="none"
+                      style={{ filter: `url(#glow-a${ACCENTS.length - 1})` }}
+                    />
                   </g>
                 );
               })}
@@ -1062,38 +1152,6 @@ export function FamilyMapGraph({
               const ox = partners.reduce((s, p) => s + p.x, 0) / partners.length;
               const oy = partners.reduce((s, p) => s + p.y, 0) / partners.length;
 
-              const parentRing = ringRef.current.get(group.fromCouple[0]) ?? 0;
-              const childRing = Math.max(
-                ...group.kids.map(
-                  (k) => ringRef.current.get(k.id) ?? parentRing + 1
-                )
-              );
-              // The trunk leaves through the couple's own gap and stops in the
-              // empty annulus below their ring. Siblings then fan from a point
-              // ON that spine, so the whole family reads as one branch instead
-              // of a set of chords — and a wide family never inflates into a
-              // giant arc band across the canvas.
-              const trunkOut = midAngleRef.current.get(group.unionId) ?? 0;
-              // The corridor is the empty annulus just inside the CHILDREN's
-              // ring. Placing it there means the per-child legs are short
-              // radial drops, and the only long arc carries the whole family,
-              // which reads as one branch instead of a set of chords.
-              const corridor =
-                ringRadiusOf(childRing) -
-                nodeRadiusOf(childRing) -
-                (NODE_PAD + 2) -
-                (childRing > 1 ? 6 : 0);
-              const pt = (angle: number, radius: number) => ({
-                x: Math.cos(angle) * radius * shape.x,
-                y: Math.sin(angle) * radius * shape.y,
-              });
-              // Founders sit at the centre, where "their wedge's mid angle" is
-              // meaningless: each root child gets its own straight spoke, and
-              // the family arc is skipped, so the hub never knots.
-              const hub =
-                parentRing === 0
-                  ? { x: ox, y: oy }
-                  : pt(trunkOut, corridor);
               const f = (n: number) => n.toFixed(1);
 
               const dim =
@@ -1117,10 +1175,18 @@ export function FamilyMapGraph({
                     const len = Math.hypot(dx, dy) || 1;
                     const ex = c.x - (dx / len) * (k.r + 1.5);
                     const ey = c.y - (dy / len) * (k.r + 1.5);
+                    // A gentle S-curve, not a straight chord: the reference's
+                    // descent lines leave the couple straight down and arrive
+                    // at the child straight down, which is what makes a wide
+                    // family read as an arc of its own rather than as a bundle
+                    // of rays crossing its cousins.
+                    const spanY = ey - oy;
+                    const c1y = oy + spanY * 0.42;
+                    const c2y = ey - spanY * 0.42;
                     return (
                       <path
                         key={k.id}
-                        d={`M${f(ox)} ${f(oy)}L${f(ex)} ${f(ey)}`}
+                        d={`M${f(ox)} ${f(oy)}C${f(ox)} ${f(c1y)} ${f(ex)} ${f(c2y)} ${f(ex)} ${f(ey)}`}
                         fill="none"
                         stroke={BLOOD}
                         strokeWidth={2.4}
@@ -1131,14 +1197,23 @@ export function FamilyMapGraph({
                       />
                     );
                   })}
-                  <circle
-                    cx={ox}
-                    cy={oy}
-                    r={2.6}
-                    fill={BLOOD}
-                    opacity={0.95}
-                    style={{ filter: "url(#glow-blood)" }}
-                  />
+                  {/* where two bloodlines intersect, the kernel goes blue */}
+                  {(() => {
+                    const accs = group.fromCouple.map((id) => accentOf.get(id) ?? 0);
+                    const split = new Set(accs).size > 1;
+                    return (
+                      <circle
+                        cx={ox}
+                        cy={oy}
+                        r={4}
+                        fill={split ? SPOUSE : BLOOD}
+                        opacity={1}
+                        style={{
+                          filter: `url(#glow-${split ? "blue" : "blood"})`,
+                        }}
+                      />
+                    );
+                  })()}
                 </g>
               );
             })}
@@ -1168,23 +1243,13 @@ export function FamilyMapGraph({
                   role={onPersonClick ? "button" : undefined}
                   aria-label={`${n.person.fullName}${n.person.nickname ? `, “${n.person.nickname}”` : ""}${deceased ? ", in memoriam" : ""}`}
                 >
-                  {n.marriedIn && (
-                    <circle
-                      r={n.r + 3.5}
-                      fill="none"
-                      stroke={SPOUSE}
-                      strokeWidth={1.3}
-                      opacity={0.8}
-                    />
-                  )}
-
                   {(() => {
                     // Obsidian node: dark disc, luminous generation ring, the
                     // photo or initials inside, and the name in italic beneath
                     // — the reference draws names, and with avatars this large
                     // a bare monogram is not enough to read a clan.
-                    const accent = GEN_ACCENT[Math.min(n.gen, GEN_ACCENT.length - 1)];
-                    const ring = isHover ? "#ffffff" : accent;
+                    const acc = accentColour(accentOf.get(n.id) ?? 0);
+                    const ring = isHover ? "#ffffff" : acc;
                     return (
                       <>
                         <circle r={n.r} fill="#23252b" stroke="none" />
@@ -1218,7 +1283,7 @@ export function FamilyMapGraph({
                           stroke={ring}
                           strokeWidth={isHover ? 3.6 : 3}
                           opacity={isHover ? 1 : 0.95}
-                          style={{ filter: `url(#glow-${glowKey(n.gen)})` }}
+                          style={{ filter: `url(#glow-${accentGlow(accentOf.get(n.id) ?? 0)})` }}
                         />
                         <text
                           // The founding pair sit side by side at the hub and
@@ -1226,14 +1291,17 @@ export function FamilyMapGraph({
                           // each label is pushed OUTWARD from the marriage
                           // midpoint rather than nudged a few pixels.
                           x={n.gen === 0 ? (p.x < 0 ? -18 : 18) : 0}
+                          // names sit under the medallion; the year pill floats
+                          // above it, so the two never compete for the same band
                           y={n.r + (n.gen === 0 ? 19 : 15) * Math.max(0.8, nodeScale)}
-                          fill={INK_DIM}
-                          fontSize={(n.gen === 0 ? 12 : 13) * Math.max(0.82, nodeScale)}
+                          fill={INK}
+                          fontSize={(n.gen === 0 ? 15 : 16) * Math.max(0.82, nodeScale)}
                           fontStyle="italic"
+                          fontFamily="var(--font-script, 'Segoe Script', 'Bradley Hand', cursive)"
                           style={{
                             paintOrder: "stroke",
                             stroke: CANVAS_BG,
-                            strokeWidth: 3.5,
+                            strokeWidth: 4,
                             strokeLinejoin: "round",
                           }}
                         >
@@ -1252,6 +1320,43 @@ export function FamilyMapGraph({
                 </g>
               );
             })}
+          </g>
+
+          {/* marriage years, drawn last so a medallion can never paint over
+              them. The pill sits ON the bar in the gap between the partners,
+              which is the one place in a tidy tree that is always empty. */}
+          <g aria-hidden>
+            {edges
+              .filter((e) => e.kind === "spouse" && e.marriedYear)
+              .map((e) => {
+                const a = posRef.current.get(e.source);
+                const b = posRef.current.get(e.target);
+                if (!a || !b) return null;
+                return (
+                  <g key={`year-${e.id}`} transform={`translate(${(a.x + b.x) / 2} ${(a.y + b.y) / 2})`}>
+                    <rect
+                      x={-BADGE_W / 2}
+                      y={-BADGE_H / 2}
+                      width={BADGE_W}
+                      height={BADGE_H}
+                      rx={8.5}
+                      fill="#141418"
+                      stroke={SPOUSE}
+                      strokeWidth={1.2}
+                      opacity={0.96}
+                    />
+                    <text
+                      y={3.6}
+                      fontSize={10}
+                      fontWeight={700}
+                      textAnchor="middle"
+                      fill={SPOUSE}
+                    >
+                      {e.marriedYear}
+                    </text>
+                  </g>
+                );
+              })}
           </g>
         </g>
       </svg>
@@ -1314,52 +1419,5 @@ export function FamilyMapGraph({
         drag to pan · scroll to zoom · hover for a name
       </p>
     </div>
-  );
-}
-
-/**
- * Two interlocking link ovals at a FIXED glyph size, centred on the span.
- * Scaling the links with the span made them degenerate into dashes when two
- * medallions sat close together.
- */
-function ChainLink({ span }: { span: number }) {
-  const linkLen = 13;
-  const linkH = 7.5;
-  const overlap = 3.5;
-  const glyph = linkLen * 2 - overlap;
-  if (span <= 2) return null;
-  const scale = Math.min(1, span / glyph);
-  const start = (span - glyph * scale) / 2;
-  const mid = span / 2;
-
-  return (
-    <g
-      stroke={SPOUSE}
-      strokeWidth={2.2}
-      style={{ filter: "url(#glow-blue)" }}
-      fill="none"
-      strokeLinecap="round"
-      transform={`translate(${mid} 0) scale(${scale} 1) translate(${-mid} 0)`}
-    >
-      <rect x={start} y={-linkH / 2} width={linkLen} height={linkH} rx={linkH / 2} ry={linkH / 2} />
-      <rect
-        x={start + linkLen - overlap}
-        y={-linkH / 2}
-        width={linkLen}
-        height={linkH}
-        rx={linkH / 2}
-        ry={linkH / 2}
-      />
-      <path
-        d={`M${start + linkLen - overlap - 1.4} ${-linkH / 2 + 0.8}h${overlap + 2.8}`}
-        stroke={CANVAS_BG}
-        strokeWidth={2.6}
-      />
-      <path
-        d={`M${start + linkLen - overlap - 1.4} ${linkH / 2 - 0.8}h${overlap + 2.8}`}
-        stroke={CANVAS_BG}
-        strokeWidth={2.6}
-      />
-    </g>
   );
 }
