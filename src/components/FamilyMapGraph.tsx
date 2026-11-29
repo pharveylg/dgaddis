@@ -214,7 +214,7 @@ const RIBBON_PATH =
 function MourningBadge({ size = 15 }: { size?: number }) {
   const scale = size / 24;
   return (
-    <g transform={`scale(${scale}) translate(-12 -12)`} aria-hidden>
+    <g data-ribbon transform={`scale(${scale}) translate(-12 -12)`} aria-hidden>
       <circle r={11.4} fill="#1b1817" />
       <path
         d={RIBBON_PATH}
@@ -777,6 +777,94 @@ export function FamilyMapGraph({
     dragRef.current = { id: null, panning: false, lx: 0, ly: 0 };
   };
 
+  /**
+   * Marriage-year badges, placed and then separated.
+   *
+   * A badge is 38x17, which is wider than a gen-3 medallion, so on a busy ring
+   * the naive "push it off the chain" position regularly lands on a cousin.
+   * This resolves each badge against every medallion and against the badges
+   * already placed: nudge it along its own chain axis first (cheapest, keeps
+   * the badge reading as part of that marriage), and only then rotate it.
+   */
+  const badgePlacements = useMemo(() => {
+    const out = new Map<string, { x: number; y: number }>();
+    const couples = edges
+      .filter((e) => e.kind === "spouse" && e.marriedYear)
+      .map((e) => {
+        const a = posRef.current.get(e.source);
+        const b = posRef.current.get(e.target);
+        if (!a || !b) return null;
+        const ra = byId.get(e.source)?.r ?? 14;
+        const rb = byId.get(e.target)?.r ?? 14;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const ux = dx / len;
+        const uy = dy / len;
+        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        const nx = -uy;
+        const ny = ux;
+        const outward = mid.x * nx + mid.y * ny >= 0 ? 1 : -1;
+        return { id: e.id, mid, nx, ny, outward, ra, rb };
+      })
+      .filter((c): c is NonNullable<typeof c> => Boolean(c));
+
+    const nodePts = nodes
+      .map((n) => {
+        const p = posRef.current.get(n.id);
+        return p ? { x: p.x, y: p.y, r: n.r } : null;
+      })
+      .filter((p): p is { x: number; y: number; r: number } => Boolean(p));
+
+    const BADGE_W = 38;
+    const BADGE_H = 17;
+    const hitsNode = (x: number, y: number) =>
+      nodePts.some((p) => {
+        // circle vs rounded box, approximated generously
+        const cx = Math.max(
+          Math.abs(x - p.x) - BADGE_W / 2,
+          0
+        );
+        const cy = Math.max(
+          Math.abs(y - p.y) - BADGE_H / 2,
+          0
+        );
+        return Math.hypot(cx, cy) < p.r + 3;
+      });
+
+    const placed: Array<{ x: number; y: number }> = [];
+    for (const c of couples) {
+      const baseLift = Math.max(c.ra, c.rb) + 11;
+      let best: { x: number; y: number } | null = null;
+
+      // try: straight out along the chain axis, then further out, then the
+      // mirrored side — the badge is small, two or three candidates is enough
+      for (const lift of [baseLift, baseLift + 12, baseLift + 22]) {
+        for (const side of [c.outward, -c.outward]) {
+          const x = c.mid.x + c.nx * lift * side;
+          const y = c.mid.y + c.ny * lift * side;
+          if (hitsNode(x, y)) continue;
+          const crowded = placed.some(
+            (p) => Math.abs(p.x - x) < BADGE_W * 0.95 && Math.abs(p.y - y) < BADGE_H + 3
+          );
+          if (crowded) continue;
+          best = { x, y };
+          break;
+        }
+        if (best) break;
+      }
+      if (!best) {
+        best = {
+          x: c.mid.x + c.nx * baseLift * c.outward,
+          y: c.mid.y + c.ny * baseLift * c.outward,
+        };
+      }
+      placed.push(best);
+      out.set(c.id, best);
+    }
+    return out;
+  }, [edges, nodes, byId, posRef.current.size]);
+
   const matches = (id: string) => {
     const q = query.trim().toLowerCase();
     if (!q) return true;
@@ -865,11 +953,21 @@ export function FamilyMapGraph({
                 const span = Math.hypot(end.x - start.x, end.y - start.y);
                 const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
                 const mid = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
-                // badge sits on the outward side so it never lands on a medallion
+                // The year badge belongs to the CHAIN, so it rides the chain's
+                // own axis — pushed off the chord far enough to clear both
+                // medallions. Pushing it radially outward instead (the old
+                // behaviour) walked it along the ring into whichever cousin
+                // happened to sit next door.
                 const nx = -uy;
                 const ny = ux;
-                const outward = mid.x * nx + mid.y * ny >= 0 ? 1 : -1;
                 const lift = Math.max(ra, rb) + 11;
+                // on the hub (gen 0) "outward" is ambiguous; below it, push
+                // away from the centre so the badge lands on the outside of
+                // the ring where there is empty sky
+                const outward = mid.x * nx + mid.y * ny >= 0 ? 1 : -1;
+                const spot = badgePlacements.get(e.id);
+                const bx = spot?.x ?? mid.x + nx * lift * outward;
+                const by = spot?.y ?? mid.y + ny * lift * outward;
 
                 return (
                   <g key={e.id}>
@@ -877,11 +975,7 @@ export function FamilyMapGraph({
                       <ChainLink span={span} />
                     </g>
                     {e.marriedYear ? (
-                      <g
-                        transform={`translate(${mid.x + nx * lift * outward} ${
-                          mid.y + ny * lift * outward
-                        })`}
-                      >
+                      <g transform={`translate(${bx} ${by})`}>
                         <rect
                           x={-19}
                           y={-8.5}
