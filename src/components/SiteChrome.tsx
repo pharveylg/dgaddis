@@ -103,10 +103,18 @@ export function SiteChrome({
     },
     {
       label: "Tree",
-      desktopLabel: "Family Map",
+      desktopLabel: "Family Tree",
       href: "/tree",
       icon: "park",
       active: pathname === "/tree",
+    },
+    {
+      // clans live on the Clan Map; people live in the Chart at /tree
+      label: "Clans",
+      desktopLabel: "Clan Map",
+      href: "/clan-map",
+      icon: "public",
+      active: pathname === "/clan-map",
     },
     {
       label: "Gallery",

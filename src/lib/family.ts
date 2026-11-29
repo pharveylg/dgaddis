@@ -111,6 +111,68 @@ export interface ClanMetaInfo {
   isDefault: boolean;
 }
 
+/**
+ * ── the Clan Map's public vocabulary ────────────────────────────────────────
+ *
+ * Everything a clan chooses to publish, and nothing else. Note what is NOT
+ * here: no config, no tree, no relatives, no photos, no passcode material.
+ * A `ClanStub` is the ONLY shape that may cross from one clan's database into
+ * another clan's response, which is what keeps "not published" meaning "not
+ * reachable" rather than merely "not listed".
+ */
+export interface ClanStub {
+  slug: string;
+  /** the owner said this name is fit to publish; never the raw config surname */
+  displayName: string;
+  surname: string;
+  place: string;
+  establishedYear: number;
+  memberCount: number;
+  /** one of the accent family used by the Family Map, so the map stays of a piece */
+  accent: string;
+  emblem: "seal";
+  /** the seal is the initial, nothing more */
+  initial: string;
+  publishedAt: string;
+}
+
+export type ClanLinkKind = "shared_member" | "intermarriage";
+export type ClanLinkStatus = "pending" | "confirmed" | "declined";
+
+/** one piece of evidence: the two people a link is claimed to be about */
+export interface ClanLinkEvidence {
+  aPersonId: string;
+  aFullName: string;
+  aBorn: string;
+  bPersonId: string;
+  bFullName: string;
+  bBorn: string;
+}
+
+export interface ClanLink {
+  id: string;
+  clanA: string;
+  clanB: string;
+  kind: ClanLinkKind;
+  status: ClanLinkStatus;
+  evidence: ClanLinkEvidence[];
+  /** whichever clan raised it — the other one is the one that confirms */
+  proposedBy: string;
+  createdAt: string;
+  confirmedAt: string;
+}
+
+/** the public map: published clans, and only links both ends confirmed */
+export interface ClanMapPayload {
+  clans: ClanStub[];
+  links: ClanLink[];
+}
+
+export const CLAN_LINK_KIND_LABEL: Record<ClanLinkKind, string> = {
+  shared_member: "Shared member",
+  intermarriage: "Intermarriage",
+};
+
 export interface CrossClanBridgeMatch {
   localPersonId: string;
   localFullName: string;

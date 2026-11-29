@@ -983,6 +983,67 @@ export async function getAllClanConfigsForBridges(): Promise<
   return out;
 }
 
+/**
+ * The Postgres pool, if one is configured.
+ *
+ * Exported for the Clan Map module, which keeps its two publish tables in the
+ * same database but deliberately does NOT import the bridge enumerator — the
+ * public read must be structurally unable to see an unpublished clan.
+ */
+export function getDbPool(): Pool | null {
+  return getPool();
+}
+
+export interface ClanOwnershipProfile {
+  slug: string;
+  /** only ever used to derive a public stub, never returned as-is */
+  surname: string;
+  establishedYear: number;
+  memberCount: number;
+}
+
+/** the few facts a published stub needs, and nothing beyond them */
+export async function getClanOwnershipProfile(
+  clanSlug: string
+): Promise<ClanOwnershipProfile | null> {
+  const slug = normalizeClanSlug(clanSlug);
+  const pool = getPool();
+  if (pool) {
+    await ensurePgSchema(pool);
+    const row =
+      slug === "default"
+        ? (await pool.query("SELECT config FROM site_config WHERE id = 1 LIMIT 1")).rows[0]
+        : (
+            await pool.query(
+              "SELECT config FROM clan_spaces WHERE slug = $1 LIMIT 1",
+              [slug]
+            )
+          ).rows[0];
+    if (!row) return null;
+    const cfg = mergeWithDefaults((row.config as PartialSiteConfig) || null);
+    return {
+      slug,
+      surname: cfg.family.surname,
+      establishedYear: cfg.family.establishedYear,
+      memberCount: cfg.tree.people.length,
+    };
+  }
+  const store = await readLocalStore();
+  const cfg =
+    slug === "default"
+      ? mergeWithDefaults(store.siteConfigOverride)
+      : store.clans?.[slug]
+        ? mergeWithDefaults(store.clans[slug].config)
+        : null;
+  if (!cfg) return null;
+  return {
+    slug,
+    surname: cfg.family.surname,
+    establishedYear: cfg.family.establishedYear,
+    memberCount: cfg.tree.people.length,
+  };
+}
+
 export async function getClanSecurityRecord(clanSlug: string): Promise<{
   exists: boolean;
   slug: string;
@@ -1367,6 +1428,45 @@ export async function updateClanOwnerPasscode(input: {
   await writeLocalStore(store);
 }
 
+/**
+ * The slugs of clans whose owners have opted into the Clan Map.
+ *
+ * Deliberately tiny and deliberately separate from the Clan Map module: this is
+ * the one fact the rest of the app is allowed to know about publication.
+ */
+export async function listPublishedClanSlugs(): Promise<string[]> {
+  try {
+    const pool = getPool();
+    if (pool) {
+      await ensurePgSchema(pool);
+      // opt-in tables are created lazily by the Clan Map module; a missing
+      // table simply means nobody has published anything yet
+      const exists = await pool.query<{ ok: boolean }>(
+        "SELECT to_regclass('public.clan_publication') IS NOT NULL AS ok"
+      );
+      if (!exists.rows[0]?.ok) return [];
+      const res = await pool.query(
+        "SELECT clan_slug FROM clan_publication WHERE published = TRUE"
+      );
+      return res.rows.map((r) => String(r.clan_slug));
+    }
+    const fs = await import("fs/promises");
+    const path = await import("path");
+    const raw = await fs.readFile(
+      path.join(process.cwd(), "data", "clan-map.json"),
+      "utf8"
+    );
+    const parsed = JSON.parse(raw) as {
+      publications?: Record<string, { published?: boolean }>;
+    };
+    return Object.entries(parsed.publications ?? {})
+      .filter(([, v]) => v?.published)
+      .map(([k]) => k);
+  } catch {
+    return [];
+  }
+}
+
 export async function getSiteConfig(explicitClanSlug?: string): Promise<SiteConfig> {
   const requestedSlug = await resolveClanSlug(explicitClanSlug);
   const allClans = await getAllClanConfigsForBridges();
@@ -1383,11 +1483,27 @@ export async function getSiteConfig(explicitClanSlug?: string): Promise<SiteConf
     isDefault: activeSlug === "default",
   };
 
+  // ── the privacy boundary ─────────────────────────────────────────────────
+  //
+  // Bridge detection compares this clan's names against other clans' names. If
+  // it could see EVERY clan, then "is clan B published?" would be answerable by
+  // finding a match against it — which would make the Clan Map's publish switch
+  // a display filter rather than a privacy control.
+  //
+  // So a clan is only ever a candidate here if it has published a stub. A clan
+  // that has not opted in is invisible to this comparison entirely.
+  const publishedSlugs = new Set(await listPublishedClanSlugs());
   cfg.crossClanMatches = detectCrossClanBridges(
     activeSlug,
     cfg,
-    allClans.filter((c) => c.slug !== activeSlug)
+    allClans.filter(
+      (c) => c.slug !== activeSlug && publishedSlugs.has(c.slug)
+    )
   );
+
+  // ...and a match is only a MATCH. Turning it into a relationship the family
+  // can see is the Clan Map's job, and it files each one as a request that the
+  // other clan has to accept — see lib/clan-map-links.ts.
 
   return cfg;
 }
