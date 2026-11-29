@@ -214,7 +214,7 @@ const RIBBON_PATH =
 function MourningBadge({ size = 15 }: { size?: number }) {
   const scale = size / 24;
   return (
-    <g transform={`scale(${scale}) translate(-12 -12)`} aria-hidden>
+    <g data-ribbon transform={`scale(${scale}) translate(-12 -12)`} aria-hidden>
       <circle r={11.4} fill="#1b1817" />
       <path
         d={RIBBON_PATH}
