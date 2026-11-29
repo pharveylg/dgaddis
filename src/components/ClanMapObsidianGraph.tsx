@@ -59,7 +59,7 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
   }, [isFullscreen]);
 
   // Deterministic force-directed layout (Obsidian-style)
-  const { simNodes, simEdges, neighbors } = useMemo(() => {
+  const { simNodes, simEdges, neighbors, fitTransform } = useMemo(() => {
     const W = size.w;
     const H = size.h;
     const clanSlugs = Array.from(new Set(graph.nodes.map((n) => n.clanSlug)));
@@ -148,8 +148,34 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
       }
     }
 
-    return { simNodes: nodes, simEdges: edges, neighbors: adj };
+    let minX = Infinity,
+      maxX = -Infinity,
+      minY = Infinity,
+      maxY = -Infinity;
+    for (const n of nodes) {
+      const pad = n.r + 22;
+      if (n.x - pad < minX) minX = n.x - pad;
+      if (n.x + pad > maxX) maxX = n.x + pad;
+      if (n.y - pad < minY) minY = n.y - pad;
+      if (n.y + pad > maxY) maxY = n.y + pad;
+    }
+    const gw = Math.max(1, maxX - minX);
+    const gh = Math.max(1, maxY - minY);
+    const k = Math.min(1.35, Math.max(0.25, Math.min((W - 48) / gw, (H - 48) / gh)));
+    const tx = W / 2 - ((minX + maxX) / 2) * k;
+    const ty = H / 2 - ((minY + maxY) / 2) * k;
+
+    return {
+      simNodes: nodes,
+      simEdges: edges,
+      neighbors: adj,
+      fitTransform: { x: tx, y: ty, k },
+    };
   }, [graph, size.w, size.h]);
+
+  useEffect(() => {
+    setTransform(fitTransform);
+  }, [fitTransform]);
 
   const byId = useMemo(
     () => new Map(simNodes.map((n) => [n.id, n])),
@@ -203,7 +229,7 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
       <div className="absolute right-3 top-3 z-20 flex items-center gap-2">
         <button
           type="button"
-          onClick={() => setTransform({ x: 0, y: 0, k: 1 })}
+          onClick={() => setTransform(fitTransform)}
           className="rounded-full border border-[#2d3a31] bg-[#17201a]/90 px-3 py-1.5 text-xs font-semibold text-[#d6e2d9] hover:bg-[#1f2b23] transition"
         >
           Reset view
