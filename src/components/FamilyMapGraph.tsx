@@ -65,25 +65,25 @@ interface GEdge {
 // is the ONLY saturated red on screen, and spouse links are the ONLY blue.
 // Everything else (rings, labels, grid) is deliberately near-invisible so the
 // two link kinds read without a legend.
-const CANVAS_BG = "#1c1c1c";
-const GRID_LINE = "#2b2b2b";
-const BLOOD = "#f2695f"; // biological descent
-const SPOUSE = "#5fa8f5"; // marriage — the glowing bar between partners
-const INK = "#efe6d6"; // names
-const INK_DIM = "#a89f92";
-const DUST_GOLD = "#c9a227";
-const DUST_BLUE = "#5b7fa8";
+const CANVAS_BG = "#f7f5f0"; // off-white paper
+const GRID_LINE = "#e6e2d9"; // very light grey hairlines
+const BLOOD = "#d3453c"; // biological descent
+const SPOUSE = "#3b82f6"; // marriage — the line between partners
+const INK = "#3b3733"; // names
+const INK_DIM = "#8a8378";
 
 /**
  * Household accents, indexed by BLOODLINE — not by generation.
  *
  * A family of ten in-laws would otherwise wear ten different ring colours and
- * read as ten unrelated families. Rings inherit: your spouse's bloodline
- * decides your ring, so the two people inside a sphere always match.
+ * read as ten unrelated families. Colour is INHERITED: a child takes the
+ * colour of the parent whose line they descend from, and so does anyone who
+ * marries that child. That is why descendants can sit outside a household's
+ * sphere and still be recognisably part of it.
  */
-const BLOODLINE_ACCENT = ["#f5b041", "#8b5cf6", "#4ade80", "#f472b6", "#2dd4bf"];
+const BLOODLINE_ACCENT = ["#e09b28", "#7c5cd6", "#3fa165", "#d4568f", "#2a9d8f"];
 /** anyone born outside the clan — the ring says "married in" at a glance */
-const IN_LAW_ACCENT = "#5fa8f5";
+const IN_LAW_ACCENT = "#3b82f6";
 /** every ring colour in index order; the in-law blue always sits last */
 const ACCENTS = [...BLOODLINE_ACCENT, IN_LAW_ACCENT];
 const accentIndex = (idx: number) =>
@@ -91,36 +91,37 @@ const accentIndex = (idx: number) =>
 const accentColour = (idx: number) => ACCENTS[accentIndex(idx)];
 const accentGlow = (idx: number) => `a${accentIndex(idx)}`;
 
-/**
- * Faint dust motes, in fractions of the canvas, so they stay put through pans
- * and zooms. Seeded once at module load: a Math.random field would jitter on
- * every render.
- */
-const DUST = (() => {
-  let seed = 20261127;
-  const rnd = () => {
-    seed = (seed * 1664525 + 1013904223) % 4294967296;
-    return seed / 4294967296;
-  };
-  return Array.from({ length: 46 }, () => ({
-    x: rnd(),
-    y: rnd(),
-    r: 0.6 + rnd() * 1.5,
-    o: 0.12 + rnd() * 0.4,
-    blue: rnd() > 0.78,
-  }));
-})();
-
 /** Node radius per generation — founders read biggest. */
 const NODE_RADIUS = [42, 35, 30, 26, 23, 21];
 /** Clear gap between two partners, holding the marriage bar. */
-const COUPLE_GAP = 58; /** must clear the 38px year pill drawn on the bar */
+/**
+ * Clear paper between the two medallions of a couple. It only has to hold the
+ * year, which is drawn centred just under the marriage line, so it stays tight
+ * — a tight couple is what keeps its sphere compact.
+ */
+const COUPLE_GAP = 44;
 /** Horizontal space between two sibling medallions. */
 const SIB_GAP = 70; /** wide enough that two neighbouring household spheres clear each other */
 /** Minimum surface-to-surface clearance between any two medallions. */
 const NODE_PAD = 7;
-/** Vertical space between one row of a cluster and the next. */
-const ROW_GAP = 38;
+/**
+ * How far a couple's sphere stands outside their medallions.
+ *
+ * Small on purpose. The halo's job is to say "these two are a household", not
+ * to enclose a branch: descendants sit OUTSIDE the sphere and simply inherit
+ * its colour. A compact halo is what lets a real clan be drawn without the
+ * hoops colliding.
+ */
+const SPHERE_MARGIN = 3;
+/**
+ * Vertical space between one row of a cluster and the next.
+ *
+ * Budgeted from the spheres, not guessed: a halo stands `r + SPHERE_MARGIN + 4`
+ * above and below its couple, so two consecutive rows need the sum of those
+ * before they can start. Anything less and the halos overlap — which is exactly
+ * what they did at the old 38px.
+ */
+const ROW_GAP = 34;
 /** the marriage-year pill, drawn at a fixed size in graph units */
 const BADGE_W = 38;
 const BADGE_H = 17;
@@ -242,7 +243,163 @@ export function FamilyMapGraph({
   const contentBoxRef = useRef({ x0: 0, x1: 0, y0: 0, y1: 0 });
   /** one entry per household: its union, its bloodline, its people */
   const clustersRef = useRef<Array<{ unionId: string; accent: number; ids: string[] }>>([]);
-  const dragRef = useRef({ id: null as string | null, panning: false, lx: 0, ly: 0 });
+  /**
+   * What the pointer is doing: panning the canvas, or dragging one medallion.
+   * Obsidian's graph lets you push nodes around and keeps everything else
+   * live, so a dragged person stays where you drop them and every line that
+   * touches them follows.
+   */
+  const dragRef = useRef({
+    id: null as string | null,
+    panning: false,
+    lx: 0,
+    ly: 0,
+    moved: false,
+  });
+  /** positions the user has placed by hand — kept across re-layouts */
+  const pinnedRef = useRef(new Map<string, { x: number; y: number }>());
+  /**
+   * A drag that ends over a medallion still fires that medallion's click
+   * afterwards. The drag flag is cleared by pointerup, so the click needs its
+   * own latch, held until the next pointerdown.
+   */
+  const suppressClickRef = useRef(false);
+  /** pointer position while dragging, to drive the magnet effect */
+  const [dragging, setDragging] = useState<string | null>(null);
+  /** bumped when a drag ends so the spring re-settles */
+  const [settleKey, setSettleKey] = useState(0);
+
+  // ── motion ───────────────────────────────────────────────────────────────
+  //
+  // Both of the map's animations are springs, not CSS keyframes: the layout
+  // eases from wherever each medallion was to where it belongs, and letting go
+  // of a medallion settles it back into the arrangement. A tween is driven from
+  // one rAF loop so the paths, spheres and names all move as one body.
+  const [tick, setTick] = useState(0);
+  const [tweening, setTweening] = useState(false);
+  const animRef = useRef<Map<string, { x: number; y: number }> | null>(null);
+
+  /**
+   * Reveal progress 0 → 1 on first paint, and a per-node stagger so the clan
+   * blooms outward from the founders instead of appearing all at once. This is
+   * the motion that makes an Obsidian graph feel like a graph rather than a
+   * picture — nodes arrive, then the forces settle.
+   */
+  const revealRef = useRef(0);
+  const animDrawnRef = useRef<Map<string, { x: number; y: number }> | null>(null);
+
+  /** the camera itself is a spring — pan, zoom and fit all glide */
+  const camTargetRef = useRef({ x: 0, y: 0, k: 1 });
+  const camRef = useRef({ x: 0, y: 0, k: 1 });
+  const loopRef = useRef<number | null>(null);
+
+  /**
+   * One animation loop for everything. Positions, the camera and the reveal
+   * progress all advance on the same frame so links, halos and names never
+   * disagree with each other mid-motion.
+   */
+  useEffect(() => {
+    let raf = 0;
+    let alive = true;
+    const frame = () => {
+      if (!alive) return;
+      let busy = false;
+
+      // 1. medallions
+      if (animRef.current) {
+        const start = animRef.current;
+        const target = posRef.current;
+        const next = new Map<string, { x: number; y: number }>();
+        for (const [id, to] of target) {
+          const from = start.get(id) ?? to;
+          if (pinnedRef.current.has(id)) {
+            // pinned: already where the user put it, so no spring applies
+            next.set(id, posRef.current.get(id) ?? to);
+            continue;
+          }
+          const dx = to.x - from.x;
+          const dy = to.y - from.y;
+          if (Math.hypot(dx, dy) < 0.4) { next.set(id, to); continue; }
+          next.set(id, { x: from.x + dx * 0.18, y: from.y + dy * 0.18 });
+          busy = true;
+        }
+        animRef.current = busy ? next : null;
+        animDrawnRef.current = next;
+      }
+
+      // 2. camera
+      const cam = camRef.current;
+      const ct = camTargetRef.current;
+      const cdx = ct.x - cam.x, cdy = ct.y - cam.y, cdk = ct.k - cam.k;
+      if (Math.abs(cdx) > 0.15 || Math.abs(cdy) > 0.15 || Math.abs(cdk) > 0.0004) {
+        camRef.current = { x: cam.x + cdx * 0.18, y: cam.y + cdy * 0.18, k: cam.k + cdk * 0.18 };
+        busy = true;
+      }
+
+      // 3. reveal
+      if (revealRef.current < 1) {
+        revealRef.current = Math.min(1, revealRef.current + 0.03);
+        busy = true;
+      }
+
+      if (busy) {
+        setTick((t) => t + 1);
+        setView(camRef.current);
+      }
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    loopRef.current = raf;
+    return () => { alive = false; cancelAnimationFrame(raf); };
+  }, []);
+
+  /**
+   * Begin a tween. The medallions are drawn from posRef up to the moment a
+   * tween starts; from then until it settles they are drawn from animRef, which
+   * chases posRef. Layout changes and drops both arrive here.
+   */
+  const retarget = useCallback(() => {
+    for (const [id, q] of pinnedRef.current) {
+      if (posRef.current.has(id)) posRef.current.set(id, q);
+    }
+    const from = new Map<string, { x: number; y: number }>();
+    for (const id of posRef.current.keys()) {
+      const q = animRef.current?.get(id) ?? pinnedRef.current.get(id) ?? posRef.current.get(id);
+      if (q) from.set(id, { x: q.x, y: q.y });
+    }
+    animRef.current = from;
+    setTweening(true);
+    setTick((t) => t + 1);
+  }, []);
+
+
+  /**
+   * Per-node reveal, staggered by generation and then by position, so the clan
+   * blooms out from the founders rather than switching on all at once.
+   */
+  const revealOf = (id: string, gen: number) => {
+    const q = posRef.current.get(id);
+    const spread = q ? Math.abs(q.x) / 900 + Math.abs(q.y) / 700 : 0;
+    const delay = Math.min(0.55, gen * 0.13 + spread * 0.25);
+    const t = Math.max(0, Math.min(1, (revealRef.current - delay) / 0.45));
+    // ease-out cubic, no overshoot: nodes settle, they do not bounce
+    return 1 - Math.pow(1 - t, 3);
+  };
+
+  /** where a medallion is actually being drawn right now */
+  const drawnAt = useCallback(
+    (id: string) => {
+      void tick;
+      const target = posRef.current.get(id);
+      if (!target) return undefined;
+      return (
+        animDrawnRef.current?.get(id) ??
+        pinnedRef.current.get(id) ??
+        target
+      );
+    },
+    [tick]
+  );
 
   // ── derive: people, unions, generations, married-in ──────────────────────
   const model = useMemo(() => {
@@ -393,37 +550,36 @@ export function FamilyMapGraph({
   // couple's mixed rings state exactly who brought the line.
   const accentOf = useMemo(() => {
     const out = new Map<string, number>();
-    const seen = new Set<string>();
     const kids = new Set<string>();
     for (const u of tree.unions) for (const c of u.childrenIds) kids.add(c);
 
-    // The founders are gold. Each of their children FOUNDS A BRANCH, and every
-    // descendant of that child — blood and in-law alike — wears the branch
-    // colour. That is what makes a household read as one family and lets two
-    // neighbouring households differ, which a single inherited bloodline could
-    // never do: every descendant would have come out the same colour.
-    const queue: Array<{ id: string; idx: number }> = [];
+    // The founders are gold. Each of their children FOUNDS A BRANCH and every
+    // descendant of that child inherits the branch colour — blood children and
+    // the people they marry alike. A child is coloured by its BLOOD parent,
+    // never by the in-law, so a line keeps one colour however far it runs.
     if (rootUnion) {
-      queue.push({ id: rootUnion.personAId, idx: 0 });
-      if (rootUnion.personBId) queue.push({ id: rootUnion.personBId, idx: 1 });
+      out.set(rootUnion.personAId, 0);
+      if (rootUnion.personBId) out.set(rootUnion.personBId, 1);
+      const rootKids = sortChildIdsByBirthYear(
+        rootUnion.childrenIds,
+        new Map(tree.people.map((p) => [p.id, p]))
+      );
+      const walk = (pid: string, idx: number) => {
+        out.set(pid, idx);
+        for (const u of tree.unions) {
+          if (u.personAId !== pid && u.personBId !== pid) continue;
+          const spouse = u.personAId === pid ? u.personBId : u.personAId;
+          if (spouse && !out.has(spouse)) out.set(spouse, idx);
+          // only the blood partner carries the colour down
+          if (!kids.has(pid)) continue;
+          for (const c of sortChildIdsByBirthYear(u.childrenIds, new Map(tree.people.map((p) => [p.id, p])))) {
+            if (!out.has(c)) walk(c, idx);
+          }
+        }
+      };
+      rootKids.forEach((cid, i) => walk(cid, i + 1));
     }
-    const rootKids = rootUnion
-      ? sortChildIdsByBirthYear(rootUnion.childrenIds, new Map(tree.people.map((p) => [p.id, p])))
-      : [];
-    rootKids.forEach((cid, i) => queue.push({ id: cid, idx: i + 1 }));
-
-    while (queue.length) {
-      const { id, idx } = queue.shift()!;
-      if (seen.has(id)) continue;
-      seen.add(id);
-      out.set(id, idx);
-      const u = tree.unions.find((x) => x.personAId === id || x.personBId === id);
-      if (!u) continue;
-      const born = [u.personAId, u.personBId].find((x) => x && kids.has(x)) ?? u.personAId;
-      if (born !== id) continue; // only the blood partner walks the line down
-      for (const c of u.childrenIds) queue.push({ id: c, idx });
-    }
-    // everyone still unclaimed married in: their own colour, not the clan's
+    // anyone still unclaimed married in from outside: the in-law blue
     for (const p of tree.people) if (!out.has(p.id)) out.set(p.id, -1);
     return out;
   }, [tree, rootUnion]);
@@ -494,9 +650,10 @@ export function FamilyMapGraph({
         );
         const accent = accentOf.get(persons[0]) ?? 0;
 
-        // the pair's own row: two medallions with COUPLE_GAP of clear sky
-        // between their edges (a centre distance would have them touching)
-        const coupleW = persons.length === 2 ? 2 * r + COUPLE_GAP : r * 2;
+        // The pair's own row. COUPLE_GAP is the clear paper between the two
+        // medallion EDGES, so the block spans 4r + gap — the declared width and
+        // the seat positions have to agree or every sphere is sized from a lie.
+        const coupleW = persons.length === 2 ? 4 * r + COUPLE_GAP : r * 2;
 
         const kids = sortChildIdsByBirthYear(union.childrenIds, peopleById).filter((c) =>
           peopleById.has(c)
@@ -509,7 +666,18 @@ export function FamilyMapGraph({
           if (cu) {
             const b = build(cu, gen + 1, skyW);
             if (b.nodes.length) {
+              // Register the couple even when it is a SINGLE PARENT: Tala's
+              // union has no spouse, but she still hangs from Marco's midpoint,
+              // and forgetting that drew her as a disconnected orphan.
               unionOfChild.set(cid, cu.id);
+              if (!membersOfUnion.has(cu.id)) {
+                membersOfUnion.set(
+                  cu.id,
+                  [cu.personAId, cu.personBId].filter(
+                    (id): id is string => Boolean(id) && peopleById.has(id)
+                  )
+                );
+              }
               blocks.push(b);
               continue;
             }
@@ -586,7 +754,7 @@ export function FamilyMapGraph({
           const firstX = x + (w - coupleW) / 2;
           if (persons.length === 2) {
             pos.set(persons[0], { x: firstX + r, y: centreY });
-            pos.set(persons[1], { x: firstX + r + COUPLE_GAP + 2 * r, y: centreY });
+            pos.set(persons[1], { x: firstX + 3 * r + COUPLE_GAP, y: centreY });
           } else if (persons.length === 1) {
             pos.set(persons[0], { x: x + w / 2, y: centreY });
           }
@@ -897,13 +1065,14 @@ export function FamilyMapGraph({
       (size.w - padSide * 2) / w,
       (size.h - padTop - padBottom) / h
     );
-    setView({
+    camTargetRef.current = {
       x: -((x0 + x1) / 2) * k,
       // centre the content in the area BELOW the controls
       y: -((y0 + y1) / 2) * k + (padTop - padBottom) / 2,
       k,
-    });
-  }, [layout, nodes, size.w, size.h, forceFitKey, fitKey]);
+    };
+    retarget();
+  }, [layout, nodes, size.w, size.h, forceFitKey, fitKey, retarget]);
 
   // ── interaction ──────────────────────────────────────────────────────────
   const toGraph = (clientX: number, clientY: number) => {
@@ -916,26 +1085,77 @@ export function FamilyMapGraph({
     };
   };
 
+  /**
+   * Pointer down on empty paper pans; pointer down on a medallion drags that
+   * person. Which one is decided here by hit-testing the event target, so a
+   * drag never has to be cancelled after the fact.
+   */
   const onPointerDown = (e: React.PointerEvent) => {
-    // Pan only. A medallion dragged off its ring would leave its routed blood
-    // line behind, and the ring IS the generation story this map tells.
-    dragRef.current = { id: null, panning: true, lx: e.clientX, ly: e.clientY };
+    suppressClickRef.current = false;
+    const nodeEl = (e.target as Element).closest?.("[data-node-id]");
+    const id = nodeEl?.getAttribute("data-node-id") ?? null;
+    if (id) {
+      setHovered(id);
+      dragRef.current = { id, panning: false, lx: e.clientX, ly: e.clientY, moved: false };
+    } else {
+      dragRef.current = { id: null, panning: true, lx: e.clientX, ly: e.clientY, moved: false };
+    }
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
   };
 
   const onPointerMove = (e: React.PointerEvent) => {
     const d = dragRef.current;
+    const dx = e.clientX - d.lx;
+    const dy = e.clientY - d.ly;
+    if (!dx && !dy) return;
+    d.lx = e.clientX;
+    d.ly = e.clientY;
+
     if (d.panning) {
-      const dx = e.clientX - d.lx;
-      const dy = e.clientY - d.ly;
-      d.lx = e.clientX;
-      d.ly = e.clientY;
-      setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
+      // a pan is 1:1 with the finger, so both the spring and its target move
+      camRef.current = { ...camRef.current, x: camRef.current.x + dx, y: camRef.current.y + dy };
+      camTargetRef.current = { ...camTargetRef.current, x: camTargetRef.current.x + dx, y: camTargetRef.current.y + dy };
+      setView(camRef.current);
+      return;
     }
+    if (!d.id) return;
+
+    // drag in graph space, not screen space: the medallion has to keep up with
+    // the finger at any zoom level
+    d.moved = true;
+    // Move where the medallion is DRAWN, not where the layout wants it. During
+    // a tween those differ, and reading the target made the first frames of a
+    // drag snap back and the whole gesture feel dead.
+    const p = drawnAt(d.id) ?? posRef.current.get(d.id);
+    if (!p) return;
+    const next = { x: p.x + dx / view.k, y: p.y + dy / view.k };
+    posRef.current.set(d.id, next);
+    pinnedRef.current.set(d.id, next);
+    // write both frames: one is what the loop springs from, the other is what
+    // is on screen this instant
+    animRef.current?.set(d.id, next);
+    animDrawnRef.current?.set(d.id, next);
+    if (!dragging) setDragging(d.id);
+    setTick((t) => t + 1);
   };
 
-  const endDrag = () => {
-    dragRef.current = { id: null, panning: false, lx: 0, ly: 0 };
+  const endDrag = (e?: React.PointerEvent) => {
+    const d = dragRef.current;
+    if (d.id && d.moved) {
+      // drop it where it lies and let the spring settle everything around it
+      suppressClickRef.current = true;
+      setDragging(null);
+      setSettleKey((k) => k + 1);
+      retarget();
+    } else if (d.id && e) {
+      // A TAP. setPointerCapture() sends pointerup and click to the svg, so a
+      // plain tap on a medallion would never reach the node's own onClick —
+      // resolve it from the release coordinates instead.
+      const el = document.elementFromPoint(e.clientX, e.clientY);
+      const hit = el?.closest?.("[data-node-id]")?.getAttribute("data-node-id");
+      if (hit === d.id && !suppressClickRef.current) onPersonClick?.(d.id);
+    }
+    dragRef.current = { id: null, panning: false, lx: 0, ly: 0, moved: false };
   };
 
   const matches = (id: string) => {
@@ -954,7 +1174,7 @@ export function FamilyMapGraph({
   return (
     <div
       ref={wrapRef}
-      className="relative w-full overflow-hidden rounded-2xl border border-white/10 shadow-lg"
+      className="relative w-full overflow-hidden rounded-2xl border border-[#e3ded4] shadow-sm"
       style={{ height: "clamp(460px, 74vh, 780px)", backgroundColor: CANVAS_BG }}
     >
       <svg
@@ -965,56 +1185,45 @@ export function FamilyMapGraph({
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
-        onPointerCancel={endDrag}
+        onPointerCancel={() => endDrag()}
         onWheel={(e) => {
           e.preventDefault();
           const f = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-          setView((v) => ({ ...v, k: Math.min(4, Math.max(0.35, v.k * f)) }));
+          const k = Math.min(4, Math.max(0.3, camTargetRef.current.k * f));
+          camTargetRef.current = { ...camTargetRef.current, k };
         }}
       >
         <defs>
-          {/* Obsidian: a hairline grid and a vignette, both near-invisible so
-              the two link kinds still read without a legend */}
+          {/* paper: a very light grey hairline grid, nothing else */}
           <pattern
             id="fm-grid"
-            width="32"
-            height="32"
+            width="31"
+            height="31"
             patternUnits="userSpaceOnUse"
           >
-            <path d="M 32 0 L 0 0 0 32" fill="none" stroke={GRID_LINE} strokeWidth="1" />
+            <path d="M 31 0 L 0 0 0 31" fill="none" stroke={GRID_LINE} strokeWidth="1" />
           </pattern>
-          <radialGradient id="fm-vignette" cx="50%" cy="45%" r="78%">
-            <stop offset="0%" stopColor="#242424" stopOpacity="0.3" />
-            <stop offset="55%" stopColor="#1c1c1c" stopOpacity="0.15" />
-            <stop offset="100%" stopColor="#101010" stopOpacity="0.88" />
-          </radialGradient>
-          {/* one filled sphere per household, tinted by bloodline */}
+          {/* one soft tint per household, barely there on paper */}
           {ACCENTS.map((c, i) => (
             <radialGradient key={`sphere-${i}`} id={`fm-sphere-${i}`} cx="50%" cy="38%" r="62%">
-              <stop offset="0%" stopColor={c} stopOpacity="0.11" />
-              <stop offset="62%" stopColor={c} stopOpacity="0.07" />
-              <stop offset="100%" stopColor={c} stopOpacity="0.02" />
+              <stop offset="0%" stopColor={c} stopOpacity="0.1" />
+              <stop offset="70%" stopColor={c} stopOpacity="0.05" />
+              <stop offset="100%" stopColor={c} stopOpacity="0.015" />
             </radialGradient>
           ))}
-          <filter id="glow-sphere" x="-25%" y="-25%" width="150%" height="150%">
-            <feGaussianBlur stdDeviation="6" result="b" />
-            <feMerge>
-              <feMergeNode in="b" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-          {/* one bloom filter per accent, so glow always matches the ring */}
+          {/* On paper a heavy bloom reads as a smudge, so the rings keep only
+              a whisper of it — enough to feel lit, not enough to haze text. */}
           {ACCENTS.map((_, i) => (
-            <filter key={`glow-${i}`} id={`glow-a${i}`} x="-60%" y="-60%" width="220%" height="220%">
-              <feGaussianBlur stdDeviation={i === ACCENTS.length - 1 ? 6 : 7} result="b" />
+            <filter key={`glow-${i}`} id={`glow-a${i}`} x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="1.6" result="b" />
               <feMerge>
                 <feMergeNode in="b" />
                 <feMergeNode in="SourceGraphic" />
               </feMerge>
             </filter>
           ))}
-          <filter id="glow-blood" x="-30%" y="-30%" width="160%" height="160%">
-            <feGaussianBlur stdDeviation="2.6" result="b" />
+          <filter id="glow-blood" x="-25%" y="-25%" width="150%" height="150%">
+            <feGaussianBlur stdDeviation="1.1" result="b" />
             <feMerge>
               <feMergeNode in="b" />
               <feMergeNode in="SourceGraphic" />
@@ -1039,79 +1248,86 @@ export function FamilyMapGraph({
           fill="url(#fm-grid)"
           pointerEvents="none"
         />
-        <rect
-          x={-size.w}
-          y={-size.h}
-          width={size.w * 3}
-          height={size.h * 3}
-          fill="url(#fm-vignette)"
-          pointerEvents="none"
-        />
-        {/* faint dust motes — the reference's sky is not perfectly empty */}
-        <g aria-hidden pointerEvents="none" opacity="0.55">
-          {DUST.map((d, i) => (
-            <circle
-              key={`dust-${i}`}
-              cx={d.x * size.w}
-              cy={d.y * size.h}
-              r={d.r}
-              fill={d.blue ? DUST_BLUE : DUST_GOLD}
-              opacity={d.o}
-            />
-          ))}
-        </g>
-
         <g transform={`translate(${size.w / 2 + view.x} ${size.h / 2 + view.y}) scale(${view.k})`}>
-          {/* household spheres — a dim glowing circle around each couple and
-              everything descending from them, tinted by bloodline */}
+          {/* household spheres — one small ring per couple.
+              Deliberately COMPACT: the sphere marks the marriage, not the whole
+              branch. Descendants live outside it and simply inherit its colour,
+              which is why a busy clan stays legible instead of turning into a
+              pile of overlapping hoops. The radius therefore depends only on
+              the two medallions, and the couple gap is sized so two spheres on
+              the same row can never touch. */}
           <g aria-hidden pointerEvents="none">
-            {unionMembersRef.current.size === 0
-              ? null
-              : [...unionMembersRef.current.entries()].map(([unionId, ids]) => {
-                  const pts = ids
-                    .map((id) => posRef.current.get(id))
-                    .filter((p): p is { x: number; y: number } => Boolean(p));
-                  if (pts.length < 2) return null;
-                  const xs = pts.map((p) => p.x);
-                  const ys = pts.map((p) => p.y);
-                  const r = byId.get(ids[0])?.r ?? 30;
-                  // The halo wraps the COUPLE — partner to partner plus a
-                  // generous margin — not the whole subtree. Wrapped around
-                  // every descendant it swallowed its own children's households
-                  // and ten of them turned the canvas into overlapping hoops.
-                  const cx0 = (Math.min(...xs) + Math.max(...xs)) / 2;
-                  const cy0 = (Math.min(...ys) + Math.max(...ys)) / 2;
-                  const rad = (Math.max(...xs) - Math.min(...xs)) / 2 + r * 1.75;
-                  // the household belongs to whichever partner was born into
-                  // the clan, so an in-law never repaints their spouse's sphere
-                  const acc = ids
-                    .map((id) => accentOf.get(id) ?? 0)
-                    .find((a) => a >= 0) ?? 0;
-                  const colour = accentColour(acc);
-                  return (
-                    <g key={`sphere-${unionId}`}>
-                      <circle
-                        cx={cx0}
-                        cy={cy0}
-                        r={rad}
-                        fill={`url(#fm-sphere-${accentIndex(acc)})`}
-                        stroke={colour}
-                        strokeWidth={2.2}
-                        strokeOpacity={0.42}
-                        filter="url(#glow-sphere)"
-                      />
-                    </g>
-                  );
-                })}
+            {[...unionMembersRef.current.entries()].map(([unionId, ids]) => {
+              if (!ids.length) return null;
+              if (ids.length === 1) {
+                // a single parent still owns a household: a circle around them
+                const a = drawnAt(ids[0]);
+                if (!a) return null;
+                const r0 = byId.get(ids[0])?.r ?? 30;
+                const acc1 = Math.max(0, accentOf.get(ids[0]) ?? 0);
+                return (
+                  <circle
+                    key={`sphere-${unionId}`}
+                    cx={a.x}
+                    cy={a.y}
+                    r={r0 + SPHERE_MARGIN + 2}
+                    fill={`url(#fm-sphere-${accentIndex(acc1)})`}
+                    stroke={accentColour(acc1)}
+                    strokeWidth={1.6}
+                    strokeOpacity={0.55}
+                  />
+                );
+              }
+              const a = drawnAt(ids[0]);
+              const b = drawnAt(ids[1]);
+              if (!a || !b) return null;
+              const ra = byId.get(ids[0])?.r ?? 30;
+              const rb = byId.get(ids[1])?.r ?? 30;
+              const cx0 = (a.x + b.x) / 2;
+              const cy0 = (a.y + b.y) / 2;
+              // An ELLIPSE, not a circle: a circle big enough to contain two
+              // medallions is taller than the medallions themselves, so ten of
+              // them forced 200px rows and shrank the whole map. Squashing the
+              // halo to the couple's own shape wraps them just as clearly and
+              // needs a fraction of the height.
+              // A STADIUM, not a circle or a plain ellipse: two equal rounded
+              // ends joined by a straight middle follows the pair exactly, so
+              // the halo hugs the couple without reserving the empty corners an
+              // ellipse needs. That is what keeps every halo compact.
+              const rad0 = Math.max(ra, rb) + SPHERE_MARGIN + 4;
+              const halfSpan = Math.abs(a.x - b.x) / 2;
+              const acc = ids.map((id) => accentOf.get(id) ?? -1).find((v) => v >= 0) ?? 0;
+              const colour = accentColour(acc);
+              const left = cx0 - halfSpan;
+              const right = cx0 + halfSpan;
+              const d = [
+                `M${left} ${cy0 - rad0}`,
+                `H${right}`,
+                `A${rad0} ${rad0} 0 0 1 ${right} ${cy0 + rad0}`,
+                `H${left}`,
+                `A${rad0} ${rad0} 0 0 1 ${left} ${cy0 - rad0}`,
+                "Z",
+              ].join(" ");
+              return (
+                <path
+                  key={`sphere-${unionId}`}
+                  d={d}
+                  fill={`url(#fm-sphere-${accentIndex(acc)})`}
+                  stroke={colour}
+                  strokeWidth={1.6}
+                  strokeOpacity={0.55}
+                />
+              );
+            })}
           </g>
 
-          {/* marriage bars — one glowing blue bar between partners, nothing else */}
+          {/* marriage lines — one line between partners, year beneath it */}
           <g aria-hidden>
             {edges
               .filter((e) => e.kind === "spouse")
               .map((e) => {
-                const a = posRef.current.get(e.source);
-                const b = posRef.current.get(e.target);
+                const a = drawnAt(e.source);
+                const b = drawnAt(e.target);
                 if (!a || !b) return null;
                 const ra = byId.get(e.source)?.r ?? 14;
                 const rb = byId.get(e.target)?.r ?? 14;
@@ -1124,17 +1340,44 @@ export function FamilyMapGraph({
                 const end = { x: b.x - ux * rb, y: b.y - uy * rb };
                 const mid = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
 
+                // In a couple the partners always sit side by side on the same
+                // row, so the line is horizontal and "below" is unambiguous:
+                // the year hangs under the line's midpoint, clear of both
+                // medallions and clear of the names beneath them.
+                // Centred in the couple's gap, just under the line: the names
+                // sit BELOW the medallions, so this slot is empty by
+                // construction — no collision pass needed for the year.
+                const under = 13;
                 const f = (n: number) => n.toFixed(1);
                 return (
                   <g key={e.id}>
                     <path
                       d={`M${f(start.x)} ${f(start.y)}L${f(end.x)} ${f(end.y)}`}
                       stroke={SPOUSE}
-                      strokeWidth={3.4}
+                      strokeWidth={2.9}
                       strokeLinecap="round"
                       fill="none"
-                      style={{ filter: `url(#glow-a${ACCENTS.length - 1})` }}
                     />
+                    {e.marriedYear ? (
+                      <text
+                        x={mid.x}
+                        y={mid.y + under}
+                        textAnchor="middle"
+                        fontSize={12 * Math.max(0.9, nodeScale)}
+                        fontWeight={600}
+                        fill={SPOUSE}
+                        // halo the glyphs in paper colour: the year is small and
+                        // crosses both a hairline grid and the couple's own tint
+                        style={{
+                          paintOrder: "stroke",
+                          stroke: CANVAS_BG,
+                          strokeWidth: 3.5,
+                          strokeLinejoin: "round",
+                        }}
+                      >
+                        {e.marriedYear}
+                      </text>
+                    ) : null}
                   </g>
                 );
               })}
@@ -1144,7 +1387,7 @@ export function FamilyMapGraph({
           <g aria-hidden>
             {bloodLooms.map((group) => {
               const partners = group.fromCouple
-                .map((id) => posRef.current.get(id))
+                .map((id) => drawnAt(id))
                 .filter((p): p is { x: number; y: number } => Boolean(p));
               if (!partners.length) return null;
 
@@ -1162,7 +1405,7 @@ export function FamilyMapGraph({
               return (
                 <g key={group.unionId} opacity={dim ? 0.08 : 1}>
                   {group.kids.map((k) => {
-                    const c = posRef.current.get(k.id);
+                    const c = drawnAt(k.id);
                     if (!c) return null;
                     // Straight descent. Because each couple is seated exactly
                     // on its wedge's mid angle and every child lives inside
@@ -1175,18 +1418,26 @@ export function FamilyMapGraph({
                     const len = Math.hypot(dx, dy) || 1;
                     const ex = c.x - (dx / len) * (k.r + 1.5);
                     const ey = c.y - (dy / len) * (k.r + 1.5);
+                    // A couple's midpoint sits between two medallions, so the
+                    // line is long. A SINGLE parent's midpoint IS the medallion
+                    // centre, and a short hop to an only child hides entirely
+                    // behind the parent's own halo — so start that line at the
+                    // parent's edge and give it a visible run.
+                    const single = group.fromCouple.length === 1;
+                    const sx = single ? ox + (dx / len) * (k.r + 2) : ox;
+                    const sy = single ? oy + (dy / len) * (k.r + 2) : oy;
                     // A gentle S-curve, not a straight chord: the reference's
                     // descent lines leave the couple straight down and arrive
                     // at the child straight down, which is what makes a wide
                     // family read as an arc of its own rather than as a bundle
                     // of rays crossing its cousins.
-                    const spanY = ey - oy;
-                    const c1y = oy + spanY * 0.42;
+                    const spanY = ey - sy;
+                    const c1y = sy + spanY * 0.42;
                     const c2y = ey - spanY * 0.42;
                     return (
                       <path
                         key={k.id}
-                        d={`M${f(ox)} ${f(oy)}C${f(ox)} ${f(c1y)} ${f(ex)} ${f(c2y)} ${f(ex)} ${f(ey)}`}
+                        d={`M${f(sx)} ${f(sy)}C${f(sx)} ${f(c1y)} ${f(ex)} ${f(c2y)} ${f(ex)} ${f(ey)}`}
                         fill="none"
                         stroke={BLOOD}
                         strokeWidth={2.4}
@@ -1197,8 +1448,9 @@ export function FamilyMapGraph({
                       />
                     );
                   })}
-                  {/* where two bloodlines intersect, the kernel goes blue */}
-                  {(() => {
+                  {/* where two bloodlines intersect, the kernel goes blue.
+                      A single parent has nothing to intersect, so no dot. */}
+                  {group.fromCouple.length > 1 && (() => {
                     const accs = group.fromCouple.map((id) => accentOf.get(id) ?? 0);
                     const split = new Set(accs).size > 1;
                     return (
@@ -1222,7 +1474,7 @@ export function FamilyMapGraph({
           {/* avatars */}
           <g>
             {nodes.map((n) => {
-              const p = posRef.current.get(n.id);
+              const p = drawnAt(n.id);
               if (!p) return null;
               const hit = matches(n.id);
               const isHover = hovered === n.id;
@@ -1231,14 +1483,26 @@ export function FamilyMapGraph({
                 <g
                   key={n.id}
                   data-node-id={n.id}
-                  transform={`translate(${p.x} ${p.y})`}
-                  opacity={hit ? 1 : 0.12}
-                  style={{ cursor: onPersonClick ? "pointer" : "grab" }}
+                  transform={`translate(${p.x} ${p.y}) scale(${
+                    0.72 + 0.28 * revealOf(n.id, n.gen)
+                  })`}
+                  opacity={(hit ? 1 : 0.18) * Math.min(1, revealOf(n.id, n.gen) * 1.6)}
+                  style={{ cursor: dragging === n.id ? "grabbing" : "grab" }}
                   onPointerEnter={() => setHovered(n.id)}
                   onPointerLeave={() => setHovered((h) => (h === n.id ? null : h))}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onPersonClick?.(n.id);
+                    }
+                  }}
                   onFocus={() => setHovered(n.id)}
                   onBlur={() => setHovered((h) => (h === n.id ? null : h))}
-                  onClick={() => onPersonClick?.(n.id)}
+                  onClick={() => {
+                    // Real clicks are handled in endDrag: pointer capture makes
+                    // the svg the click target. This stays for keyboard/AT use.
+                    if (suppressClickRef.current) return;
+                  }}
                   tabIndex={0}
                   role={onPersonClick ? "button" : undefined}
                   aria-label={`${n.person.fullName}${n.person.nickname ? `, “${n.person.nickname}”` : ""}${deceased ? ", in memoriam" : ""}`}
@@ -1252,7 +1516,7 @@ export function FamilyMapGraph({
                     const ring = isHover ? "#ffffff" : acc;
                     return (
                       <>
-                        <circle r={n.r} fill="#23252b" stroke="none" />
+                        <circle r={n.r} fill="#ffffff" stroke="none" />
                         {n.person.photoUrl ? (
                           <image
                             href={n.person.photoUrl}
@@ -1322,50 +1586,14 @@ export function FamilyMapGraph({
             })}
           </g>
 
-          {/* marriage years, drawn last so a medallion can never paint over
-              them. The pill sits ON the bar in the gap between the partners,
-              which is the one place in a tidy tree that is always empty. */}
-          <g aria-hidden>
-            {edges
-              .filter((e) => e.kind === "spouse" && e.marriedYear)
-              .map((e) => {
-                const a = posRef.current.get(e.source);
-                const b = posRef.current.get(e.target);
-                if (!a || !b) return null;
-                return (
-                  <g key={`year-${e.id}`} transform={`translate(${(a.x + b.x) / 2} ${(a.y + b.y) / 2})`}>
-                    <rect
-                      x={-BADGE_W / 2}
-                      y={-BADGE_H / 2}
-                      width={BADGE_W}
-                      height={BADGE_H}
-                      rx={8.5}
-                      fill="#141418"
-                      stroke={SPOUSE}
-                      strokeWidth={1.2}
-                      opacity={0.96}
-                    />
-                    <text
-                      y={3.6}
-                      fontSize={10}
-                      fontWeight={700}
-                      textAnchor="middle"
-                      fill={SPOUSE}
-                    >
-                      {e.marriedYear}
-                    </text>
-                  </g>
-                );
-              })}
-          </g>
         </g>
       </svg>
 
       {/* hover / focus label — the only place a name appears */}
       {hoveredPerson && (
-        <div className="pointer-events-none absolute bottom-3 left-3 max-w-[70%] rounded-xl border border-white/15 bg-[#1c1c20]/95 px-3 py-2 shadow-lg backdrop-blur">
-          <p className="text-xs font-bold text-[#f5b041]">{hoveredPerson.fullName}</p>
-          <p className="text-[11px] text-[#9a9aa2]">
+        <div className="pointer-events-none absolute bottom-3 left-3 max-w-[70%] rounded-xl border border-[#e3ded4] bg-white/95 px-3 py-2 shadow-sm backdrop-blur">
+          <p className="text-xs font-bold text-[#3b3733]">{hoveredPerson.fullName}</p>
+          <p className="text-[11px] text-[#8a8378]">
             {hoveredPerson.nickname ? `“${hoveredPerson.nickname}” · ` : ""}
             {[hoveredPerson.born, hoveredPerson.died].filter(Boolean).join("–") ||
               "years unknown"}
@@ -1375,7 +1603,7 @@ export function FamilyMapGraph({
 
       {/* search */}
       <div className="absolute left-3 top-3">
-        <span className="material-symbols-outlined pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[15px] text-[#7d7d86]">
+        <span className="material-symbols-outlined pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[15px] text-[#a8a196]">
           search
         </span>
         <input
@@ -1384,39 +1612,45 @@ export function FamilyMapGraph({
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Find a member…"
           aria-label="Find a member"
-          className="w-44 rounded-full border border-white/15 bg-white/5 py-1.5 pl-8 pr-3 text-[12px] text-[#e4e4e7] placeholder:text-white/35 focus:border-[#4ea8de] focus:outline-none"
+          className="w-44 rounded-full border border-[#e3ded4] bg-white/90 py-1.5 pl-8 pr-3 text-[12px] text-[#3b3733] placeholder:text-[#a8a196] focus:border-[#3b82f6] focus:outline-none"
         />
       </div>
 
       {/* zoom controls — stacked clear of the search field on narrow screens */}
-      <div className="absolute right-3 top-3 flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-1.5 py-1 shadow-xs backdrop-blur">
+      <div className="absolute right-3 top-3 flex items-center gap-1 rounded-full border border-[#e3ded4] bg-white/90 px-1.5 py-1 shadow-xs backdrop-blur">
         <button
           type="button"
-          onClick={() => setView((v) => ({ ...v, k: Math.min(4, v.k * 1.18) }))}
+          onClick={() => {
+            const k = Math.min(4, camTargetRef.current.k * 1.22);
+            camTargetRef.current = { ...camTargetRef.current, k };
+          }}
           aria-label="Zoom in"
-          className="rounded-full p-1.5 text-[#e4e4e7] hover:bg-white/10"
+          className="rounded-full p-1.5 text-[#4a453f] hover:bg-[#f0ece3]"
         >
           <span className="material-symbols-outlined text-[18px]">add</span>
         </button>
         <button
           type="button"
-          onClick={() => setView((v) => ({ ...v, k: Math.max(0.35, v.k / 1.18) }))}
+          onClick={() => {
+            const k = Math.max(0.3, camTargetRef.current.k / 1.22);
+            camTargetRef.current = { ...camTargetRef.current, k };
+          }}
           aria-label="Zoom out"
-          className="rounded-full p-1.5 text-[#e4e4e7] hover:bg-white/10"
+          className="rounded-full p-1.5 text-[#4a453f] hover:bg-[#f0ece3]"
         >
           <span className="material-symbols-outlined text-[18px]">remove</span>
         </button>
         <button
           type="button"
           onClick={() => setFitKey((k) => k + 1)}
-          className="rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#e4e4e7] hover:bg-white/10"
+          className="rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#4a453f] hover:bg-[#f0ece3]"
         >
           Fit
         </button>
       </div>
 
-      <p className="pointer-events-none absolute bottom-3 right-3 hidden text-[10px] text-white/30 sm:block">
-        drag to pan · scroll to zoom · hover for a name
+      <p className="pointer-events-none absolute bottom-3 right-3 hidden text-[10px] text-[#b3ab9e] sm:block">
+        drag a medallion to move it · drag the paper to pan · scroll to zoom
       </p>
     </div>
   );
