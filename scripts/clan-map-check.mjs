@@ -241,6 +241,79 @@ const main = async () => {
       bell.status === 200 && bell.json?.pending === 0);
   }
 
+  // ── 5. names never reach the public tier ──────────────────────────────
+  //
+  // A confirmed link being public is a fact about two CLANS. It is not
+  // consent to publish the people inside them, and the payload used to carry
+  // exactly that: both families' full names and birth years.
+  const publicPayload = await get("/api/clan-map");
+  const publicRaw = JSON.stringify(publicPayload.json ?? {});
+  ok(
+    "the public map carries no person names",
+    !/aFullName|bFullName|"evidence"\s*:/.test(publicRaw),
+    Object.keys(publicPayload.json?.links?.[0] ?? {}).join(",") || "no links"
+  );
+  ok(
+    "the public map counts the links behind an edge instead of naming them",
+    (publicPayload.json?.links ?? []).every((l) => typeof l.evidenceCount === "number"),
+    `${(publicPayload.json?.links ?? []).length} link(s)`
+  );
+  ok(
+    "the public map never says which clan raised a request",
+    !publicRaw.includes("proposedBy")
+  );
+
+  // ── 6. the private tier is genuinely private ──────────────────────────
+  const anonConn = await get("/api/clan-map/connections");
+  ok(
+    "connections are refused without the passcode",
+    anonConn.status === 403 && anonConn.json?.ok === false,
+    `status ${anonConn.status}`
+  );
+  ok(
+    "and the refusal names nobody",
+    !/aFullName|bFullName|displayName/.test(JSON.stringify(anonConn.json ?? {}))
+  );
+
+  // ── 7. the settings page is not readable by strangers ─────────────────
+  const anonEdit = await get("/edit/clan-map");
+  ok(
+    "the settings page shows a locked screen, not the requests",
+    /are locked|Enter family passcode/i.test(anonEdit.text) &&
+      !/aFullName|Waiting on you/i.test(anonEdit.text)
+  );
+
+  // ── 8. one card per clan, however many members connect it ─────────────
+  // unlocked via header instead of cookie: the API accepts either, and this
+  // keeps the check independent of the browser jar
+  const connUnlocked = await fetch(`${BASE}/api/clan-map/connections`, {
+    headers: {
+      cookie: "clanroots_active_clan=default",
+      "x-family-passcode": PASSCODE,
+    },
+  });
+  const connJson = await connUnlocked.json().catch(() => ({}));
+  ok(
+    "an unlocked clan reads its connections",
+    connUnlocked.status === 200 && connJson.ok === true,
+    `status ${connUnlocked.status}`
+  );
+  const slugs = (connJson.cards ?? []).map((c) => c.slug);
+  ok(
+    "each clan appears once, even with several links",
+    slugs.length === new Set(slugs).size,
+    slugs.join(",") || "no cards"
+  );
+  ok(
+    "an unpublished clan is never named in a card",
+    (connJson.cards ?? []).every((c) => c.published || c.displayName === null || c.isYou)
+  );
+  ok(
+    "the system total is on the private tier only",
+    typeof connJson.totals?.clans === "number" && connJson.totals.clans >= 1,
+    JSON.stringify(connJson.totals ?? {})
+  );
+
   // leave the store the way we found it, so a second run starts from the same
   // place as the first — a check suite that only passes once is a trap
   await putAuth("/api/clan-map/publication", {

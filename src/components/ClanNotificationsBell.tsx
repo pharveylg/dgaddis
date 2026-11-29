@@ -152,13 +152,22 @@ export function ClanNotificationsBell({ className = "" }: { className?: string }
             </div>
           )}
 
-          {(counts?.sent ?? 0) > 0 && (
-            <div className="px-3.5 py-2.5 border-t border-outline-variant">
-              <p className="text-[11.5px] text-bark-muted">
-                <strong className="text-primary">{counts?.sent}</strong>{" "}
-                {(counts?.sent ?? 0) === 1 ? "request" : "requests"} you sent, waiting on the
-                other clan.
-              </p>
+          {((counts?.sent ?? 0) > 0 || (counts?.confirmed ?? 0) > 0) && (
+            <div className="px-3.5 py-2.5 border-t border-outline-variant space-y-1">
+              {(counts?.sent ?? 0) > 0 && (
+                <p className="text-[11.5px] text-bark-muted">
+                  <strong className="text-primary">{counts?.sent}</strong>{" "}
+                  {(counts?.sent ?? 0) === 1 ? "request" : "requests"} you sent, waiting on the
+                  other clan.
+                </p>
+              )}
+              {(counts?.confirmed ?? 0) > 0 && (
+                <p className="text-[11.5px] text-bark-muted">
+                  <strong className="text-primary">{counts?.confirmed}</strong>{" "}
+                  {(counts?.confirmed ?? 0) === 1 ? "connection" : "connections"} confirmed and on
+                  the map.
+                </p>
+              )}
             </div>
           )}
 
@@ -169,6 +178,13 @@ export function ClanNotificationsBell({ className = "" }: { className?: string }
               className="text-[11.5px] font-semibold text-secondary hover:underline"
             >
               Open the Clan Map
+            </Link>
+            <Link
+              href="/clan-map/connections"
+              onClick={() => setOpen(false)}
+              className="text-[11.5px] font-semibold text-secondary hover:underline"
+            >
+              See the connections
             </Link>
             <Link
               href="/edit/clan-map"
