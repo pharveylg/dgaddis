@@ -161,7 +161,7 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
     }
     const gw = Math.max(1, maxX - minX);
     const gh = Math.max(1, maxY - minY);
-    const k = Math.min(1.35, Math.max(0.25, Math.min((W - 48) / gw, (H - 48) / gh)));
+    const k = Math.min(1.25, Math.max(0.05, Math.min((W - 80) / gw, (H - 96) / gh)));
     const tx = W / 2 - ((minX + maxX) / 2) * k;
     const ty = H / 2 - ((minY + maxY) / 2) * k;
 
