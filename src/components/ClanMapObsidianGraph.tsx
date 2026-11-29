@@ -136,9 +136,11 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
         b.vy -= dy * f;
       }
 
-      // Gentle pull toward clan cluster center
+      // Gentle pull toward clan cluster center (bridge nodes pull toward the center between clans)
       for (const n of nodes) {
-        const c = clusterCenter.get(n.clanSlug)!;
+        const c = n.isBridge
+          ? { cx: W / 2, cy: H / 2 }
+          : clusterCenter.get(n.clanSlug)!;
         n.vx += (c.cx - n.x) * 0.03;
         n.vy += (c.cy - n.y) * 0.03;
         n.vx *= 0.82;
