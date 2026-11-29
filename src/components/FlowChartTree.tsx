@@ -643,7 +643,8 @@ export function FlowChartTree({
           {/* ── Blood lines: union → each biological child ──────────────────
               A couple's line starts at the middle of their union link and drops
               to a sibling bus; each child is picked up from that bus by its own
-              drop line. A single parent starts from the bottom of their card. */}
+              drop line. A union with one recorded parent starts from the bottom of
+              their card. */}
           {all.map((node) => {
             if (node.children.length === 0) return null;
             const busY = childBusY(node);

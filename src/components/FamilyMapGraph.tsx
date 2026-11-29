@@ -1363,7 +1363,7 @@ export function FamilyMapGraph({
             {[...unionMembersRef.current.entries()].map(([unionId, ids]) => {
               if (!ids.length) return null;
               if (ids.length === 1) {
-                // a single parent still owns a household: a circle around them
+                // a union with one recorded parent still owns a household: a circle around them
                 const a = drawnAt(ids[0]);
                 if (!a) return null;
                 const r0 = byId.get(ids[0])?.r ?? 30;
@@ -1602,7 +1602,7 @@ export function FamilyMapGraph({
                     );
                   })}
                   {/* where two bloodlines intersect, the kernel goes blue.
-                      A single parent has nothing to intersect, so no dot. */}
+                      A union with one recorded parent has nothing to intersect, so no dot. */}
                   {group.fromCouple.length > 1 && (() => {
                     const accs = group.fromCouple.map((id) => accentOf.get(id) ?? 0);
                     const split = new Set(accs).size > 1;

@@ -1339,7 +1339,15 @@ export function PersonProfileModal({
                           ? union.marriedYear
                             ? `Spouse · Married ${union.marriedYear}`
                             : "Partner"
-                          : "Single Parent Household"}
+                          // Show the connection as it is: the names of who is
+                          // in it. No household category and no verdict — a
+                          // union with children and one recorded parent is
+                          // simply that person's children, and whether a second
+                          // parent exists elsewhere in the tree is not
+                          // something this card is entitled to guess at.
+                          : union.childrenIds.length > 0
+                            ? "Children"
+                            : "No partner recorded"}
                       </span>
                       <Link
                         href={href(`/edit/tree?union=${encodeURIComponent(
@@ -1353,6 +1361,12 @@ export function PersonProfileModal({
                         Edit couple / children
                       </Link>
                     </div>
+
+                    {!partner && (
+                      <p className="text-xs text-on-surface-variant">
+                        Recorded with {person.fullName} only.
+                      </p>
+                    )}
 
                     {partner && (
                       <button

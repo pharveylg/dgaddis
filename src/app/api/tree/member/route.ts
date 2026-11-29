@@ -353,64 +353,49 @@ export async function POST(req: NextRequest) {
         return u.personAId === targetPerson.id && !u.personBId;
       });
 
-      // ── the spouse arrived late: fold the single-parent union into the pair ──
+      // ── the spouse arrived late: complete a household that is only missing ──
       //
-      // The common workflow, and the one that produces the phantom label:
+      // The workflow: a relative is added before their partner exists, so they
+      // land in a single-parent union; the partner is added afterwards.
       //
-      //   1. A relative is added before their partner exists, so they land in a
-      //      single-parent union holding their children.
-      //   2. The partner is added afterwards and linked.
+      // The original code only looked for a single-parent union belonging to
+      // the person being SAVED. When you add the partner second — the normal
+      // direction — that union belongs to the SPOUSE, so it was never found,
+      // and you got two unions for one couple.
       //
-      // Without this, step 2 creates a SECOND union between the same two people
-      // while the children stay on the childless single-parent one — so the
-      // profile shows "Single Parent Household" directly above the spouse's
-      // name, and the tree draws the couple with no children.
+      // WHAT NOT TO DO, and this was wrong once already: do not assume a
+      // single-parent union is an unfinished couple and fold the children into
+      // a later marriage. A one-parent union is frequently CORRECT DATA —
+      // a child from an earlier relationship who never had a second parent on
+      // this tree. Paul Hilario has a child from a past relationship and a
+      // recent spouse; merging them would rewrite his family's history. The
+      // difference is visible in the data and we use it:
       //
-      // The original version of this block had two faults, and together they
-      // explain "sometimes they appear as single parent":
+      //   single-parent union, NO children  → nothing to preserve. It is a
+      //       placeholder, and giving it the missing partner changes no fact.
+      //   single-parent union, WITH children → a real one-parent household.
+      //       Leave it alone. The new marriage is its own union, correctly.
       //
-      //   · It looked only for a single-parent union belonging to the person
-      //     being SAVED. When you add the partner second, the single-parent
-      //     union belongs to the SPOUSE, so it was never found. That is the
-      //     normal direction of this workflow, so it failed most of the time.
-      //   · It only ran on this path at all, never when the relationship was
-      //     edited afterwards.
-      //
-      // Search both directions: whichever of the two already has a
-      // single-parent union, adopt the other as the missing partner.
-      if (spouseId) {
-        const singleOf = (u: { personAId: string; personBId: string }, pid: string) =>
-          !u.personBId && u.personAId === pid;
-
-        if (!ownUnion) {
-          const singleUnion =
-            unions.find((u) => singleOf(u, targetPerson.id)) ||
-            unions.find((u) => singleOf(u, spouseId));
-          if (singleUnion) {
-            const alreadyA = singleUnion.personAId === targetPerson.id;
-            singleUnion.personBId = alreadyA ? spouseId : targetPerson.id;
-            singleUnion.marriedYear =
-              singleUnion.marriedYear || mCheck.value || "";
-            ownUnion = singleUnion;
-          }
-        } else {
-          // The pair already exists. If a stray single-parent union for either
-          // of them is still holding children, move them across and drop it —
-          // otherwise the children are stranded on a union with one parent
-          // while the marriage sits childless next to it.
-          const stray = unions.find(
+      // So a late spouse is only attached to a childless placeholder. Anything
+      // else stays exactly as the family recorded it.
+      if (spouseId && !ownUnion) {
+        const childlessSingleOf = (pid: string) =>
+          unions.find(
             (u) =>
-              u.id !== ownUnion!.id &&
-              (singleOf(u, targetPerson.id) || singleOf(u, spouseId))
+              !u.personBId &&
+              u.personAId === pid &&
+              u.childrenIds.length === 0
           );
-          if (stray) {
-            for (const cid of stray.childrenIds) {
-              if (!ownUnion.childrenIds.includes(cid)) {
-                ownUnion.childrenIds.push(cid);
-              }
-            }
-            unions.splice(unions.indexOf(stray), 1);
-          }
+
+        const placeholder =
+          childlessSingleOf(targetPerson.id) || childlessSingleOf(spouseId);
+
+        if (placeholder) {
+          const alreadyA = placeholder.personAId === targetPerson.id;
+          placeholder.personBId = alreadyA ? spouseId : targetPerson.id;
+          placeholder.marriedYear =
+            placeholder.marriedYear || mCheck.value || "";
+          ownUnion = placeholder;
         }
       }
 

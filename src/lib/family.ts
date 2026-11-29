@@ -229,8 +229,8 @@ export interface GalleryPhoto {
 export interface TreeUnion {
   id: string;
   personAId: string;
-  personBId: string; // "" for single parent
-  marriedYear: string; // "" for unmarried partners or single parents
+  personBId: string; // "" when no second parent is recorded
+  marriedYear: string; // "" when there is no marriage year to show
   childrenIds: string[];
 }
 
@@ -2081,9 +2081,11 @@ export function formatUnionLabel(
 ): string {
   const pA = peopleById.get(union.personAId);
   const pB = union.personBId ? peopleById.get(union.personBId) : undefined;
+  // No verdict on the household: just who is connected. A union with one
+  // person is that person; the absence of a second parent is not a category.
   const names = pB
     ? `${pA?.fullName || "Unknown"} & ${pB.fullName}`
-    : `${pA?.fullName || "Unknown"} (Single Parent)`;
+    : `${pA?.fullName || "Unknown"}`;
   const depth = depthMap.get(union.personAId);
   const genTag = depth !== undefined ? formatGenerationDepth(depth, true) : "Unlinked";
   const mTag = union.marriedYear ? ` · m. ${union.marriedYear}` : "";

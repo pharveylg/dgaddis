@@ -28,7 +28,8 @@ export default async function EditTreePage({
           </h1>
           <p className="mt-1.5 text-sm text-ink-600">
             Add or edit family members, upload square portraits, manage married
-            couples, unmarried partners or single parents, and choose the root
+            couples, partners, and anyone with no second parent recorded, and
+            choose the root
             household.
           </p>
         </div>

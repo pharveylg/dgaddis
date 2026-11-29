@@ -95,15 +95,22 @@ const main = async () => {
     spousePersonId: pilar,
   });
   ok("the partner can be added afterwards", a2.json?.ok === true);
+  // Deliberately NOT merged. A union holding a child and one recorded parent
+  // is left exactly as entered: it may be a child from an earlier
+  // relationship, and this route cannot tell the difference. Merging on a
+  // guess rewrites a family's history to tidy a label.
+  const pilarUnions = describe(a2.json.tree, pilar);
   ok(
-    "the pair ends up as ONE union, not two",
-    unionsOf(a2.json.tree, pilar).length === 1,
-    `${unionsOf(a2.json.tree, pilar).length} union(s)`
+    "the child's recorded parent is not changed by the later marriage",
+    pilarUnions.some(
+      (u) => u.partner === null && u.children.includes(`Rico Prueba${stamp}`)
+    ),
+    JSON.stringify(pilarUnions)
   );
   ok(
-    "with both partners and the earlier child together",
-    correctlyPair(a2.json.tree, pilar, `Nonoy Prueba${stamp}`, [`Rico Prueba${stamp}`]),
-    JSON.stringify(describe(a2.json.tree, pilar))
+    "and the marriage is its own union",
+    pilarUnions.some((u) => u.partner === `Nonoy Prueba${stamp}`),
+    JSON.stringify(pilarUnions)
   );
 
   // ── 2. the reverse order: married first, child added later ─────────────
@@ -129,15 +136,76 @@ const main = async () => {
     JSON.stringify(describe(b3.json.tree, ester))
   );
 
-  // ── 3. never invent an empty second household ──────────────────────────
-  const all = (await call("GET", "/api/export?format=json")).json.tree;
-  const emptySingle = (all.unions || []).filter(
-    (u) => !u.personBId && (u.childrenIds || []).length === 0
-  );
+  // ── 2b. a child from a PAST relationship must never be re-parented ────
+  //  This is the case that proves the rule matters. Paul has a child from an
+  //  earlier relationship and a recent spouse; Patrick has children with no
+  //  mother recorded at all. Both are CORRECT DATA. An earlier version of this
+  //  fix folded such children into the later marriage, which rewrote a family's
+  //  history to remove an awkward label. Losing this check means losing that.
+  const c1 = await call("POST", "/api/tree/member", {
+    fullName: `Oscar Prueba${stamp}`,
+    newChildren: [{ fullName: `Paolo Prueba${stamp}`, born: "1996" }],
+  });
+  const oscar = c1.json.person.id;
+
+  // he later marries — his earlier child must NOT be moved into that marriage
+  const c2 = await call("POST", "/api/tree/member", {
+    fullName: `Vilma Prueba${stamp}`,
+    spousePersonId: oscar,
+  });
+  const oscarUnions = describe(c2.json.tree, oscar);
   ok(
-    "no union is left with one partner and no children",
-    emptySingle.length === 0,
-    emptySingle.length ? `${emptySingle.length} empty union(s): ${emptySingle.slice(0, 3).map((u) => u.id).join(", ")}` : ""
+    "a child from an earlier relationship keeps its own one-parent union",
+    oscarUnions.length === 2 &&
+      oscarUnions.some((u) => u.partner === `Vilma Prueba${stamp}` && u.children.length === 0) &&
+      oscarUnions.some((u) => u.partner === null && u.children.includes(`Paolo Prueba${stamp}`)),
+    JSON.stringify(oscarUnions)
+  );
+
+  // ── 2c. children with no second parent stay that way ───────────────────
+  const d1 = await call("POST", "/api/tree/member", {
+    fullName: `Patrick Prueba${stamp}`,
+    newChildren: [
+      { fullName: `Ana P${stamp}`, born: "2001" },
+      { fullName: `Ben P${stamp}`, born: "2003" },
+    ],
+  });
+  const patrick = d1.json.person.id;
+  const d2 = await call("POST", "/api/tree/member", {
+    fullName: `Toni Prueba${stamp}`,
+    spousePersonId: patrick,
+  });
+  const patUnions = describe(d2.json.tree, patrick);
+  ok(
+    "children recorded without a mother are not given one later",
+    patUnions.some(
+      (u) =>
+        u.partner === null &&
+        u.children.includes(`Ana P${stamp}`) &&
+        u.children.includes(`Ben P${stamp}`)
+    ),
+    JSON.stringify(patUnions)
+  );
+
+  // ── 3. a placeholder is consumed, not left behind ──────────────────────
+  //  A childless one-parent union is a placeholder for a partner who is not on
+  //  the tree yet. Once that partner arrives it should be gone — otherwise the
+  //  profile shows an empty second household. (Unions that HOLD CHILDREN are
+  //  deliberately excluded: those are real, see 2b/2c.)
+  const e1 = await call("POST", "/api/tree/member", {
+    fullName: `Rene Prueba${stamp}`,
+  });
+  const rene = e1.json.person.id;
+  const e2 = await call("POST", "/api/tree/member", {
+    fullName: `Lita Prueba${stamp}`,
+    spousePersonId: rene,
+  });
+  const reneUnions = describe(e2.json.tree, rene);
+  ok(
+    "a childless placeholder is filled in, not duplicated",
+    reneUnions.length === 1 &&
+      !reneUnions.some((u) => u.partner === null && u.children.length === 0),
+    JSON.stringify(reneUnions)
   );
 
   console.log(`\n${pass} passed, ${fail} failed\n`);

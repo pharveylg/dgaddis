@@ -746,8 +746,8 @@ export function EditTreeForm({
               Couples and Parents List
             </h2>
             <p className="text-xs text-ink-500">
-              Leave <strong>Person B</strong> as <em>— single parent —</em> for
-              single-parent households. Leave <strong>Married year</strong>{" "}
+              Leave <strong>Person B</strong> empty if no second parent is
+              recorded. Leave <strong>Married year</strong>{" "}
               blank for unmarried partners (renders the subtle{" "}
               <code>partner</code> badge).
             </p>
@@ -758,7 +758,7 @@ export function EditTreeForm({
             onClick={addUnion}
             className="inline-flex items-center gap-1.5 rounded-full bg-forest-700 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-forest-800 transition"
           >
-            <Plus className="h-4 w-4" />+ Add couple / single parent
+            <Plus className="h-4 w-4" />+ Add union
           </button>
         </div>
 
@@ -851,7 +851,7 @@ export function EditTreeForm({
                       }
                       className="w-full rounded-xl border border-parchment-300 bg-white px-3 py-2 text-xs font-medium focus:border-gold-500 focus:outline-none"
                     >
-                      <option value="">— single parent —</option>
+                      <option value="">— none recorded —</option>
                       {tree.people
                         .filter((p) => p.id !== union.personAId)
                         .map((p) => (
@@ -917,7 +917,7 @@ export function EditTreeForm({
                 <div className="mt-3 pt-2.5 border-t border-parchment-200 text-xs text-ink-600 flex flex-wrap items-center justify-between gap-2">
                   <span>
                     <strong>{pA?.fullName || "Unknown"}</strong>
-                    {pB ? ` & ${pB.fullName}` : " (single parent)"} ·{" "}
+                    {pB ? ` & ${pB.fullName}` : ""} ·{" "}
                     {union.marriedYear.trim()
                       ? `m. ${union.marriedYear.trim()}`
                       : "no marriage date"}
