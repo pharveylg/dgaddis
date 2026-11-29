@@ -83,7 +83,7 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
         y: c.cy + Math.sin(angle) * dist,
         vx: 0,
         vy: 0,
-        r: n.isFounder ? 20 : 7,
+        r: n.isFounder ? 20 : n.isBridge ? 15 : 7,
       };
     });
 
@@ -278,7 +278,7 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
       <svg className="w-full h-full block cursor-grab active:cursor-grabbing">
         <defs>
           {simNodes
-            .filter((n) => n.isFounder && n.photoUrl)
+            .filter((n) => (n.isFounder || n.isBridge) && n.photoUrl)
             .map((n) => (
               <clipPath id={`obs-clip-${n.id.replace(/[^a-zA-Z0-9_-]/g, "_")}`} key={n.id}>
                 <circle r={n.r - 2} />
@@ -335,14 +335,20 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
                   setSelectedId((prev) => (prev === n.id ? null : n.id));
                 }}
               >
-                {n.isFounder ? (
+                {n.isFounder || n.isBridge ? (
                   <>
                     <circle
                       r={n.r + 3}
                       fill="none"
-                      stroke={isHome ? "#38a17e" : n.accent || "#d4a44a"}
+                      stroke={
+                        n.isBridge && !n.isFounder
+                          ? "#e06c75"
+                          : isHome
+                          ? "#38a17e"
+                          : n.accent || "#d4a44a"
+                      }
                       strokeWidth={2}
-                      strokeOpacity={0.85}
+                      strokeOpacity={0.9}
                     />
                     <circle r={n.r} fill="#18221b" />
                     {n.photoUrl ? (
@@ -359,7 +365,7 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
                       <text
                         textAnchor="middle"
                         dominantBaseline="central"
-                        fontSize={12}
+                        fontSize={n.isFounder ? 12 : 10}
                         fontWeight="700"
                         fill="#e8efe9"
                       >
@@ -376,12 +382,12 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
                   />
                 )}
 
-                {(n.isFounder || isFocus || isNeighbor || transform.k > 1.35) && (
+                {(n.isFounder || n.isBridge || isFocus || isNeighbor || transform.k > 1.35) && (
                   <text
                     y={n.r + 12}
                     textAnchor="middle"
-                    fontSize={n.isFounder ? 11 : 9.5}
-                    fontWeight={n.isFounder ? "700" : "500"}
+                    fontSize={n.isFounder || n.isBridge ? 11 : 9.5}
+                    fontWeight={n.isFounder || n.isBridge ? "700" : "500"}
                     fill="#dce7df"
                   >
                     {n.label}

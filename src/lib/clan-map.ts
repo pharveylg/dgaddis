@@ -549,6 +549,7 @@ export interface PublishedMemberNode {
   clanName: string;
   label: string;
   isFounder: boolean;
+  isBridge?: boolean;
   photoUrl: string;
   initial: string;
   accent: string;
@@ -577,7 +578,27 @@ export async function getPublishedClanMemberGraphs(
   const nodes: PublishedMemberNode[] = [];
   const edges: PublishedMemberEdge[] = [];
   const nodeIds = new Set<string>();
-  const founderNodeByClan = new Map<string, string>();
+  const store = await readMapStore();
+  const confirmedBridgeIds = new Set<string>();
+  const bridgePairs: Array<{ a: string; b: string }> = [];
+  const publishedSet = new Set(payload.clans.map((c) => c.slug));
+
+  for (const link of Object.values(store.links)) {
+    if (
+      link.status !== "confirmed" ||
+      !publishedSet.has(link.clanA) ||
+      !publishedSet.has(link.clanB)
+    ) {
+      continue;
+    }
+    for (const ev of link.evidence || []) {
+      const a = `${link.clanA}::${ev.aPersonId}`;
+      const b = `${link.clanB}::${ev.bPersonId}`;
+      confirmedBridgeIds.add(a);
+      confirmedBridgeIds.add(b);
+      bridgePairs.push({ a, b });
+    }
+  }
 
   for (const clan of payload.clans) {
     const cfg = await getSiteConfig(clan.slug).catch(() => null);
@@ -602,9 +623,7 @@ export async function getPublishedClanMemberGraphs(
         (p.fullName || "").trim().split(/\s+/)[0] ||
         "?";
 
-      if (founderHit && !founderNodeByClan.has(clan.slug)) {
-        founderNodeByClan.set(clan.slug, id);
-      }
+      const isBridge = confirmedBridgeIds.has(id);
 
       nodes.push({
         id,
@@ -612,7 +631,8 @@ export async function getPublishedClanMemberGraphs(
         clanName: clan.displayName,
         label,
         isFounder: Boolean(founderHit),
-        photoUrl: founderHit?.photoUrl || "",
+        isBridge,
+        photoUrl: founderHit?.photoUrl || (isBridge ? (p.photoUrl || "").trim() : ""),
         initial: label.slice(0, 1).toUpperCase(),
         accent: clan.accent,
       });
@@ -633,10 +653,8 @@ export async function getPublishedClanMemberGraphs(
     }
   }
 
-  for (const link of payload.links) {
-    const a = founderNodeByClan.get(link.clanA);
-    const b = founderNodeByClan.get(link.clanB);
-    if (a && b && nodeIds.has(a) && nodeIds.has(b)) {
+  for (const { a, b } of bridgePairs) {
+    if (nodeIds.has(a) && nodeIds.has(b)) {
       edges.push({ source: a, target: b, kind: "bridge" });
     }
   }
