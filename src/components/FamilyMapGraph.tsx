@@ -248,6 +248,7 @@ export function FamilyMapGraph({
   const [shape, setShape] = useState({ x: 1, y: 1 });
   const [hovered, setHovered] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [findOpen, setFindOpen] = useState(false);
   const [fitKey, setFitKey] = useState(0);
 
   const posRef = useRef(new Map<string, { x: number; y: number }>());
@@ -756,6 +757,7 @@ export function FamilyMapGraph({
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
+    if (!(e.target as Element).closest("[data-node-id]")) setHovered(null);
     // Pan only. A medallion dragged off its ring would leave its routed blood
     // line behind, and the ring IS the generation story this map tells.
     dragRef.current = { id: null, panning: true, lx: e.clientX, ly: e.clientY };
@@ -875,6 +877,66 @@ export function FamilyMapGraph({
       (p.nickname || "").toLowerCase().includes(q)
     );
   };
+
+  /** everyone whose name or nickname contains the query */
+  const matchedIds = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [] as string[];
+    return nodes
+      .filter((n) => {
+        const p = peopleById.get(n.id);
+        if (!p) return false;
+        return (
+          p.fullName.toLowerCase().includes(q) ||
+          (p.nickname || "").toLowerCase().includes(q)
+        );
+      })
+      .map((n) => n.id);
+  }, [query, nodes, peopleById]);
+
+  /**
+   * Centre the camera on a set of people.
+   *
+   * Before this, searching only dimmed everyone else — on a 75-member clan the
+   * one person you wanted could be a screen away with no way to know which
+   * direction, which made the find box nearly useless at real size.
+   */
+  const focusOn = useCallback(
+    (ids: string[], zoom?: number) => {
+      const pts = ids
+        .map((id) => posRef.current.get(id))
+        .filter((p): p is { x: number; y: number } => Boolean(p));
+      if (!pts.length) return;
+      const xs = pts.map((p) => p.x);
+      const ys = pts.map((p) => p.y);
+      const cxg = (Math.min(...xs) + Math.max(...xs)) / 2;
+      const cyg = (Math.min(...ys) + Math.max(...ys)) / 2;
+      const spread = Math.max(
+        60,
+        Math.max(...xs) - Math.min(...xs),
+        Math.max(...ys) - Math.min(...ys)
+      );
+      setView((v) => {
+        const k =
+          zoom ??
+          Math.min(
+            2.2,
+            Math.max(v.k, Math.min(size.w, size.h) / (spread + 260))
+          );
+        return {
+          x: -cxg * k,
+          y: -cyg * k + 10,
+          k,
+        };
+      });
+    },
+    [size.w, size.h]
+  );
+
+  // A query that resolves to one person is a find request: take the user there.
+  useEffect(() => {
+    if (matchedIds.length === 1) focusOn(matchedIds);
+  }, [matchedIds, focusOn]);
 
   const hoveredPerson = hovered ? peopleById.get(hovered) : undefined;
 
@@ -1104,10 +1166,21 @@ export function FamilyMapGraph({
                   opacity={hit ? 1 : 0.12}
                   style={{ cursor: onPersonClick ? "pointer" : "grab" }}
                   onPointerEnter={() => setHovered(n.id)}
-                  onPointerLeave={() => setHovered((h) => (h === n.id ? null : h))}
+                  onPointerLeave={(e) => {
+                    // a touch produces a leave immediately after the tap; keep
+                    // the label until something else is tapped or the canvas
+                    // itself is touched
+                    if (e.pointerType === "touch") return;
+                    setHovered((h) => (h === n.id ? null : h));
+                  }}
                   onFocus={() => setHovered(n.id)}
                   onBlur={() => setHovered((h) => (h === n.id ? null : h))}
-                  onClick={() => onPersonClick?.(n.id)}
+                  onClick={() => {
+                    // on a phone there is no hover, so a tap must reveal the
+                    // name as well as opening the profile
+                    setHovered(n.id);
+                    onPersonClick?.(n.id);
+                  }}
                   tabIndex={0}
                   role={onPersonClick ? "button" : undefined}
                   aria-label={`${n.person.fullName}${n.person.nickname ? `, “${n.person.nickname}”` : ""}${deceased ? ", in memoriam" : ""}`}
@@ -1186,19 +1259,73 @@ export function FamilyMapGraph({
       )}
 
       {/* search */}
-      <div className="absolute left-3 top-3">
-        <span className="material-symbols-outlined pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[15px] text-bark-muted">
-          search
-        </span>
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Find a member…"
-          aria-label="Find a member"
-          className="w-44 rounded-full border border-surface-variant bg-white/95 py-1.5 pl-8 pr-3 text-[12px] text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
-        />
+      <div className="absolute left-3 top-3 flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setFindOpen((o) => !o)}
+          aria-label={findOpen ? "Close search" : "Find a member"}
+          aria-expanded={findOpen}
+          className="grid h-[34px] w-[34px] shrink-0 place-items-center overflow-hidden rounded-full border border-surface-variant bg-white/95 text-primary hover:bg-surface-container"
+        >
+          {/* The icon is a ligature in the Material Symbols font. If that font
+              is blocked or slow, the span would otherwise render the word
+              "search" and blow the pill out to 120px wide, so the glyph area is
+              clipped to the button and a plain-text fallback sits underneath. */}
+          <span
+            aria-hidden
+            className="material-symbols-outlined block max-h-[17px] max-w-[17px] overflow-hidden text-[17px] leading-[17px]"
+          >
+            {findOpen ? "close" : "search"}
+          </span>
+        </button>
+        {findOpen && (
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Find a member…"
+            aria-label="Find a member"
+            autoFocus
+            className="min-w-0 flex-1 rounded-full border border-surface-variant bg-white/95 py-1.5 pl-3 pr-3 text-[12px] text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
+            style={{ width: "min(11rem, 40vw)" }}
+          />
+        )}
       </div>
+
+      {/* what the find box found — name + generation, tap to travel */}
+      {query.trim() && (
+        <div className="absolute left-3 top-14 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-1.5">
+          <span className="rounded-full bg-white/95 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-bark-muted shadow-xs">
+            {matchedIds.length === 0
+              ? "No match"
+              : `${matchedIds.length} ${matchedIds.length === 1 ? "match" : "matches"}`}
+          </span>
+          {matchedIds.slice(0, 4).map((id) => {
+            const p = peopleById.get(id);
+            const n = byId.get(id);
+            if (!p) return null;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => focusOn([id])}
+                className="max-w-[10.5rem] truncate rounded-full border border-secondary/60 bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-primary shadow-xs hover:border-primary"
+                title={p.fullName}
+              >
+                {p.fullName.split(" ")[0]}
+                <span className="ml-1 font-normal text-bark-muted">
+                  G{n?.gen ?? 0}
+                </span>
+              </button>
+            );
+          })}
+          {matchedIds.length > 4 && (
+            <span className="text-[10px] text-bark-muted">
+              +{matchedIds.length - 4} more
+            </span>
+          )}
+        </div>
+      )}
 
       {/* zoom controls — stacked clear of the search field on narrow screens */}
       <div className="absolute right-3 top-3 flex items-center gap-1 rounded-full border border-surface-variant bg-white/95 px-1.5 py-1 shadow-xs">
@@ -1220,7 +1347,11 @@ export function FamilyMapGraph({
         </button>
         <button
           type="button"
-          onClick={() => setFitKey((k) => k + 1)}
+          onClick={() => {
+            setQuery("");
+            setFindOpen(false);
+            setFitKey((k) => k + 1);
+          }}
           className="rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-primary hover:bg-surface-container"
         >
           Fit
