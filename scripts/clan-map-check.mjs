@@ -111,10 +111,14 @@ const main = async () => {
 
   const map0 = await get("/api/clan-map");
   ok("GET /api/clan-map answers", map0.status === 200 && map0.json?.ok);
+  // the demo clan must not be visible before it publishes. The map is allowed
+  // to hold other clans — the claim under test is about THIS one, and asserting
+  // global emptiness would just mean the suite only runs on a blank machine.
   ok(
-    "a fresh Clan Map has no clans in it",
-    Array.isArray(map0.json?.clans) && map0.json.clans.length === 0,
-    `${map0.json?.clans?.length ?? "?"} clans`
+    "the demo clan is not on the map before it publishes",
+    Array.isArray(map0.json?.clans) &&
+      !map0.json.clans.some((c) => c.slug === "default"),
+    `${map0.json?.clans?.length ?? "?"} other clan(s) visible`
   );
 
   // ── 1. the switch is owner-gated ───────────────────────────────────────
@@ -184,18 +188,28 @@ const main = async () => {
   const map2 = await get("/api/clan-map");
   ok(
     "the clan is gone from the public map",
-    Array.isArray(map2.json?.clans) && map2.json.clans.length === 0,
-    `${map2.json?.clans?.length ?? "?"} clans`
+    Array.isArray(map2.json?.clans) &&
+      !map2.json.clans.some((c) => c.slug === "default"),
+    `${map2.json?.clans?.length ?? "?"} other clan(s) still visible`
   );
   ok(
     "and its name is not leaked in the payload",
     !/Dela Cruz/i.test(map2.text)
   );
 
+  // the empty-state copy only shows when the map is empty overall; with other
+  // clans present the meaningful claim is that ours is simply absent
   const page2 = await get("/clan-map");
+  const others = map2.json?.clans?.length ?? 0;
   ok(
     "the page says so plainly rather than looking broken",
-    /No clan has joined the Clan Map yet/i.test(page2.text)
+    others > 0
+      ? // the chrome names the ACTIVE clan on every page, so the claim under
+        // test is about the map itself: no seal labelled with the demo clan
+        !/No clan has joined the Clan Map yet/i.test(page2.text) &&
+        !/"displayName":"The Dela Cruz Clan"/.test(page2.text)
+      : /No clan has joined the Clan Map yet/i.test(page2.text),
+    others > 0 ? `${others} other clan(s) on the map` : ""
   );
 
   // ── 4. the sweep files requests by itself, and the bell counts them ───
