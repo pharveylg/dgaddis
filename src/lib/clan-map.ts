@@ -1,0 +1,455 @@
+import crypto from "crypto";
+import { Pool } from "pg";
+import {
+  ClanLink,
+  ClanLinkEvidence,
+  ClanLinkKind,
+  ClanLinkStatus,
+  ClanMapPayload,
+  ClanStub,
+} from "./family";
+import {
+  getClanOwnershipProfile,
+  getDbPool,
+  type ClanOwnershipProfile,
+} from "./db";
+
+/**
+ * ── the Clan Map's server side ──────────────────────────────────────────────
+ *
+ * Two rules govern this file, and both exist to stop a leak rather than to
+ * shape a feature:
+ *
+ *   1. THE PUBLIC READ CANNOT SEE A PRIVATE CLAN. Everything that answers a
+ *      public request is built from `clan_publication`. It never enumerates
+ *      `clan_spaces`, so an unpublished clan cannot be inferred from a list,
+ *      a count, or a join.
+ *
+ *   2. A LINK IS NOT A LINK UNTIL BOTH ENDS SAY SO. The bridge detector is
+ *      allowed to PROPOSE (that is what stores evidence on a pending record),
+ *      but only `confirmed` rows ever reach a payload.
+ */
+
+export interface PublicationRecord {
+  clanSlug: string;
+  published: boolean;
+  displayName: string;
+  place: string;
+  publishedAt: string;
+}
+
+const ACCENTS = ["#e09b28", "#7c5cd6", "#3fa165", "#d4568f", "#2a9d8f"];
+/** stable per-clan accent, so a clan keeps its colour between visits */
+const accentFor = (slug: string) => {
+  let h = 0;
+  for (let i = 0; i < slug.length; i++) h = (h * 31 + slug.charCodeAt(i)) >>> 0;
+  return ACCENTS[h % ACCENTS.length];
+};
+
+const initialOf = (name: string) =>
+  (name.replace(/^the\s+/i, "").trim()[0] || "?").toUpperCase();
+
+// ── tables ──────────────────────────────────────────────────────────────────
+
+async function ensureClanMapPg(pool: Pool) {
+  const g = globalThis as unknown as { clanMapSchemaDone?: boolean };
+  if (g.clanMapSchemaDone) return;
+  const client = await pool.connect();
+  try {
+    await client.query("SELECT pg_advisory_lock(728192802)");
+    try {
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS clan_publication (
+          clan_slug    TEXT PRIMARY KEY,
+          published    BOOLEAN NOT NULL DEFAULT FALSE,
+          display_name TEXT NOT NULL DEFAULT '',
+          place        TEXT NOT NULL DEFAULT '',
+          published_at TIMESTAMPTZ
+        );
+      `);
+    } catch (err) {
+      if (!/already exists|duplicate/i.test(String(err))) throw err;
+    }
+    try {
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS clan_link (
+          id           TEXT PRIMARY KEY,
+          clan_a       TEXT NOT NULL,
+          clan_b       TEXT NOT NULL,
+          kind         TEXT NOT NULL,
+          evidence     JSONB NOT NULL DEFAULT '[]'::jsonb,
+          status       TEXT NOT NULL DEFAULT 'pending',
+          proposed_by  TEXT NOT NULL,
+          created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          confirmed_at TIMESTAMPTZ,
+          UNIQUE (clan_a, clan_b, kind)
+        );
+      `);
+      await client.query(
+        `CREATE INDEX IF NOT EXISTS idx_clan_link_b ON clan_link (clan_b);`
+      );
+    } catch (err) {
+      if (!/already exists|duplicate/i.test(String(err))) throw err;
+    }
+    g.clanMapSchemaDone = true;
+  } finally {
+    await client.query("SELECT pg_advisory_unlock(728192802)").catch(() => {});
+    client.release();
+  }
+}
+
+function isPgPool(pool: unknown): pool is Pool {
+  return Boolean(pool) && typeof (pool as Pool).query === "function";
+}
+
+export { isPgPool };
+
+// ── publication ─────────────────────────────────────────────────────────────
+
+/** the owner-facing row, including drafts. Never served to the public. */
+export async function getPublication(
+  clanSlug: string
+): Promise<PublicationRecord | null> {
+  const pool = getDbPool();
+  if (isPgPool(pool)) {
+    await ensureClanMapPg(pool);
+    const res = await pool.query(
+      `SELECT clan_slug, published, display_name, place, published_at
+         FROM clan_publication WHERE clan_slug = $1 LIMIT 1`,
+      [clanSlug]
+    );
+    const row = res.rows[0];
+    if (!row) return null;
+    return {
+      clanSlug: String(row.clan_slug),
+      published: Boolean(row.published),
+      displayName: String(row.display_name || ""),
+      place: String(row.place || ""),
+      publishedAt: row.published_at ? new Date(row.published_at).toISOString() : "",
+    };
+  }
+  const store = await readMapStore();
+  const row = store.publications[clanSlug];
+  return row ? { ...row } : null;
+}
+
+export async function setPublication(input: {
+  clanSlug: string;
+  published: boolean;
+  displayName: string;
+  place: string;
+}): Promise<PublicationRecord> {
+  const clean: PublicationRecord = {
+    clanSlug: input.clanSlug,
+    published: Boolean(input.published),
+    displayName: input.displayName.trim(),
+    place: input.place.trim(),
+    publishedAt: input.published ? new Date().toISOString() : "",
+  };
+  const pool = getDbPool();
+  if (isPgPool(pool)) {
+    await ensureClanMapPg(pool);
+    await pool.query(
+      `INSERT INTO clan_publication (clan_slug, published, display_name, place, published_at)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (clan_slug) DO UPDATE
+         SET published = $2, display_name = $3, place = $4,
+             published_at = CASE WHEN $2 THEN COALESCE(clan_publication.published_at, NOW())
+                                 ELSE NULL END`,
+      [
+        clean.clanSlug,
+        clean.published,
+        clean.displayName,
+        clean.place,
+        clean.published ? new Date().toISOString() : null,
+      ]
+    );
+    const again = await getPublication(clean.clanSlug);
+    return again ?? clean;
+  }
+  const store = await readMapStore();
+  store.publications[clean.clanSlug] = clean;
+  await writeMapStore(store);
+  return clean;
+}
+
+/**
+ * The clan's own public stub.
+ *
+ * Built from the PUBLICATION row plus a count — never from `config`. If a clan
+ * has not published, this returns null and the caller 404s.
+ */
+async function stubFor(clanSlug: string): Promise<ClanStub | null> {
+  const pub = await getPublication(clanSlug);
+  if (!pub || !pub.published || !pub.displayName) return null;
+  const profile = await getClanOwnershipProfile(clanSlug);
+  if (!profile) return null;
+  return {
+    slug: clanSlug,
+    displayName: pub.displayName,
+    surname: profile.surname,
+    place: pub.place,
+    establishedYear: profile.establishedYear,
+    memberCount: profile.memberCount,
+    accent: accentFor(clanSlug),
+    emblem: "seal",
+    initial: initialOf(pub.displayName || profile.surname || clanSlug),
+    publishedAt: pub.publishedAt,
+  };
+}
+
+/**
+ * ── THE PUBLIC READ ────────────────────────────────────────────────────────
+ *
+ * Everything the Clan Map shows. Note the shape of the query: it starts at
+ * `clan_publication`, not at the clan table. A clan that never opted in is not
+ * filtered out of this result — it was never a candidate for it.
+ */
+export async function getClanMapPayload(opts?: {
+  /** the caller's own clan: only used to mark "you are here", never to widen */
+  viewerSlug?: string;
+}): Promise<ClanMapPayload> {
+  const publishedSlugs = await listPublishedSlugs();
+  if (!publishedSlugs.length) return { clans: [], links: [] };
+
+  const clans: ClanStub[] = [];
+  for (const slug of publishedSlugs) {
+    const stub = await stubFor(slug);
+    if (stub) clans.push(stub);
+  }
+  const live = new Set(clans.map((c) => c.slug));
+
+  const links = (await listLinks()).filter(
+    (l) =>
+      l.status === "confirmed" && live.has(l.clanA) && live.has(l.clanB)
+  );
+
+  void opts;
+  return { clans, links };
+}
+
+async function listPublishedSlugs(): Promise<string[]> {
+  const pool = getDbPool();
+  if (isPgPool(pool)) {
+    await ensureClanMapPg(pool);
+    const res = await pool.query(
+      `SELECT clan_slug FROM clan_publication
+        WHERE published = TRUE AND display_name <> ''
+        ORDER BY clan_slug`
+    );
+    return res.rows.map((r) => String(r.clan_slug));
+  }
+  const store = await readMapStore();
+  return Object.values(store.publications)
+    .filter((p) => p.published && p.displayName)
+    .map((p) => p.clanSlug)
+    .sort();
+}
+
+// ── links ───────────────────────────────────────────────────────────────────
+
+const pairKey = (a: string, b: string, kind: ClanLinkKind) =>
+  [a, b].sort().join("::") + "::" + kind;
+
+export async function listLinks(filter?: {
+  clanSlug?: string;
+}): Promise<ClanLink[]> {
+  const pool = getDbPool();
+  if (isPgPool(pool)) {
+    await ensureClanMapPg(pool);
+    const res = filter?.clanSlug
+      ? await pool.query(
+          `SELECT * FROM clan_link WHERE clan_a = $1 OR clan_b = $1 ORDER BY created_at DESC`,
+          [filter.clanSlug]
+        )
+      : await pool.query(`SELECT * FROM clan_link ORDER BY created_at DESC`);
+    return res.rows.map(pgRowToLink);
+  }
+  const store = await readMapStore();
+  const all = Object.values(store.links);
+  const out = filter?.clanSlug
+    ? all.filter((l) => l.clanA === filter.clanSlug || l.clanB === filter.clanSlug)
+    : all;
+  return out.map((l) => ({ ...l, evidence: [...l.evidence] }));
+}
+
+function pgRowToLink(row: Record<string, unknown>): ClanLink {
+  return {
+    id: String(row.id),
+    clanA: String(row.clan_a),
+    clanB: String(row.clan_b),
+    kind: String(row.kind) as ClanLinkKind,
+    status: String(row.status) as ClanLinkStatus,
+    evidence: (row.evidence as ClanLinkEvidence[]) ?? [],
+    proposedBy: String(row.proposed_by),
+    createdAt: row.created_at ? new Date(row.created_at as string).toISOString() : "",
+    confirmedAt: row.confirmed_at
+      ? new Date(row.confirmed_at as string).toISOString()
+      : "",
+  };
+}
+
+/**
+ * Record a PROPOSAL. This is the only thing inference is allowed to do.
+ *
+ * Idempotent by (pair, kind): re-running the detector on a later edit refreshes
+ * the evidence but never resurrects a declined link and never overwrites a
+ * confirmation.
+ */
+export async function upsertProposedLink(input: {
+  a: string;
+  b: string;
+  kind: ClanLinkKind;
+  evidence: ClanLinkEvidence[];
+  proposedBy: string;
+}): Promise<ClanLink | null> {
+  const [clanA, clanB] = [input.a, input.b].sort();
+  if (clanA === clanB) return null;
+  const key = pairKey(clanA, clanB, input.kind);
+  const existing = (await listLinks()).find(
+    (l) => pairKey(l.clanA, l.clanB, l.kind) === key
+  );
+  if (existing) {
+    // never touch a decision; only keep the evidence fresh while it is pending
+    if (existing.status !== "pending") return existing;
+    existing.evidence = input.evidence;
+    await persistLink(existing);
+    return existing;
+  }
+  const fresh: ClanLink = {
+    id: `lk_${crypto.randomBytes(6).toString("hex")}`,
+    clanA,
+    clanB,
+    kind: input.kind,
+    status: "pending",
+    evidence: input.evidence,
+    proposedBy: input.proposedBy,
+    createdAt: new Date().toISOString(),
+    confirmedAt: "",
+  };
+  await persistLink(fresh);
+  return fresh;
+}
+
+async function persistLink(link: ClanLink) {
+  const pool = getDbPool();
+  if (isPgPool(pool)) {
+    await ensureClanMapPg(pool);
+    await pool.query(
+      `INSERT INTO clan_link (id, clan_a, clan_b, kind, evidence, status, proposed_by, created_at, confirmed_at)
+       VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9)
+       ON CONFLICT (clan_a, clan_b, kind) DO UPDATE
+         SET evidence = $5::jsonb, status = $6, confirmed_at = $9`,
+      [
+        link.id,
+        link.clanA,
+        link.clanB,
+        link.kind,
+        JSON.stringify(link.evidence),
+        link.status,
+        link.proposedBy,
+        link.createdAt || new Date().toISOString(),
+        link.confirmedAt || null,
+      ]
+    );
+    return;
+  }
+  const store = await readMapStore();
+  const idx = Object.values(store.links).findIndex(
+    (l) => pairKey(l.clanA, l.clanB, l.kind) === pairKey(link.clanA, link.clanB, link.kind)
+  );
+  if (idx >= 0) {
+    const old = Object.values(store.links)[idx];
+    store.links[old.id] = { ...link, id: old.id };
+  } else {
+    store.links[link.id] = link;
+  }
+  await writeMapStore(store);
+}
+
+/**
+ * Answer a proposal.
+ *
+ * `confirmed` is set only when the answering clan is the one that did NOT
+ * propose it. A clan cannot walk its own guess onto the public map.
+ */
+export async function answerLink(input: {
+  id: string;
+  clanSlug: string;
+  accept: boolean;
+}): Promise<ClanLink | null> {
+  const links = await listLinks();
+  const link = links.find((l) => l.id === input.id);
+  if (!link) return null;
+  if (link.clanA !== input.clanSlug && link.clanB !== input.clanSlug) return null;
+  if (link.proposedBy === input.clanSlug) {
+    throw new Error("A link must be answered by the other clan.");
+  }
+  link.status = input.accept ? "confirmed" : "declined";
+  link.confirmedAt = input.accept ? new Date().toISOString() : "";
+  await persistLink(link);
+  return link;
+}
+
+// ── storage off Postgres ────────────────────────────────────────────────────
+//
+// The project already mirrors every table into data/local-db.json so the app
+// runs with no DATABASE_URL. This keeps that promise rather than introducing a
+// second storage convention.
+
+interface MapStoreShape {
+  publications: Record<string, PublicationRecord>;
+  links: Record<string, ClanLink>;
+}
+
+const MAP_STORE_FILE = () => {
+  // resolved lazily so tests can point it elsewhere
+  return process.env.CLAN_MAP_STORE_FILE || "";
+};
+
+const globalForMap = globalThis as unknown as { clanMapStore?: MapStoreShape };
+
+function mapStoreFromEnv(): MapStoreShape | null {
+  const file = MAP_STORE_FILE();
+  if (!file) return null;
+  return globalForMap.clanMapStore ?? { publications: {}, links: {} };
+}
+
+async function readMapStore(): Promise<MapStoreShape> {
+  const inMemory = mapStoreFromEnv();
+  if (inMemory) return inMemory;
+
+  // fall back to the same local-db.json the rest of the app uses
+  const fs = await import("fs/promises");
+  const path = await import("path");
+  const file = path.join(process.cwd(), "data", "clan-map.json");
+  try {
+    const raw = await fs.readFile(file, "utf8");
+    const parsed = JSON.parse(raw) as MapStoreShape;
+    return {
+      publications: parsed.publications ?? {},
+      links: parsed.links ?? {},
+    };
+  } catch {
+    return { publications: {}, links: {} };
+  }
+}
+
+async function writeMapStore(store: MapStoreShape): Promise<void> {
+  const inMemory = mapStoreFromEnv();
+  if (inMemory) {
+    globalForMap.clanMapStore = store;
+    return;
+  }
+  const fs = await import("fs/promises");
+  const path = await import("path");
+  const dir = path.join(process.cwd(), "data");
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(
+    path.join(dir, "clan-map.json"),
+    JSON.stringify(store, null, 2),
+    "utf8"
+  );
+}
+
+export type { ClanOwnershipProfile };

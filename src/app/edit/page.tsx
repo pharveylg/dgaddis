@@ -58,6 +58,14 @@ export default async function EditIndexPage() {
       badge: "/edit/tree",
     },
     {
+      href: "/edit/clan-map",
+      title: "Clan Map — Publish This Clan",
+      icon: Users,
+      summary:
+        "Choose whether this clan appears on the Clan Map, set the name and place other families will see, and confirm or decline the connections they have proposed.",
+      badge: "/edit/clan-map",
+    },
+    {
       href: "/gallery",
       title: "Family Photo Gallery & Avatar Library",
       icon: Camera,

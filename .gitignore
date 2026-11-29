@@ -11,6 +11,9 @@ coverage/
 
 # Local zero-config fallback data (runtime state)
 data/local-db.json
+# Clan Map opt-in records: who has published, and which links both sides
+# confirmed. Runtime state, and family consent data — never committed.
+data/clan-map.json
 
 # Environment secrets (never commit real database URLs to a public repo!)
 .env
