@@ -7,8 +7,12 @@ import {
   demoReadOnlyResponse,
   isDemoRequest,
 } from "@/lib/demo-clan";
-import { ACTIVE_CLAN_COOKIE, getClanSecurityRecord } from "@/lib/db";
-import { verifyClanPasscodeHash } from "@/lib/passcode-hash";
+import {
+  ACTIVE_CLAN_COOKIE,
+  getClanSecurityRecord,
+  upgradeClanPasscodeHash,
+} from "@/lib/db";
+import { needsRehash, verifyClanPasscodeHash } from "@/lib/passcode-hash";
 import { normalizeClanSlug } from "@/lib/family";
 import {
   ipFromHeaders,
@@ -199,9 +203,21 @@ async function checkPasscode(
     if (!matchesClan && !matchesMaster) {
       return { ok: false, unlockToken: "" };
     }
+    // Legacy unsalted hash that just verified: upgrade it to salted scrypt.
+    // The unlock token is bound to the stored hash, so sign it with the new one.
+    // Best-effort — a failed upgrade must never block a correct passcode.
+    let verifier = expected.verifier;
+    if (matchesClan && needsRehash(verifier)) {
+      try {
+        const upgraded = await upgradeClanPasscodeHash(clanSlug, trimmed, verifier);
+        if (upgraded) verifier = upgraded;
+      } catch {
+        // keep the legacy hash; it will be retried on the next sign-in
+      }
+    }
     return {
       ok: true,
-      unlockToken: computeClanUnlockToken(clanSlug, expected.verifier),
+      unlockToken: computeClanUnlockToken(clanSlug, verifier),
     };
   }
 

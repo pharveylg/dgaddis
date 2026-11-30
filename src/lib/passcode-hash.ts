@@ -59,3 +59,8 @@ export function verifyClanPasscodeHash(
 
   return safeEqualHex(legacyHash(pw), stored);
 }
+
+/** Is this stored hash in the legacy (unsalted HMAC) format? */
+export function needsRehash(stored: string): boolean {
+  return Boolean(stored) && !stored.startsWith(SCRYPT_PREFIX);
+}

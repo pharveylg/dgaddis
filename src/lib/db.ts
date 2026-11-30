@@ -2532,3 +2532,38 @@ export async function checkDatabaseHealth(): Promise<{
       "Running with local JSON persistence (set DATABASE_URL to use PostgreSQL).",
   };
 }
+
+/**
+ * Replace a clan's legacy passcode hash with a salted scrypt one, after the
+ * caller has just verified the plaintext against `oldHash`.
+ *
+ * Compare-and-set: only writes if the stored hash is still `oldHash`, so a
+ * passcode change made in the meantime is never overwritten. Returns the new
+ * hash, or null if nothing was written.
+ */
+export async function upgradeClanPasscodeHash(
+  clanSlug: string,
+  plaintext: string,
+  oldHash: string
+): Promise<string | null> {
+  const slug = normalizeClanSlug(clanSlug);
+  if (slug === "default" || !oldHash) return null;
+  const nextHash = hashClanPasscode(plaintext);
+  const pool = getPool();
+
+  if (pool) {
+    await ensurePgSchema(pool);
+    const res = await pool.query(
+      "UPDATE clan_spaces SET passcode_hash = $1 WHERE slug = $2 AND passcode_hash = $3",
+      [nextHash, slug, oldHash]
+    );
+    return res.rowCount ? nextHash : null;
+  }
+
+  const store = await readLocalStore();
+  const rec = store.clans?.[slug];
+  if (!rec || rec.passcodeHash !== oldHash) return null;
+  rec.passcodeHash = nextHash;
+  await writeLocalStore(store);
+  return nextHash;
+}
