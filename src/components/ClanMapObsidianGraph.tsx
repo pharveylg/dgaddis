@@ -201,6 +201,16 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
   const focusNeighbors = focusId ? neighbors.get(focusId) : null;
   const focusNode = focusId ? byId.get(focusId) : null;
 
+  const q = searchQuery.trim().toLowerCase();
+  const hasSearchMatches = useMemo(() => {
+    if (!q) return true;
+    return simNodes.some(
+      (n) =>
+        n.label.toLowerCase().includes(q) ||
+        n.clanName.toLowerCase().includes(q)
+    );
+  }, [q, simNodes]);
+
   const { lineageNodes, lineageEdges } = useMemo(() => {
     const lNodes = new Set<string>();
     const lEdges = new Set<string>();
@@ -347,6 +357,20 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
         </span>
         <span className="text-[#7f9184]">· Scroll to zoom · Drag to pan</span>
       </div>
+
+      {/* Zero Search Results */}
+      {q && !hasSearchMatches && (
+        <div className="absolute left-1/2 top-16 z-20 -translate-x-1/2 flex items-center gap-3 rounded-xl border border-[#2d3a31] bg-[#17201a]/95 px-4 py-2.5 text-xs text-[#e8efe9] shadow-lg">
+          <span>No matching members for &ldquo;{searchQuery.trim()}&rdquo;</span>
+          <button
+            type="button"
+            onClick={() => setSearchQuery("")}
+            className="rounded-full bg-[#38a17e] px-2.5 py-1 text-[11px] font-bold text-[#0f1411] hover:bg-[#46b891] transition"
+          >
+            Clear
+          </button>
+        </div>
+      )}
 
       {/* Selected / hovered info */}
       {focusNode && (

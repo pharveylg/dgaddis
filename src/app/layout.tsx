@@ -4,6 +4,7 @@ import { getSiteConfig } from "@/lib/db";
 import { DEFAULT_SITE_CONFIG } from "@/lib/family";
 import { PwaProvider } from "@/components/PwaProvider";
 import { PasscodeProvider } from "@/components/PasscodeProvider";
+import { OfflineBanner } from "@/components/OfflineBanner";
 
 export const viewport: Viewport = {
   width: "device-width",
