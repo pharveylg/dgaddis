@@ -21,6 +21,7 @@ import {
 } from "@/lib/family";
 import { Avatar } from "./Avatar";
 import { resizeImageFile } from "./PhotoPicker";
+import { SearchSelect } from "./SearchSelect";
 import { useClanHref } from "@/lib/use-clan-href";
 
 interface GalleryClientProps {
@@ -94,6 +95,17 @@ export function GalleryClient({
   const sortedPeople = useMemo(() => {
     return sortPeopleChronologically(tree.people, depthMap);
   }, [tree.people, depthMap]);
+
+  const personSearchOptions = useMemo(
+    () =>
+      sortedPeople.map((p) => ({
+        value: p.id,
+        label: p.fullName,
+        detail: `“${getDisplayNickname(p)}”`,
+        keywords: `${p.nickname || ""} ${p.born || ""}`,
+      })),
+    [sortedPeople]
+  );
 
   // Avatars added from the tree or a profile live on the person, not in the
   // gallery list. Surface them here as read-only portraits so they show up.
@@ -594,18 +606,13 @@ export function GalleryClient({
                 <label className="block text-[11px] font-bold uppercase text-bark-muted mb-1">
                   Also Set as Avatar For (optional)
                 </label>
-                <select
+                <SearchSelect
                   value={assignToPersonId}
-                  onChange={(e) => setAssignToPersonId(e.target.value)}
-                  className="w-full rounded-xl border border-outline-variant bg-white px-3 py-2 text-sm focus:border-primary focus:outline-none"
-                >
-                  <option value="">— Keep as gallery photo only —</option>
-                  {sortedPeople.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.fullName} (“{getDisplayNickname(p)}”)
-                    </option>
-                  ))}
-                </select>
+                  onChange={setAssignToPersonId}
+                  placeholder="— Keep as gallery photo only —"
+                  pinned={[{ value: "", label: "— Keep as gallery photo only —" }]}
+                  options={personSearchOptions}
+                />
               </div>
 
               <div>
@@ -897,19 +904,15 @@ export function GalleryClient({
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  <select
+                <div className="flex items-start gap-2 shrink-0">
+                  <SearchSelect
                     value={quickAssignPersonId}
-                    onChange={(e) => setQuickAssignPersonId(e.target.value)}
-                    className="rounded-xl border border-outline-variant bg-white px-3 py-2 text-xs font-semibold text-primary focus:border-primary focus:outline-none"
-                  >
-                    <option value="">Choose relative…</option>
-                    {sortedPeople.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.fullName} (“{getDisplayNickname(p)}”)
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setQuickAssignPersonId}
+                    placeholder="Choose relative…"
+                    pinned={[{ value: "", label: "Choose relative…" }]}
+                    options={personSearchOptions}
+                    className="w-56 sm:w-64"
+                  />
                   <button
                     type="button"
                     disabled={!quickAssignPersonId || assigningAvatar}

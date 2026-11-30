@@ -19,6 +19,7 @@ import {
   TreeUnion,
 } from "@/lib/family";
 import { Avatar } from "@/components/Avatar";
+import { SearchSelect } from "@/components/SearchSelect";
 import { resizeImageFile } from "@/components/PhotoPicker";
 import { FamilyTreeExplorer } from "@/components/FamilyTreeExplorer";
 import { StickySaveBar } from "@/components/StickySaveBar";
@@ -647,26 +648,23 @@ export function EditTreeForm({
                     <label className="block text-[10px] font-semibold uppercase text-ink-500 mb-0.5">
                       Pull Gallery Avatar
                     </label>
-                    <select
+                    <SearchSelect
                       value={
                         gallery.some((g) => g.imageUrl === person.photoUrl)
                           ? person.photoUrl
                           : ""
                       }
-                      onChange={(e) => {
-                        if (e.target.value) {
-                          updatePerson(person.id, { photoUrl: e.target.value });
-                        }
+                      onChange={(v) => {
+                        if (v) updatePerson(person.id, { photoUrl: v });
                       }}
-                      className="w-full rounded-lg border border-parchment-300 bg-white px-2 py-1 text-xs focus:border-gold-500 focus:outline-none"
-                    >
-                      <option value="">Select photo…</option>
-                      {gallery.map((g) => (
-                        <option key={g.id} value={g.imageUrl}>
-                          {g.title}
-                        </option>
-                      ))}
-                    </select>
+                      placeholder="Select photo…"
+                      searchPlaceholder="Search photos by title…"
+                      options={gallery.map((g) => ({
+                        value: g.imageUrl,
+                        label: g.title,
+                        keywords: g.caption,
+                      }))}
+                    />
                   </div>
                   <div className="sm:col-span-2">
                     <label className="block text-[10px] font-semibold uppercase text-ink-500 mb-0.5">
@@ -825,41 +823,37 @@ export function EditTreeForm({
                     <label className="block text-xs font-semibold text-ink-800 mb-1">
                       Person A *
                     </label>
-                    <select
+                    <SearchSelect
                       value={union.personAId}
-                      onChange={(e) =>
-                        updateUnion(union.id, { personAId: e.target.value })
-                      }
-                      className="w-full rounded-xl border border-parchment-300 bg-white px-3 py-2 text-xs font-medium focus:border-gold-500 focus:outline-none"
-                    >
-                      {tree.people.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.fullName}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(v) => updateUnion(union.id, { personAId: v })}
+                      placeholder="Choose a person…"
+                      options={tree.people.map((p) => ({
+                        value: p.id,
+                        label: p.fullName,
+                        detail: [p.born, p.died].filter(Boolean).join(" – ") || undefined,
+                        keywords: `${p.nickname || ""} ${p.born || ""}`,
+                      }))}
+                    />
                   </div>
 
                   <div>
                     <label className="block text-xs font-semibold text-ink-800 mb-1">
                       Person B (optional)
                     </label>
-                    <select
+                    <SearchSelect
                       value={union.personBId}
-                      onChange={(e) =>
-                        updateUnion(union.id, { personBId: e.target.value })
-                      }
-                      className="w-full rounded-xl border border-parchment-300 bg-white px-3 py-2 text-xs font-medium focus:border-gold-500 focus:outline-none"
-                    >
-                      <option value="">— none recorded —</option>
-                      {tree.people
+                      onChange={(v) => updateUnion(union.id, { personBId: v })}
+                      placeholder="— none recorded —"
+                      pinned={[{ value: "", label: "— none recorded —" }]}
+                      options={tree.people
                         .filter((p) => p.id !== union.personAId)
-                        .map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.fullName}
-                          </option>
-                        ))}
-                    </select>
+                        .map((p) => ({
+                          value: p.id,
+                          label: p.fullName,
+                          detail: [p.born, p.died].filter(Boolean).join(" – ") || undefined,
+                          keywords: `${p.nickname || ""} ${p.born || ""}`,
+                        }))}
+                    />
                   </div>
 
                   <div>

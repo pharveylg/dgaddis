@@ -25,26 +25,27 @@ export function RootLandingClient() {
       </div>
 
       <div className="mt-8 grid gap-4 sm:grid-cols-2">
-        <Link
-          href="/register"
-          className="group flex flex-col justify-between rounded-2xl border border-outline-variant bg-surface-container-lowest p-6 text-left shadow-xs transition hover:border-primary hover:shadow-md"
+        <button
+          type="button"
+          onClick={() => setSwitcherOpen(true)}
+          className="group flex flex-col justify-between rounded-2xl border-2 border-primary bg-primary/5 p-6 text-left shadow-xs transition hover:bg-primary/10 hover:shadow-md"
         >
           <div>
-            <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <span className="material-symbols-outlined text-[22px]">add_circle</span>
+            <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-on-primary">
+              <span className="material-symbols-outlined text-[22px]">swap_horiz</span>
             </span>
             <h2 className="mt-4 text-lg font-bold text-primary">
-              1. Start a new clan
+              1. View my clan
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-bark-muted">
-              Create your own private family space with its own passcode,
-              founders, and shareable link.
+              Open a clan you&apos;ve visited on this device, or look up your
+              clan by owner email or clan code.
             </p>
           </div>
           <span className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-primary group-hover:underline">
-            Create clan →
+            Open Clan Switcher →
           </span>
-        </Link>
+        </button>
 
         <Link
           href="/clan-map"
@@ -89,27 +90,26 @@ export function RootLandingClient() {
           </span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => setSwitcherOpen(true)}
-          className="group flex flex-col justify-between rounded-2xl border-2 border-primary bg-primary/5 p-6 text-left shadow-xs transition hover:bg-primary/10 hover:shadow-md"
+        <Link
+          href="/register"
+          className="group flex flex-col justify-between rounded-2xl border border-outline-variant bg-surface-container-lowest p-6 text-left shadow-xs transition hover:border-primary hover:shadow-md"
         >
           <div>
-            <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-on-primary">
-              <span className="material-symbols-outlined text-[22px]">swap_horiz</span>
+            <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <span className="material-symbols-outlined text-[22px]">add_circle</span>
             </span>
             <h2 className="mt-4 text-lg font-bold text-primary">
-              4. View my clan
+              4. Start a new clan
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-bark-muted">
-              Open a clan you&apos;ve visited on this device, or look up your
-              clan by owner email or clan code.
+              Create your own private family space with its own passcode,
+              founders, and shareable link.
             </p>
           </div>
           <span className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-primary group-hover:underline">
-            Open Clan Switcher →
+            Create clan →
           </span>
-        </button>
+        </Link>
       </div>
 
       {showHowItWorks && (

@@ -19,6 +19,8 @@ import {
 } from "@/lib/family";
 import { Avatar } from "./Avatar";
 import { resizeImageFile } from "./PhotoPicker";
+import { SearchSelect, type SearchOption } from "./SearchSelect";
+import { matchPeople } from "@/lib/person-match";
 
 interface SmartRelativeModalProps {
   open: boolean;
@@ -118,17 +120,63 @@ export function SmartRelativeModal({
     return sortPeopleChronologically(tree.people, depthMap);
   }, [tree.people, depthMap]);
 
-  // Duplicate check matches when typing a new name (and not editing an existing ID)
+  /** everyone, as search options, minus anyone already chosen elsewhere */
+  function personOptions(excludeIds: string[] = []): SearchOption[] {
+    const skip = new Set(excludeIds.filter(Boolean));
+    return sortedPeople
+      .filter((p) => !skip.has(p.id))
+      .map((p) => {
+        const d = depthMap.get(p.id);
+        const gen = d !== undefined ? formatGenerationDepth(d, true) : "Not linked yet";
+        return {
+          value: p.id,
+          label: p.fullName,
+          detail: `“${getDisplayNickname(p)}” · ${gen} · ${formatPersonYears(p.born, p.died).text}`,
+          keywords: `${p.nickname || ""} ${p.socialHandle || ""} ${p.born || ""}`,
+        };
+      });
+  }
+
+  /**
+   * People already in the tree who look like the one being typed: the same name
+   * (spelling and accents forgiven, Jr./Sr. kept apart, birth years that disagree
+   * ruled out), plus anyone whose name or nickname contains what was typed.
+   */
+  function findDuplicates(
+    name: { fullName: string; firstName?: string; middleName?: string; lastName?: string; suffix?: string },
+    bornYear: string,
+    skipIds: string[] = []
+  ): TreePerson[] {
+    const q = name.fullName.trim().toLowerCase();
+    if (q.length < 3) return [];
+    const skip = new Set(skipIds.filter(Boolean));
+    const out: TreePerson[] = [];
+    for (const p of tree.people) {
+      if (skip.has(p.id)) continue;
+      const same = matchPeople({ ...name, born: bornYear }, p) !== null;
+      const contains =
+        p.fullName.toLowerCase().includes(q) ||
+        Boolean(p.nickname && p.nickname.toLowerCase().includes(q));
+      if (same || contains) out.push(p);
+    }
+    return out;
+  }
+
+  // live warning while typing a brand-new member
   const potentialDuplicates = useMemo(() => {
     if (selectedExistingId) return [];
-    const q = fullName.trim().toLowerCase();
-    if (q.length < 3) return [];
-    return tree.people.filter(
-      (p) =>
-        p.fullName.toLowerCase().includes(q) ||
-        (p.nickname && p.nickname.toLowerCase().includes(q))
-    );
-  }, [fullName, selectedExistingId, tree.people]);
+    return findDuplicates({ fullName, firstName, middleName, lastName, suffix }, born);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fullName, firstName, middleName, lastName, suffix, born, selectedExistingId, tree.people]);
+
+  // the "this person is already in the tree" prompt shown when saving
+  type DupFinding = {
+    role: "member" | "spouse" | "child";
+    name: string;
+    childIndex?: number;
+    matches: TreePerson[];
+  };
+  const [dupFindings, setDupFindings] = useState<DupFinding[] | null>(null);
 
   function populateFromExisting(personId: string) {
     const p = peopleById.get(personId);
@@ -296,8 +344,70 @@ export function SmartRelativeModal({
     }
   }
 
-  async function handleSubmit(e: React.FormEvent) {
+  /** Before saving, look for people the form is about to create twice. */
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    const findings: DupFinding[] = [];
+
+    if (!selectedExistingId) {
+      const m = findDuplicates({ fullName, firstName, middleName, lastName, suffix }, born);
+      // ignore people who are only a loose text match unless the name is the same too
+      const exact = m.filter(
+        (p) => matchPeople({ fullName, firstName, middleName, lastName, suffix, born }, p) !== null
+      );
+      if (exact.length > 0) findings.push({ role: "member", name: fullName, matches: exact });
+    }
+
+    if (spouseSelector === "__new__") {
+      const spouseName = {
+        fullName: composeFullName({
+          firstName: newSpouseFirstName,
+          middleName: newSpouseMiddleName,
+          lastName: newSpouseLastName,
+          suffix: newSpouseSuffix,
+        }),
+        firstName: newSpouseFirstName,
+        middleName: newSpouseMiddleName,
+        lastName: newSpouseLastName,
+        suffix: newSpouseSuffix,
+      };
+      const exact = findDuplicates(spouseName, newSpouseBorn, [selectedExistingId]).filter(
+        (p) => matchPeople({ ...spouseName, born: newSpouseBorn }, p) !== null
+      );
+      if (exact.length > 0) findings.push({ role: "spouse", name: spouseName.fullName, matches: exact });
+    }
+
+    newChildren.forEach((c, i) => {
+      const childName = {
+        fullName: composeFullName({
+          firstName: c.firstName,
+          middleName: c.middleName,
+          lastName: c.lastName,
+          suffix: c.suffix,
+        }),
+        firstName: c.firstName,
+        middleName: c.middleName,
+        lastName: c.lastName,
+        suffix: c.suffix,
+      };
+      if (!childName.fullName.trim()) return;
+      const exact = findDuplicates(childName, c.born, [selectedExistingId]).filter(
+        (p) => matchPeople({ ...childName, born: c.born }, p) !== null
+      );
+      if (exact.length > 0) {
+        findings.push({ role: "child", name: childName.fullName, childIndex: i, matches: exact });
+      }
+    });
+
+    if (findings.length > 0) {
+      setDupFindings(findings);
+      return;
+    }
+    void save();
+  }
+
+  async function save() {
+    setDupFindings(null);
     setSaving(true);
     setErrorText(null);
 
@@ -493,33 +603,105 @@ export function SmartRelativeModal({
                 </button>
               )}
             </div>
-            <select
+            <SearchSelect
               value={selectedExistingId}
-              onChange={(e) => {
-                const val = e.target.value;
+              onChange={(val) => {
                 if (!val) resetBlankForm();
                 else populateFromExisting(val);
               }}
-              className="w-full rounded-xl border border-outline-variant bg-white px-3 py-2 text-xs font-semibold text-primary focus:border-primary focus:outline-none"
-            >
-              <option value="">
-                — Creating a new relative (not yet in the list) —
-              </option>
-              {sortedPeople.map((p) => {
-                const d = depthMap.get(p.id);
-                const genTxt =
-                  d !== undefined
-                    ? formatGenerationDepth(d, true)
-                    : "Not linked yet";
-                return (
-                  <option key={p.id} value={p.id}>
-                    {p.fullName} (“{getDisplayNickname(p)}” · {genTxt} ·{" "}
-                    {formatPersonYears(p.born, p.died).text})
-                  </option>
-                );
-              })}
-            </select>
+              pinned={[{ value: "", label: "— Creating a new relative (not yet in the list) —" }]}
+              options={personOptions()}
+              placeholder="— Creating a new relative (not yet in the list) —"
+            />
           </div>
+
+          {dupFindings && (
+            <div
+              className="fixed inset-0 z-[60] flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div
+                role="alertdialog"
+                aria-modal="true"
+                aria-label="Already in the tree?"
+                className="max-h-[85vh] w-full overflow-y-auto rounded-t-3xl border border-secondary-container bg-background p-5 shadow-2xl sm:max-w-lg sm:rounded-3xl"
+              >
+                <h3 className="flex items-center gap-1.5 text-base font-bold text-primary">
+                  <span className="material-symbols-outlined text-[20px] text-secondary" aria-hidden="true">
+                    warning
+                  </span>
+                  Already in the tree?
+                </h3>
+                <p className="mt-1 text-xs text-bark-muted">
+                  Someone with the same name is already here. Use them instead of adding a second copy,
+                  or add anyway if they are a different person.
+                </p>
+
+                <div className="mt-3 space-y-3">
+                  {dupFindings.map((f) => (
+                    <div
+                      key={`${f.role}-${f.childIndex ?? ""}`}
+                      className="rounded-xl border border-outline-variant bg-surface-container-lowest p-3"
+                    >
+                      <p className="text-xs font-bold text-primary">
+                        {f.role === "member" ? "New member" : f.role === "spouse" ? "New spouse" : "New child"}:{" "}
+                        {f.name}
+                      </p>
+                      <div className="mt-2 flex flex-col gap-1.5">
+                        {f.matches.slice(0, 4).map((m) => (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => {
+                              if (f.role === "member") {
+                                populateFromExisting(m.id);
+                              } else if (f.role === "spouse") {
+                                setSpouseSelector(m.id);
+                              } else if (f.childIndex !== undefined) {
+                                setSelectedChildIds((prev) =>
+                                  prev.includes(m.id) ? prev : [...prev, m.id]
+                                );
+                                setNewChildren((prev) => prev.filter((_, i) => i !== f.childIndex));
+                              }
+                              setDupFindings(null);
+                            }}
+                            className="flex items-center justify-between gap-2 rounded-lg border border-secondary bg-white px-3 py-1.5 text-left text-xs hover:bg-secondary-fixed/50"
+                          >
+                            <span className="min-w-0">
+                              <span className="block truncate font-bold text-primary">{m.fullName}</span>
+                              <span className="block text-[10.5px] text-bark-muted">
+                                {formatPersonYears(m.born, m.died).text}
+                              </span>
+                            </span>
+                            <span className="shrink-0 text-[11px] font-bold text-secondary">
+                              Use this person
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="mt-4 flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDupFindings(null)}
+                    className="rounded-full border border-outline-variant px-4 py-2 text-xs font-bold text-primary hover:bg-surface-container"
+                  >
+                    Go back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void save()}
+                    className="rounded-full bg-primary px-4 py-2 text-xs font-bold text-on-primary hover:bg-primary-container"
+                  >
+                    Add anyway
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {errorText && (
             <div className="rounded-xl border border-error/30 bg-error-container px-3.5 py-2.5 text-xs font-semibold text-on-error-container">
@@ -769,68 +951,54 @@ export function SmartRelativeModal({
               <label className="block text-[11px] font-bold uppercase text-bark-muted mb-1">
                 Parents (Select Couple / Household, or leave Not Linked)
               </label>
-              <select
+              <SearchSelect
                 value={parentSelector}
-                onChange={(e) => setParentSelector(e.target.value)}
-                className="w-full rounded-xl border border-outline-variant bg-white px-3 py-2 text-xs font-semibold text-primary focus:border-primary focus:outline-none"
-              >
-                <option value="none">
-                  Not linked yet (place in Unlinked Relatives tray for now)
-                </option>
-                {rootUnion && (
-                  <option value={`union:${rootUnion.id}`}>
-                    ★{" "}
-                    {formatUnionLabel(rootUnion, peopleById, depthMap)} → Makes
-                    this person a 1st Gen Branch!
-                  </option>
-                )}
-                {tree.unions
+                onChange={setParentSelector}
+                placeholder="Not linked yet (place in Unlinked Relatives tray for now)"
+                searchPlaceholder="Search couples by name…"
+                pinned={[
+                  {
+                    value: "none",
+                    label: "Not linked yet (place in Unlinked Relatives tray for now)",
+                  },
+                  ...(rootUnion
+                    ? [
+                        {
+                          value: `union:${rootUnion.id}`,
+                          label: `★ ${formatUnionLabel(rootUnion, peopleById, depthMap)}`,
+                          detail: "Makes this person a 1st Gen Branch",
+                        },
+                      ]
+                    : []),
+                  {
+                    value: "person_pair",
+                    label: "+ Pick individual parent(s) who don't have a couple card yet…",
+                  },
+                ]}
+                options={tree.unions
                   .filter((u) => u.id !== rootUnion?.id)
-                  .map((u) => (
-                    <option key={u.id} value={`union:${u.id}`}>
-                      {formatUnionLabel(u, peopleById, depthMap)}
-                    </option>
-                  ))}
-                <option value="person_pair">
-                  + Pick individual parent(s) who don&apos;t have a couple card
-                  yet…
-                </option>
-              </select>
+                  .map((u) => ({
+                    value: `union:${u.id}`,
+                    label: formatUnionLabel(u, peopleById, depthMap),
+                  }))}
+              />
 
               {parentSelector === "person_pair" && (
                 <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                  <select
+                  <SearchSelect
                     value={parentPersonAId}
-                    onChange={(e) => setParentPersonAId(e.target.value)}
-                    className="rounded-xl border border-outline-variant bg-white px-3 py-2 text-xs"
-                  >
-                    <option value="">Select Parent 1…</option>
-                    {sortedPeople
-                      .filter((p) => p.id !== selectedExistingId)
-                      .map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.fullName} ({formatPersonYears(p.born, p.died).text})
-                        </option>
-                      ))}
-                  </select>
-                  <select
+                    onChange={setParentPersonAId}
+                    placeholder="Select Parent 1…"
+                    pinned={[{ value: "", label: "Select Parent 1…" }]}
+                    options={personOptions([selectedExistingId])}
+                  />
+                  <SearchSelect
                     value={parentPersonBId}
-                    onChange={(e) => setParentPersonBId(e.target.value)}
-                    className="rounded-xl border border-outline-variant bg-white px-3 py-2 text-xs"
-                  >
-                    <option value="">Optional Parent 2 / Spouse…</option>
-                    {sortedPeople
-                      .filter(
-                        (p) =>
-                          p.id !== selectedExistingId &&
-                          p.id !== parentPersonAId
-                      )
-                      .map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.fullName} ({formatPersonYears(p.born, p.died).text})
-                        </option>
-                      ))}
-                  </select>
+                    onChange={setParentPersonBId}
+                    placeholder="Optional Parent 2 / Spouse…"
+                    pinned={[{ value: "", label: "Optional Parent 2 / Spouse…" }]}
+                    options={personOptions([selectedExistingId, parentPersonAId])}
+                  />
                 </div>
               )}
             </div>
@@ -841,24 +1009,22 @@ export function SmartRelativeModal({
                 <label className="block text-[11px] font-bold uppercase text-bark-muted mb-1">
                   Spouse / Partner
                 </label>
-                <select
+                <SearchSelect
                   value={spouseSelector}
-                  onChange={(e) => setSpouseSelector(e.target.value)}
-                  className="w-full rounded-xl border border-outline-variant bg-white px-3 py-2 text-xs font-semibold text-primary focus:border-primary focus:outline-none"
-                >
-                  <option value="">Not linked / Single</option>
-                  <option value="__new__">
-                    + Enter a new spouse / partner not yet in list…
-                  </option>
-                  {sortedPeople
-                    .filter((p) => p.id !== selectedExistingId)
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.fullName} (“{getDisplayNickname(p)}” ·{" "}
-                        {formatPersonYears(p.born, p.died).text})
-                      </option>
-                    ))}
-                </select>
+                  onChange={setSpouseSelector}
+                  placeholder="Not linked / Single"
+                  pinned={[
+                    { value: "", label: "Not linked / Single" },
+                    {
+                      value: "__new__",
+                      label: "+ Enter a new spouse / partner not yet in list…",
+                    },
+                  ]}
+                  options={personOptions([selectedExistingId])}
+                />
+                <p className="mt-1 text-[10.5px] text-bark-muted">
+                  Search first. Only choose “new spouse” if they are not already in the list.
+                </p>
               </div>
 
               <div>
@@ -1018,41 +1184,22 @@ export function SmartRelativeModal({
                 </div>
               )}
 
-              <select
+              <SearchSelect
                 value={childPickDropdown}
-                onChange={(e) => {
-                  const cid = e.target.value;
+                resetOnPick
+                onChange={(cid) => {
                   if (cid && !selectedChildIds.includes(cid)) {
                     setSelectedChildIds((prev) => [...prev, cid]);
                   }
                   setChildPickDropdown("");
                 }}
-                className="w-full rounded-xl border border-outline-variant bg-white px-3 py-2 text-xs text-primary focus:border-primary focus:outline-none"
-              >
-                <option value="">
-                  Link an existing person from the list as a child…
-                </option>
-                {sortedPeople
-                  .filter(
-                    (p) =>
-                      p.id !== selectedExistingId &&
-                      p.id !== spouseSelector &&
-                      !selectedChildIds.includes(p.id)
-                  )
-                  .map((p) => {
-                    const d = depthMap.get(p.id);
-                    const gLabel =
-                      d !== undefined
-                        ? formatGenerationDepth(d, true)
-                        : "Unlinked";
-                    return (
-                      <option key={p.id} value={p.id}>
-                        {p.fullName} ({gLabel} ·{" "}
-                        {formatPersonYears(p.born, p.died).text})
-                      </option>
-                    );
-                  })}
-              </select>
+                placeholder="Link an existing person from the list as a child…"
+                options={personOptions([
+                  selectedExistingId,
+                  spouseSelector,
+                  ...selectedChildIds,
+                ])}
+              />
 
               {newChildren.map((nc, idx) => (
                 <div

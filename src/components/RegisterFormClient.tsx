@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
+import { SearchSelect } from "./SearchSelect";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
@@ -341,29 +342,22 @@ export function RegisterFormClient({
           <label className="block text-xs font-semibold text-ink-800 mb-1.5">
             Are you already listed on the family tree?
           </label>
-          <select
+          <SearchSelect
             value={linkedPersonId}
-            onChange={(e) => handleSelectExistingTreeMember(e.target.value)}
-            className="w-full rounded-xl border border-parchment-300 bg-white px-3.5 py-2.5 text-sm font-medium text-ink-900 focus:border-gold-500 focus:outline-none"
-          >
-            <option value="">
-              + Not listed yet — create my entry on the family tree
-            </option>
-            {sortedPeople.map((p) => {
+            onChange={handleSelectExistingTreeMember}
+            placeholder="+ Not listed yet — create my entry on the family tree"
+            pinned={[{ value: "", label: "+ Not listed yet — create my entry on the family tree" }]}
+            options={sortedPeople.map((p) => {
               const depth = depthMap.get(p.id);
-              const genText =
-                depth !== undefined
-                  ? formatGenerationDepth(depth)
-                  : "Not linked";
-              const years = formatPersonYears(p.born, p.died);
-              return (
-                <option key={p.id} value={p.id}>
-                  {p.fullName} (&ldquo;{getDisplayNickname(p)}&rdquo;) ·{" "}
-                  {genText} · {years.text}
-                </option>
-              );
+              const genText = depth !== undefined ? formatGenerationDepth(depth) : "Not linked";
+              return {
+                value: p.id,
+                label: p.fullName,
+                detail: `“${getDisplayNickname(p)}” · ${genText} · ${formatPersonYears(p.born, p.died).text}`,
+                keywords: `${p.nickname || ""} ${p.born || ""}`,
+              };
             })}
-          </select>
+          />
 
           {!linkedPersonId && (
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -371,20 +365,22 @@ export function RegisterFormClient({
                 <label className="block text-xs font-semibold text-ink-800 mb-1">
                   Parents on the Family Tree (automatically sets your 1st Gen branch!)
                 </label>
-                <select
+                <SearchSelect
                   value={parentUnionId}
-                  onChange={(e) => setParentUnionId(e.target.value)}
-                  className="w-full rounded-xl border border-parchment-300 bg-white px-3.5 py-2 text-sm text-ink-900 focus:border-gold-500 focus:outline-none"
-                >
-                  <option value="">
-                    Not linked yet (place in Unlinked Relatives tray for now)
-                  </option>
-                  {config.tree.unions.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {formatUnionLabel(u, peopleById, depthMap)}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setParentUnionId}
+                  placeholder="Not linked yet (place in Unlinked Relatives tray for now)"
+                  searchPlaceholder="Search couples by name…"
+                  pinned={[
+                    {
+                      value: "",
+                      label: "Not linked yet (place in Unlinked Relatives tray for now)",
+                    },
+                  ]}
+                  options={config.tree.unions.map((u) => ({
+                    value: u.id,
+                    label: formatUnionLabel(u, peopleById, depthMap),
+                  }))}
+                />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-ink-800 mb-1">
