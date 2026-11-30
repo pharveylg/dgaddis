@@ -156,55 +156,71 @@ export function BranchChart({
       );
     }
 
-    const kids = b.children.filter((c) => c.fromUnionId && b.union && c.fromUnionId === b.union.id);
-    if (!b.union || kids.length === 0) continue;
-
-    const states = kids.map((c) => edgeState(b.union!.id, c.bloodPersonId ?? ""));
-    const stemState: EdgeState = states.includes("path")
-      ? "path"
-      : states.includes("descendant")
-      ? "descendant"
-      : states.every((s) => s === "dim")
-      ? "dim"
-      : "normal";
-    const startX = twoCards ? cx + 7 : b.x + CARD_W;
+    const kids = b.children.filter((c) => c.fromUnionId);
+    if (kids.length === 0) continue;
 
     const push = (state: EdgeState, node: React.ReactNode) =>
       (state === "path" || state === "descendant" ? emphasised : lines).push(node);
 
-    const sw = lineStyle(stemState);
-    push(
-      stemState,
-      <path
-        key={`s-${b.key}`}
-        d={`M ${startX} ${mid} H ${trunkX}`}
-        fill="none"
-        stroke={BLOOD}
-        strokeWidth={sw.width}
-        strokeOpacity={sw.opacity}
-        strokeLinecap="round"
-      />
-    );
-    kids.forEach((c, i) => {
-      const st = states[i];
-      const s = lineStyle(st);
-      const y = entryY(c);
+    // Two kinds of line leave a block. A MARRIAGE's children hang from the diamond;
+    // a one-parent child connects straight to its parent's card. Each gets its own
+    // stem and trunk, so a son from another relationship is never drawn under the
+    // marriage link of the woman who is not his mother.
+    const groups: Array<{ kind: "diamond" | "card"; kids: ChartBlock[] }> = [
+      { kind: "diamond", kids: kids.filter((c) => !c.viaCard) },
+      { kind: "card", kids: kids.filter((c) => c.viaCard) },
+    ];
+
+    for (const g of groups) {
+      if (g.kids.length === 0) continue;
+      const fromCard = g.kind === "card";
+      const startX = fromCard ? b.x + CARD_W : twoCards ? cx + 7 : b.x + CARD_W;
+      const startY = fromCard ? b.y + CARD_H / 2 : mid;
+      // a card trunk sits close to the card, a diamond trunk further out, so the two never share a line
+      const tX = fromCard && twoCards ? b.x + CARD_W + 16 : trunkX;
+
+      const states = g.kids.map((c) => edgeState(c.fromUnionId!, c.bloodPersonId ?? ""));
+      const stemState: EdgeState = states.includes("path")
+        ? "path"
+        : states.includes("descendant")
+        ? "descendant"
+        : states.every((s) => s === "dim")
+        ? "dim"
+        : "normal";
+      const sw = lineStyle(stemState);
       push(
-        st,
-        <g key={`c-${b.key}-${c.key}`}>
-          <path
-            d={`M ${trunkX} ${mid} V ${y} H ${c.x - 4}`}
-            fill="none"
-            stroke={BLOOD}
-            strokeWidth={s.width}
-            strokeOpacity={s.opacity}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <circle cx={c.x - 3} cy={y} r={s.width + 1} fill={BLOOD} fillOpacity={s.opacity} />
-        </g>
+        stemState,
+        <path
+          key={`s-${b.key}-${g.kind}`}
+          d={`M ${startX} ${startY} H ${tX}`}
+          fill="none"
+          stroke={BLOOD}
+          strokeWidth={sw.width}
+          strokeOpacity={sw.opacity}
+          strokeLinecap="round"
+        />
       );
-    });
+      g.kids.forEach((c, i) => {
+        const st = states[i];
+        const s = lineStyle(st);
+        const y = entryY(c);
+        push(
+          st,
+          <g key={`c-${b.key}-${g.kind}-${c.key}`}>
+            <path
+              d={`M ${tX} ${startY} V ${y} H ${c.x - 4}`}
+              fill="none"
+              stroke={BLOOD}
+              strokeWidth={s.width}
+              strokeOpacity={s.opacity}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <circle cx={c.x - 3} cy={y} r={s.width + 1} fill={BLOOD} fillOpacity={s.opacity} />
+          </g>
+        );
+      });
+    }
   }
 
   const columns = Array.from({ length: layout.maxDepth + 1 }, (_, d) => d);

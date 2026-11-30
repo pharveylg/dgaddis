@@ -16,10 +16,13 @@ import {
  *
  *   · a block is one marriage (two stacked cards, the marriage link between them)
  *     or one person with no recorded union (a single card)
- *   · a block's children hang from the diamond on its marriage link — never from
- *     the bottom of either parent's card
- *   · a person with several unions appears once per union; the repeats are marked
- *     so nobody thinks two people share a name
+ *   · the children OF A MARRIAGE hang from the diamond on its marriage link
+ *   · a child with only ONE recorded parent connects straight to that parent's
+ *     card, never to the marriage link — so a father's son from another
+ *     relationship is not drawn as a child of his later wife
+ *   · a person with several marriages appears once per marriage; the repeats are
+ *     marked so nobody thinks two people share a name. A one-parent union is not
+ *     a marriage and never gets a card of its own
  */
 
 export const CARD_W = 208;
@@ -83,6 +86,8 @@ export interface ChartBlock {
   fromUnionId: string | null;
   /** the person the incoming line points at */
   bloodPersonId: string | null;
+  /** the line INTO this block leaves its parent's card, not the marriage diamond */
+  viaCard: boolean;
   // layout, filled by layoutBlocks
   x: number;
   y: number;
@@ -99,6 +104,7 @@ function makeBlock(init: Partial<ChartBlock> & Pick<ChartBlock, "key" | "cards" 
     children: [],
     fromUnionId: null,
     bloodPersonId: null,
+    viaCard: false,
     x: 0,
     y: 0,
     height: blockHeightOf(init.cards.length),
@@ -108,31 +114,64 @@ function makeBlock(init: Partial<ChartBlock> & Pick<ChartBlock, "key" | "cards" 
   };
 }
 
-/** The blocks for one blood person: one per union, or a single card if they have none. */
+/** The child blocks of one union, each remembering which union (and which kind of line) it came from. */
+function childBlocksOf(
+  index: ChartIndex,
+  u: TreeUnion,
+  depth: number,
+  viaCard: boolean,
+  seen: Set<string>
+): ChartBlock[] {
+  const kids = sortChildIdsByBirthYear(u.childrenIds, index.peopleById);
+  return kids.flatMap((cid) => blocksForPerson(index, cid, depth, u.id, seen, viaCard));
+}
+
+/**
+ * The blocks for one blood person.
+ *
+ *   · one block per MARRIAGE (a union with two recorded parents)
+ *   · children of a one-parent union attach to the person's card, inside the
+ *     first marriage block — they get no card of their own for the person
+ *   · a person with no marriage at all is one block: their card, and any
+ *     one-parent children hanging from it
+ */
 function blocksForPerson(
   index: ChartIndex,
   personId: string,
   depth: number,
   fromUnionId: string | null,
-  seen: Set<string>
+  seen: Set<string>,
+  viaCard = false
 ): ChartBlock[] {
   const person = index.peopleById.get(personId);
   if (!person) return [];
   const unions = index.unionsByPerson.get(personId) ?? [];
+  const marriages = unions.filter((u) => u.personAId && u.personBId);
+  const oneParent = unions.filter((u) => !(u.personAId && u.personBId));
 
-  if (unions.length === 0) {
-    return [
-      makeBlock({
-        key: `solo:${personId}`,
-        cards: [{ person, role: "blood", repeat: false }],
-        depth,
-        fromUnionId,
-        bloodPersonId: personId,
-      }),
-    ];
+  // children of the one-parent unions, hanging from the person's own card
+  const cardKids = (): ChartBlock[] =>
+    oneParent.flatMap((u) => {
+      if (seen.has(u.id)) return [];
+      seen.add(u.id);
+      return childBlocksOf(index, u, depth + 1, true, seen);
+    });
+
+  if (marriages.length === 0) {
+    const block = makeBlock({
+      key: oneParent[0]?.id ?? `solo:${personId}`,
+      union: oneParent[0] ?? null,
+      cards: [{ person, role: "blood", repeat: false }],
+      depth,
+      fromUnionId,
+      bloodPersonId: personId,
+      viaCard,
+    });
+    block.children = cardKids();
+    return [block];
   }
 
-  return unions.map((u, i) => {
+  return marriages.map((u, i) => {
     const spouseId = u.personAId === personId ? u.personBId : u.personAId;
     const spouse = spouseId ? index.peopleById.get(spouseId) : undefined;
     const cards: ChartCard[] = [{ person, role: "blood", repeat: i > 0 }];
@@ -146,14 +185,14 @@ function blocksForPerson(
       // a repeat appearance has no incoming line of its own
       fromUnionId: i === 0 ? fromUnionId : null,
       bloodPersonId: personId,
+      viaCard: i === 0 ? viaCard : false,
     });
 
     if (!seen.has(u.id)) {
       seen.add(u.id);
-      const kids = sortChildIdsByBirthYear(u.childrenIds, index.peopleById);
-      block.children = kids.flatMap((cid) =>
-        blocksForPerson(index, cid, depth + 1, u.id, seen)
-      );
+      // card children sit above the marriage's children, as the card sits above the diamond
+      const fromCard = i === 0 ? cardKids() : [];
+      block.children = [...fromCard, ...childBlocksOf(index, u, depth + 1, false, seen)];
     }
     return block;
   });
@@ -178,7 +217,7 @@ export function buildBranchBlocks(
 
   const seen = new Set<string>([root.id]);
   const rootBlock = makeBlock({ key: root.id, union: root, cards, depth: 0 });
-  rootBlock.children = blocksForPerson(index, headPersonId, 1, root.id, seen);
+  rootBlock.children = blocksForPerson(index, headPersonId, 1, root.id, seen, false);
   return rootBlock;
 }
 
