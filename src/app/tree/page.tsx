@@ -1,6 +1,7 @@
 import React from "react";
-import { getSiteConfig } from "@/lib/db";
-import { formatClanName } from "@/lib/family";
+import { clanHrefForRequest, getSiteConfig } from "@/lib/db";
+import Link from "next/link";
+import { clanHref } from "@/lib/demo-clan";
 import { SiteChrome } from "@/components/SiteChrome";
 import { TreePageInteractiveClient } from "@/components/TreePageInteractiveClient";
 
@@ -8,50 +9,52 @@ export const dynamic = "force-dynamic";
 
 export default async function FullBotanicalTreePage() {
   const config = await getSiteConfig();
+  const clanMapHref = await clanHrefForRequest("/clan-map");
+
+  // people who appear in another clan's tree too (same person, not a surname hint)
+  const sharedBySlug = new Map<string, { slug: string; name: string; ids: Set<string> }>();
+  for (const m of config.crossClanMatches ?? []) {
+    if (m.matchType !== "exact_member") continue;
+    const g = sharedBySlug.get(m.remoteClanSlug) ?? {
+      slug: m.remoteClanSlug,
+      name: m.remoteClanName.replace(/^the\s+/i, "").replace(/\s+clan$/i, "").trim() || m.remoteClanName,
+      ids: new Set<string>(),
+    };
+    g.ids.add(m.localPersonId);
+    sharedBySlug.set(m.remoteClanSlug, g);
+  }
+  const sharedGroups = [...sharedBySlug.values()].map((g) => ({
+    slug: g.slug,
+    name: g.name,
+    count: g.ids.size,
+  }));
 
   return (
     <SiteChrome config={config}>
       <section className="mx-auto w-full min-w-0 max-w-7xl px-margin lg:px-margin-desktop pt-6 pb-8 space-y-6">
-        {/* Cross-Clan Bridges Banner (when members link to other clans via shared members or middle/maiden surnames) */}
-        {config.crossClanMatches && config.crossClanMatches.length > 0 && (
-          <div className="rounded-2xl border border-secondary/60 bg-secondary-fixed/35 p-4 sm:p-5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-[20px] text-secondary">
-                  diversity_2
-                </span>
-                <h2 className="font-headline-sm text-base text-primary">
-                  Connected Clans Linked via Family Members
-                </h2>
-              </div>
-              <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-[11px] font-bold text-primary">
-                {config.crossClanMatches.length} Cross-Clan Bridge
-                {config.crossClanMatches.length > 1 ? "s" : ""}
-              </span>
-            </div>
-
-            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-              {config.crossClanMatches.slice(0, 6).map((bridge, idx) => (
-                <a
-                  key={`${bridge.remoteClanSlug}:${bridge.localPersonId}:${idx}`}
-                  href={`/c/${encodeURIComponent(bridge.remoteClanSlug)}/tree`}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-secondary-container bg-white p-3 shadow-xs hover:border-primary hover:bg-parchment-subtle transition"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-bold text-primary">
-                      {formatClanName(bridge.remoteClanName, { article: true })}
-                    </p>
-                    <p className="text-[11px] text-bark-muted leading-snug mt-0.5 line-clamp-2">
-                      {bridge.localFullName} ↔ {bridge.remoteFullName} (
-                      {bridge.confidenceLabel})
-                    </p>
-                  </div>
-                  <span className="shrink-0 rounded-full bg-primary px-2.5 py-1 text-[10px] font-bold text-on-primary">
-                    Visit
-                  </span>
-                </a>
-              ))}
-            </div>
+        {/* Shared members: each one also carries a badge on the chart itself, so this
+            is just a summary with a way into the other clan's tree. */}
+        {sharedGroups.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-secondary-container bg-secondary-fixed/25 px-3.5 py-2.5 text-xs">
+            <span className="material-symbols-outlined text-[16px] text-secondary">
+              diversity_2
+            </span>
+            <span className="font-bold text-primary">Shared with other clans:</span>
+            {sharedGroups.map((g) => (
+              <a
+                key={g.slug}
+                href={clanHref(g.slug, "/tree")}
+                className="rounded-full border border-secondary-container bg-white px-2.5 py-1 font-bold text-primary transition hover:border-primary"
+              >
+                {g.name} · {g.count} {g.count === 1 ? "member" : "members"}
+              </a>
+            ))}
+            <Link
+              href={clanMapHref}
+              className="ml-auto font-semibold text-secondary underline-offset-2 hover:underline"
+            >
+              See them on the Clan Map →
+            </Link>
           </div>
         )}
 

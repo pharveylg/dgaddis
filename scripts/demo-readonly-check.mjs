@@ -59,7 +59,7 @@ const main = async () => {
   for (const p of ["/edit", "/edit/family", "/edit/tree", "/edit/founders", "/edit/reunion", "/edit/clan-map", "/edit/branches/daniel"]) {
     const res = await fetch(`${BASE}${p}`);
     const html = await res.text();
-    const showsPrompt = /This is sample data/i.test(html);
+    const showsPrompt = /Nothing to edit here/i.test(html);
     // the edit screens must not ship the tree to the browser for a read-only clan
     const leaksTree = /"tree"\s*:\s*\{\s*"rootUnionId"/.test(html);
     ok(`${p} shows the prompt instead of the editor`, showsPrompt, `status ${res.status}`);
@@ -71,7 +71,7 @@ const main = async () => {
   // ── 4. a real clan still reaches its editor ────────────────────────────
   const realEdit = await fetch(`${BASE}/c/santos/edit`);
   const realHtml = await realEdit.text();
-  ok("a real clan still gets its edit screen", !/This is sample data/i.test(realHtml));
+  ok("a real clan still gets its edit screen", !/Nothing to edit here/i.test(realHtml));
 
   // ── 4b. the demo surface must not offer what it will refuse ────────────
   const home = await fetch(`${BASE}/`);
@@ -86,7 +86,7 @@ const main = async () => {
   }
   ok(
     "but it still offers the things a visitor CAN do",
-    /Open the Chart/.test(homeHtml) && /Create a New Clan/.test(homeHtml)
+    /Start a new clan/.test(homeHtml) && /Explore the public Clan Map/.test(homeHtml)
   );
 
   // ── 5. 'demo' cannot be claimed as a slug ─────────────────────────────

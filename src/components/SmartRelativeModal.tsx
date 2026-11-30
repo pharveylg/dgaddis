@@ -606,7 +606,7 @@ export function SmartRelativeModal({
                     required
                     value={lastName}
                     onChange={(e) => setLastName(e.target.value)}
-                    placeholder="e.g. Dela Cruz"
+                    placeholder="e.g. Santos"
                     className="w-full rounded-xl border border-outline-variant bg-white px-3 py-2 text-sm text-on-surface focus:border-primary focus:outline-none"
                   />
                 </div>
@@ -1129,7 +1129,7 @@ export function SmartRelativeModal({
                             )
                           );
                         }}
-                        placeholder="e.g. Dela Cruz"
+                        placeholder="e.g. Santos"
                         className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs"
                       />
                     </div>

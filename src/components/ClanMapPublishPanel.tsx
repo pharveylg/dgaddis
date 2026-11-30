@@ -154,7 +154,7 @@ export function ClanMapPublishPanel(props: Props) {
             {props.clanSlug === "default" && (
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                 <span>
-                  You are viewing the <strong>Dela Cruz</strong> sample clan. Switch to your own clan to publish.
+                  You are on the ClanRoots home space, which has no clan to publish. Switch to your own clan to publish.
                 </span>
                 {recentClan && (
                   <Link

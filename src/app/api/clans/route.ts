@@ -46,6 +46,24 @@ export async function GET(req: NextRequest) {
   const resolved = normalizeClanSlug(clanSlugFromRequest(req));
 
   try {
+    // The clans that chose to appear on the public Clan Map. The switcher lists
+    // them so a visitor can open one without knowing its code. Only PUBLISHED
+    // clans are ever returned, and only the fields the Clan Map already shows —
+    // no photos, no owner email.
+    if (req.nextUrl.searchParams.get("published") === "1") {
+      const { getClanMapPayload } = await import("@/lib/clan-map");
+      const payload = await getClanMapPayload();
+      return NextResponse.json({
+        ok: true,
+        published: payload.clans.map((c) => ({
+          slug: c.slug,
+          name: formatClanName(c.displayName || c.surname),
+          place: c.place || "",
+          memberCount: c.memberCount,
+        })),
+      });
+    }
+
     const q =
       req.nextUrl.searchParams.get("q")?.trim() ||
       req.nextUrl.searchParams.get("email")?.trim() ||

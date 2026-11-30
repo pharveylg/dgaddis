@@ -13,6 +13,7 @@ import {
   ClanMetaInfo,
   composeFullName,
   createBlankWipedConfig,
+  createRootSpaceConfig,
   DEFAULT_SITE_CONFIG,
   deriveBranchLineage,
   detectCrossClanBridges,
@@ -365,8 +366,10 @@ function cleanGalleryConfig(
 export function mergeWithDefaults(
   override: PartialSiteConfig | null | undefined
 ): SiteConfig {
-  const isWiped = Boolean(override?.demoWiped);
-  const template = isWiped ? createBlankWipedConfig() : DEFAULT_SITE_CONFIG;
+  // Every clan starts from the BLANK template. It used to start from the sample
+  // family unless the clan had been "wiped", so any field a clan had not set —
+  // founders, tree, reunion — quietly showed another family's names.
+  const template = createBlankWipedConfig();
   const base = deepClone(template);
 
   if (override) {
@@ -1603,6 +1606,15 @@ export async function getSiteConfig(explicitClanSlug?: string): Promise<SiteConf
     isDefault: activeSlug === "default",
   };
 
+  // The root space has no family. Return the product's own neutral config before
+  // anything of the sample family can reach a page, a payload or an export.
+  if (activeSlug === "default") {
+    const root = createRootSpaceConfig();
+    root.clan = { ...cfg.clan, name: "ClanRoots" };
+    root.crossClanMatches = [];
+    return root;
+  }
+
   // ── the privacy boundary ─────────────────────────────────────────────────
   //
   // Bridge detection compares this clan's names against other clans' names. If
@@ -1865,6 +1877,9 @@ export async function listRelatives(
   explicitClanSlug?: string
 ): Promise<RelativeRecord[]> {
   const activeSlug = await resolveClanSlug(explicitClanSlug);
+  // The root space has no household directory. Its rows were the sample family's
+  // (names, emails, phone numbers) and must not be served from the front door.
+  if (activeSlug === "default") return [];
   const pool = getPool();
 
   if (activeSlug !== "default") {

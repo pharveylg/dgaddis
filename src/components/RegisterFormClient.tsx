@@ -482,7 +482,7 @@ export function RegisterFormClient({
               ))}
             </datalist>
             <p className="mt-1 text-[11px] text-ink-600 leading-snug">
-              Shown after the last name, e.g. &quot;Antonio Reyes Dela Cruz
+              Shown after the last name, e.g. &quot;Juan Reyes Santos
               Jr.&quot;
             </p>
           </div>

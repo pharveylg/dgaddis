@@ -148,7 +148,7 @@ export function demoReadOnlyResponse(): NextResponse {
       ok: false,
       code: "DEMO_READ_ONLY",
       error:
-        "This is sample data for the Dela Cruz family. Create your own clan, or switch to one you already have, to make changes.",
+        "This is the ClanRoots home space, which has no family of its own to edit. Create your own clan, or switch to one you already have, to make changes.",
       createHref: "/register",
       switchTab: "switch",
     },

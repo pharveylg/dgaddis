@@ -96,7 +96,24 @@ export function middleware(req: NextRequest) {
  * the previous scheme cannot influence which family a later request resolves
  * to. That is the entire fix: the old cookie WAS the ambiguity.
  */
+/** Pages that show a family's people. The root belongs to no family, so it has none. */
+const FAMILY_PAGES = ["/tree", "/gallery", "/family", "/reunion"];
+
+function isFamilyPage(path: string) {
+  return FAMILY_PAGES.some((p) => path === p || path.startsWith(p + "/"));
+}
+
 function passThrough(req: NextRequest, to: string, slug: string) {
+  // The old sample family used to answer here. It is gone: a visitor who follows
+  // an old /tree or /gallery link lands on the front door instead of on
+  // somebody else's sample data.
+  if (slug === DEMO_CLAN_SLUG && isFamilyPage(to)) {
+    const home = req.nextUrl.clone();
+    home.pathname = "/";
+    home.search = "";
+    return NextResponse.redirect(home);
+  }
+
   const url = req.nextUrl.clone();
   url.pathname = to || "/";
 

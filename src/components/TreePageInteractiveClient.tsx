@@ -10,7 +10,7 @@ import {
   formatFamilyName,
   GalleryPhoto,
 } from "@/lib/family";
-import { FamilyTreeExplorer } from "./FamilyTreeExplorer";
+import { FamilyChart } from "./FamilyChart";
 import { PersonProfileModal } from "./PersonProfileModal";
 import { SmartRelativeModal } from "./SmartRelativeModal";
 import { useClanHref } from "@/lib/use-clan-href";
@@ -138,9 +138,10 @@ export function TreePageInteractiveClient({
         </div>
       </div>
 
-      <FamilyTreeExplorer
+      <FamilyChart
         tree={liveTree}
         surname={surname}
+        crossClanMatches={crossClanMatches}
         onPersonClick={(id) => setSelectedPersonId(id)}
       />
 

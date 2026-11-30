@@ -31,6 +31,14 @@ interface RecentClanItem {
   siteTitle?: string;
 }
 
+/** A clan that chose to appear on the public Clan Map. */
+interface PublishedClanItem {
+  slug: string;
+  name: string;
+  place: string;
+  memberCount: number;
+}
+
 const RECENT_CLANS_STORAGE_KEY = "clanroots_recent_clans_v1";
 const EMPTY_CLAN_MATCHES: CrossClanBridgeMatch[] = [];
 
@@ -50,6 +58,8 @@ export function ClanSwitcherModal({
   const [tab, setTab] = useState<ClanModalTab>(initialTab);
   const [recentClans, setRecentClans] = useState<RecentClanItem[]>([]);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [publishedClans, setPublishedClans] = useState<PublishedClanItem[]>([]);
+  const [publishedLoading, setPublishedLoading] = useState(false);
 
   // Switch / Lookup tab state
   const [lookupInput, setLookupInput] = useState("");
@@ -119,6 +129,47 @@ export function ClanSwitcherModal({
     }
     return Array.from(map.values());
   }, [crossClanMatches]);
+
+  // A clan is remembered the moment you are on it. This used to happen only while
+  // this dialog was open, so a clan reached by typing its address (or from a
+  // link) never appeared in "your clans" at all.
+  useEffect(() => {
+    if (!currentSlug || currentSlug === "default") return;
+    try {
+      const raw = localStorage.getItem(RECENT_CLANS_STORAGE_KEY);
+      const parsed: RecentClanItem[] = raw ? JSON.parse(raw) : [];
+      const next = [
+        { slug: currentSlug, name: currentName },
+        ...parsed.filter((item) => item.slug && item.slug !== "default" && item.slug !== currentSlug),
+      ].slice(0, 8);
+      localStorage.setItem(RECENT_CLANS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  }, [currentSlug, currentName]);
+
+  // The clans anyone can already see on the Clan Map, so opening one never
+  // depends on knowing its code or having visited it on this device.
+  useEffect(() => {
+    if (!open || tab !== "switch") return;
+    let cancelled = false;
+    setPublishedLoading(true);
+    fetch("/api/clans?published=1", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled || !data?.ok || !Array.isArray(data.published)) return;
+        setPublishedClans(data.published as PublishedClanItem[]);
+      })
+      .catch(() => {
+        // the list is a convenience; lookup by email or code still works
+      })
+      .finally(() => {
+        if (!cancelled) setPublishedLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, tab]);
 
   useEffect(() => {
     if (!open) return;
@@ -382,14 +433,17 @@ export function ClanSwitcherModal({
           <div className="flex items-center justify-between gap-3">
             <div>
               <span className="font-label-sm text-label-sm uppercase tracking-wider text-secondary">
-                Active Space · Unlisted Shareable Clan
+                {currentSlug === "default" ? "ClanRoots" : "Active Space · Unlisted Shareable Clan"}
               </span>
               <h2 className="font-headline-sm text-headline-sm text-primary">
-                {formatClanName(currentName, { article: true })}
+                {currentSlug === "default"
+                  ? "Choose a clan"
+                  : formatClanName(currentName, { article: true })}
               </h2>
             </div>
 
             <div className="flex items-center gap-2">
+              {currentSlug !== "default" && (
               <button
                 type="button"
                 onClick={handleCopyShareLink}
@@ -401,6 +455,7 @@ export function ClanSwitcherModal({
                 </span>
                 {copiedLink ? "Link Copied!" : `Share ${sharePath}`}
               </button>
+              )}
 
               <button
                 type="button"
@@ -608,7 +663,76 @@ export function ClanSwitcherModal({
                     );
                   })}
                 </div>
+                {recentClans.length === 0 ? (
+                  <p className="text-xs text-bark-muted">
+                    Clans you open appear here, so you can come back to them.
+                  </p>
+                ) : null}
               </div>
+
+              {/* Clans that published themselves to the Clan Map (the ones you have not
+                  already visited, which are listed above) */}
+              {(() => {
+                const unvisited = publishedClans.filter(
+                  (pc) => !recentClans.some((rc) => rc.slug === pc.slug)
+                );
+                if (!publishedLoading && unvisited.length === 0) {
+                  return publishedClans.length === 0 ? (
+                    <p className="text-xs text-bark-muted">
+                      No clan has published itself to the Clan Map yet.
+                    </p>
+                  ) : null;
+                }
+                return (
+              <div className="space-y-2">
+                <span className="font-label-sm text-label-sm uppercase tracking-wider text-bark-muted">
+                  Clans on the Clan Map
+                </span>
+                {publishedLoading && unvisited.length === 0 ? (
+                  <p className="text-xs text-bark-muted">Loading clans…</p>
+                ) : (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {unvisited.map((pc) => {
+                      const isActive = pc.slug === currentSlug;
+                      return (
+                        <button
+                          key={pc.slug}
+                          type="button"
+                          disabled={isActive || switchingSlug === pc.slug}
+                          onClick={() => handleSwitchClan(pc.slug, pc.name)}
+                          className={`flex items-center justify-between gap-2 rounded-xl border p-3 text-left transition ${
+                            isActive
+                              ? "border-primary bg-primary/8 cursor-default"
+                              : "border-surface-variant bg-surface-container-lowest hover:border-secondary"
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-bold text-primary">
+                              {formatClanName(pc.name, { article: true })}
+                            </p>
+                            <p className="truncate text-[11px] text-bark-muted">
+                              {[pc.place, pc.memberCount ? `${pc.memberCount} members` : ""]
+                                .filter(Boolean)
+                                .join(" · ") || `/c/${pc.slug}`}
+                            </p>
+                          </div>
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                              isActive
+                                ? "bg-primary text-on-primary"
+                                : "bg-secondary-fixed text-on-secondary-fixed-variant"
+                            }`}
+                          >
+                            {switchingSlug === pc.slug ? "Opening…" : isActive ? "Active" : "Open"}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+                );
+              })()}
             </div>
           )}
 

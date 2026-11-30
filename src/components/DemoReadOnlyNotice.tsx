@@ -15,8 +15,8 @@ import { useClanHref } from "@/lib/use-clan-href";
  * already have.
  */
 export function DemoReadOnlyNotice({
-  title = "This is sample data",
-  reason = "The Dela Cruz family is here to show you what a ClanRoots site looks like. It cannot be edited — but your own clan can be.",
+  title = "Nothing to edit here",
+  reason = "This is the ClanRoots home space, which has no family of its own. Create your own clan, or open one you already have, to make changes.",
 }: {
   title?: string;
   reason?: string;
@@ -54,7 +54,7 @@ export function DemoReadOnlyNotice({
           href={href("/clan-map")}
           className="mt-1 text-[11.5px] font-semibold text-bark-muted hover:text-primary transition"
         >
-          Or keep looking around the sample site
+          Or explore the Clan Map
         </Link>
       </div>
     </div>

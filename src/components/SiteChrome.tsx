@@ -110,7 +110,24 @@ export function SiteChrome({
 
   const isDefaultSpace = !activeClan?.slug || activeClan.slug === "default";
 
-  const navItems = [
+  type NavItem = {
+    label: string;
+    desktopLabel: string;
+    href: string;
+    icon: string;
+    active: boolean;
+    badge?: string;
+    badgeConfirmed?: boolean;
+  };
+
+  // The root space belongs to no family, so it offers only product-level places.
+  const rootNavItems: NavItem[] = [
+    { label: "Home", desktopLabel: "Home", href: "/", icon: "home", active: pathname === "/" },
+    { label: "Clans", desktopLabel: "Clan Map", href: "/clan-map", icon: "public", active: pathname === "/clan-map" },
+    { label: "Start", desktopLabel: "Start a clan", href: "/register", icon: "add_circle", active: pathname === "/register" },
+  ];
+
+  const familyNavItems: NavItem[] = [
     {
       label: "Branches",
       desktopLabel: "Branches",
@@ -158,6 +175,8 @@ export function SiteChrome({
     },
   ];
 
+  const navItems = isDefaultSpace ? rootNavItems : familyNavItems;
+
   return (
     <div className="min-h-screen w-full max-w-[100vw] overflow-x-clip flex flex-col bg-background text-on-surface">
       {/* ClanRoots Top Fixed App Bar — Responsive Mobile App Header -> Wide Desktop Navigation Bar */}
@@ -186,24 +205,32 @@ export function SiteChrome({
                 >
                   {family.siteTitle}
                 </Link>
-                <Link
-                  href={href("/edit/family")}
-                  title="Edit family title, motto & hero portrait"
-                  className="hidden sm:inline-flex items-center justify-center rounded-full p-0.5 text-secondary hover:bg-secondary-fixed/50 transition shrink-0"
-                >
-                  <span className="material-symbols-outlined text-[14px]">
-                    edit
-                  </span>
-                </Link>
+                {!isDefaultSpace && (
+                  <Link
+                    href={href("/edit/family")}
+                    title="Edit family title, motto & hero portrait"
+                    className="hidden sm:inline-flex items-center justify-center rounded-full p-0.5 text-secondary hover:bg-secondary-fixed/50 transition shrink-0"
+                  >
+                    <span className="material-symbols-outlined text-[14px]">
+                      edit
+                    </span>
+                  </Link>
+                )}
               </div>
-              <Link
-                href={href("/edit/founders")}
-                title="Click to edit Patriarch & Matriarch"
-                className="font-label-sm text-label-sm text-bark-muted uppercase tracking-wider truncate hover:text-primary transition"
-              >
-                {founders.patriarch.shortName} &amp;{" "}
-                {founders.matriarch.shortName} • {family.establishedYear}
-              </Link>
+              {isDefaultSpace ? (
+                <span className="font-label-sm text-label-sm text-bark-muted uppercase tracking-wider truncate">
+                  Connected by roots, united by history.
+                </span>
+              ) : (
+                <Link
+                  href={href("/edit/founders")}
+                  title="Click to edit Patriarch & Matriarch"
+                  className="font-label-sm text-label-sm text-bark-muted uppercase tracking-wider truncate hover:text-primary transition"
+                >
+                  {founders.patriarch.shortName} &amp;{" "}
+                  {founders.matriarch.shortName} • {family.establishedYear}
+                </Link>
+              )}
             </div>
           </div>
 
@@ -442,6 +469,17 @@ export function SiteChrome({
         {/* Heritage Footer */}
         <footer className="mt-12 border-t border-surface-variant bg-parchment-surface/70 px-margin lg:px-margin-desktop py-8">
           <div className="mx-auto max-w-7xl flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
+            {isDefaultSpace ? (
+              <div className="max-w-lg">
+                <p className="font-headline-sm text-headline-sm text-primary">ClanRoots</p>
+                <p className="font-label-sm text-label-sm uppercase tracking-wider text-bark-muted mt-0.5">
+                  Connected by roots, united by history.
+                </p>
+                <p className="mt-2 font-body-sm text-body-sm italic text-bark-muted">
+                  A private space for each family&apos;s lineage, with connections between clans only where both agree.
+                </p>
+              </div>
+            ) : (
             <div className="max-w-lg">
               <Link
                 href={href("/edit/family")}
@@ -469,6 +507,7 @@ export function SiteChrome({
                 </span>
               </Link>
             </div>
+            )}
 
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -510,12 +549,14 @@ export function SiteChrome({
                 Edit site details
               </Link>
               )}
-              <Link
-                href={href("/edit/reunion")}
-                className="inline-flex items-center gap-1.5 rounded-full bg-surface-container-lowest border border-outline-variant px-3.5 py-1.5 font-label-md text-label-md text-bark-muted hover:text-primary transition"
-              >
-                Coordinator: {reunion.coordinatorName}
-              </Link>
+              {!isDefaultSpace && (
+                <Link
+                  href={href("/edit/reunion")}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-surface-container-lowest border border-outline-variant px-3.5 py-1.5 font-label-md text-label-md text-bark-muted hover:text-primary transition"
+                >
+                  Coordinator: {reunion.coordinatorName}
+                </Link>
+              )}
             </div>
           </div>
         </footer>
@@ -527,7 +568,14 @@ export function SiteChrome({
           aria-label="Mobile Bottom Tab Navigation"
           className="lg:hidden fixed bottom-0 inset-x-0 z-40 pb-safe bg-surface/95 backdrop-blur-xl shadow-[0_-2px_12px_rgba(42,29,21,0.06)] border-t border-surface-variant/80"
         >
-          <div className="mx-auto max-w-md grid grid-cols-5 items-center h-16 px-1">
+          <div
+            className="mx-auto max-w-md grid grid-cols-5 items-center h-16 px-1"
+            style={
+              isDefaultSpace
+                ? { gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))` }
+                : undefined
+            }
+          >
             {navItems.map((tab) => (
               <Link
                 key={tab.label}

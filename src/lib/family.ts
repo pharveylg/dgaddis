@@ -2235,6 +2235,38 @@ export function deriveBranchLineage(
 /**
  * Clean empty template used when the organiser chooses "Wipe Demo Data" to start entering their real clan.
  */
+/**
+ * The config of the ROOT space (clanroots.vercel.app, no /c/<slug>).
+ *
+ * The root belongs to the product, not to a family. It used to serve a sample
+ * family, and its name, founders and reunion coordinator leaked into the header,
+ * the footer and the page data of every root page. This is what the root serves
+ * now: no people, no gallery, no reunion — only the product's own identity.
+ */
+export function createRootSpaceConfig(): SiteConfig {
+  const base = createBlankWipedConfig();
+  return {
+    ...base,
+    family: {
+      ...base.family,
+      siteTitle: "ClanRoots",
+      surname: "ClanRoots",
+      origin: "",
+    },
+    founders: {
+      patriarch: { ...base.founders.patriarch, fullName: "", shortName: "Clan" },
+      matriarch: { ...base.founders.matriarch, fullName: "", shortName: "Roots" },
+    },
+    tree: { rootUnionId: "", people: [], unions: [] },
+    reunion: {
+      ...base.reunion,
+      coordinatorName: "",
+      coordinatorRole: "",
+    },
+    gallery: [],
+  };
+}
+
 export function createBlankWipedConfig(): SiteConfig {
   const makeUnlinkedBranch = (
     slug: BranchSlug,

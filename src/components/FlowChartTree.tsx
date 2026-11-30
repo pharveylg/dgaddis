@@ -84,6 +84,13 @@ function getInitials(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
+/** "Antonio S. Dela Cruz" → "Antonio Cruz": given name plus the last word, enough to tell people apart. */
+function shortLabel(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length <= 2) return parts.join(" ");
+  return parts[0] + " " + parts[parts.length - 1];
+}
+
 function truncate(text: string, max: number): string {
   if (text.length <= max) return text;
   return `${text.slice(0, max - 1)}…`;
@@ -506,6 +513,20 @@ export function FlowChartTree({
         >
           <circle cx={cx} cy={cy} r={r + 5} fill={accent} fillOpacity={isHover ? 0.22 : 0} />
           {avatar(cx, cy, r)}
+          {/* Semantic zoom: zoomed out the circles are enough; zoomed in, each one
+              earns its name, so the canvas reads like a chart rather than a map of dots. */}
+          {zoom >= 2 && !label ? (
+            <text
+              x={cx}
+              y={cy + r + 15}
+              textAnchor="middle"
+              fontSize={11}
+              fontWeight={600}
+              fill={INK}
+            >
+              {truncate(shortLabel(person.fullName), 14)}
+            </text>
+          ) : null}
           {label ? (
             <>
               <rect

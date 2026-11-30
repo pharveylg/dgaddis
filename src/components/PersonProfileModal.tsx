@@ -1487,7 +1487,7 @@ export function PersonProfileModal({
                                 onChange={(e) =>
                                   setNewChildLastName(e.target.value)
                                 }
-                                placeholder="e.g. Dela Cruz"
+                                placeholder="e.g. Santos"
                                 className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs focus:border-primary focus:outline-none"
                               />
                             </div>
@@ -1694,7 +1694,7 @@ export function PersonProfileModal({
                           required
                           value={newChildLastName}
                           onChange={(e) => setNewChildLastName(e.target.value)}
-                          placeholder="e.g. Dela Cruz"
+                          placeholder="e.g. Santos"
                           className="w-full rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs focus:border-primary focus:outline-none"
                         />
                       </div>
