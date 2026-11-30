@@ -235,17 +235,10 @@ export async function PUT(req: NextRequest) {
       sharePath: targetSlug === "default" ? "/" : `/c/${targetSlug}`,
     });
 
-    if (targetSlug === "default") {
-      res.cookies.delete(ACTIVE_CLAN_COOKIE);
-    } else {
-      res.cookies.set(ACTIVE_CLAN_COOKIE, targetSlug, {
-        httpOnly: false,
-        sameSite: "lax",
-        secure: process.env.NODE_ENV === "production",
-        path: "/",
-        maxAge: 60 * 60 * 24 * 90,
-      });
-    }
+    // The clan is chosen by the address (/c/<slug>), not by a cookie: the
+    // middleware deletes the legacy cookie on every request, so setting it here
+    // did nothing. Clear any old one and let the client navigate to sharePath.
+    res.cookies.delete(ACTIVE_CLAN_COOKIE);
 
     revalidateAll();
     return res;

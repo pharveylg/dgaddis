@@ -8,6 +8,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { usePathname } from "next/navigation";
 
 interface PasscodeContextValue {
   enabled: boolean;
@@ -30,6 +31,7 @@ export function useFamilyPasscode() {
 }
 
 export function PasscodeProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   const [enabled, setEnabled] = useState(true);
   const [unlocked, setUnlocked] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
@@ -81,10 +83,12 @@ export function PasscodeProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Load initial unlock state
+  // Unlock state belongs to the clan in the URL. The provider lives in the root
+  // layout and survives client-side navigation, so without re-checking on every
+  // route change a clan switch kept showing the PREVIOUS clan's lock state.
   useEffect(() => {
     refreshPasscodeStatus();
-  }, [refreshPasscodeStatus]);
+  }, [refreshPasscodeStatus, pathname]);
 
   // Automatically intercept 401 PASSCODE_REQUIRED on any mutating /api/* fetch and retry seamlessly once unlocked
   useEffect(() => {

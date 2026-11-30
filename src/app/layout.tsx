@@ -5,6 +5,7 @@ import { DEFAULT_SITE_CONFIG } from "@/lib/family";
 import { PwaProvider } from "@/components/PwaProvider";
 import { PasscodeProvider } from "@/components/PasscodeProvider";
 import { OfflineBanner } from "@/components/OfflineBanner";
+import { RouteTransitionOverlay } from "@/components/RouteTransitionOverlay";
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -132,6 +133,7 @@ export default function RootLayout({
           }}
         />
         <PwaProvider />
+        <RouteTransitionOverlay />
         <PasscodeProvider>{children}</PasscodeProvider>
       </body>
     </html>

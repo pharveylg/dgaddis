@@ -11,6 +11,8 @@ import {
 } from "@/lib/family";
 import { useFamilyPasscode } from "./PasscodeProvider";
 import { useClanHref } from "@/lib/use-clan-href";
+import { clanHref } from "@/lib/demo-clan";
+import { startRouteTransition } from "@/lib/ui-events";
 
 export type ClanModalTab = "switch" | "bridges" | "create" | "settings";
 
@@ -164,7 +166,7 @@ export function ClanSwitcherModal({
   if (!open) return null;
 
   const sharePath =
-    currentSlug === "default" ? "/c/default" : `/c/${encodeURIComponent(currentSlug)}`;
+    currentSlug === "default" ? "/" : `/c/${encodeURIComponent(currentSlug)}`;
 
   function saveRecentClan(slug: string, name: string) {
     try {
@@ -209,10 +211,18 @@ export function ClanSwitcherModal({
         setLookupError(data.error || "Could not switch to that clan.");
         return;
       }
-      saveRecentClan(data.activeClan || slug, displayName || slug);
-      await refreshPasscodeStatus();
+      const targetSlug = normalizeClanSlug(data.activeClan || slug) || "default";
+      saveRecentClan(targetSlug, displayName || slug);
       onClose();
-      router.refresh();
+      // Already here: nothing to switch.
+      if (targetSlug === normalizeClanSlug(currentSlug)) return;
+      // The clan lives in the URL, so switching IS navigating. This used to call
+      // router.refresh(), which re-rendered the SAME address and never left the
+      // current clan. Unlock state is re-checked by the provider on arrival.
+      startRouteTransition({
+        label: `Opening ${displayName || formatClanName(targetSlug)}…`,
+      });
+      router.push(clanHref(targetSlug, "/"));
     } catch {
       setLookupError("Network error while switching clan.");
     } finally {
@@ -289,10 +299,11 @@ export function ClanSwitcherModal({
       if (data.clan?.slug) {
         saveRecentClan(data.clan.slug, data.clan.name || newSurname);
       }
-      await refreshPasscodeStatus();
       onClose();
-      router.push("/");
-      router.refresh();
+      // Go to the NEW clan's own address. "/" is the demo, which is read-only
+      // sample data — the one place a brand-new clan's owner must not land.
+      startRouteTransition({ label: "Setting up your clan…" });
+      router.push(clanHref(data.clan?.slug || "default", "/"));
     } catch {
       setCreateError("Network error while creating clan.");
     } finally {
