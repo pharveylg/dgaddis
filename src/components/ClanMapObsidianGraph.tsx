@@ -60,7 +60,7 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
   }, [isFullscreen]);
 
   // Deterministic force-directed layout (Obsidian-style)
-  const { simNodes, simEdges, neighbors, fitTransform } = useMemo(() => {
+  const { simNodes, simEdges, neighbors, parentsOf, fitTransform } = useMemo(() => {
     const W = size.w;
     const H = size.h;
     const clanSlugs = Array.from(new Set(graph.nodes.map((n) => n.clanSlug)));
@@ -94,10 +94,17 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
     );
 
     const adj = new Map<string, Set<string>>();
-    for (const n of nodes) adj.set(n.id, new Set());
+    const pMap = new Map<string, Set<string>>();
+    for (const n of nodes) {
+      adj.set(n.id, new Set());
+      pMap.set(n.id, new Set());
+    }
     for (const e of edges) {
       adj.get(e.source)?.add(e.target);
       adj.get(e.target)?.add(e.source);
+      if (e.kind === "blood") {
+        pMap.get(e.target)?.add(e.source);
+      }
     }
 
     // Run 140 iterations of force simulation
@@ -172,6 +179,7 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
       simNodes: nodes,
       simEdges: edges,
       neighbors: adj,
+      parentsOf: pMap,
       fitTransform: { x: tx, y: ty, k },
     };
   }, [graph, size.w, size.h]);
@@ -188,6 +196,27 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
   const focusId = selectedId ?? hoveredId;
   const focusNeighbors = focusId ? neighbors.get(focusId) : null;
   const focusNode = focusId ? byId.get(focusId) : null;
+
+  const { lineageNodes, lineageEdges } = useMemo(() => {
+    const lNodes = new Set<string>();
+    const lEdges = new Set<string>();
+    if (!focusId) return { lineageNodes: lNodes, lineageEdges: lEdges };
+    const queue = [focusId];
+    lNodes.add(focusId);
+    while (queue.length > 0) {
+      const cur = queue.shift()!;
+      const parents = parentsOf.get(cur);
+      if (!parents) continue;
+      for (const p of parents) {
+        lEdges.add(`${p}->${cur}`);
+        if (!lNodes.has(p)) {
+          lNodes.add(p);
+          queue.push(p);
+        }
+      }
+    }
+    return { lineageNodes: lNodes, lineageEdges: lEdges };
+  }, [focusId, parentsOf]);
 
   return (
     <div
@@ -326,8 +355,13 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
             const a = byId.get(e.source);
             const b = byId.get(e.target);
             if (!a || !b) return null;
+            const isLineageEdge =
+              e.kind === "blood" && lineageEdges.has(`${e.source}->${e.target}`);
             const active =
-              !focusId || e.source === focusId || e.target === focusId;
+              !focusId ||
+              isLineageEdge ||
+              e.source === focusId ||
+              e.target === focusId;
             const stroke =
               e.kind === "bridge"
                 ? "#e06c75"
@@ -357,9 +391,10 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
               : false;
             const isFocus = n.id === focusId;
             const isNeighbor = focusNeighbors?.has(n.id);
+            const isAncestor = lineageNodes.has(n.id);
             const active = q
               ? matchesSearch
-              : !focusId || isFocus || isNeighbor;
+              : !focusId || isFocus || isNeighbor || isAncestor;
             const isHome = n.clanSlug === homeSlug;
             const clipId = `obs-clip-${n.id.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
 
@@ -423,7 +458,7 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
                   />
                 )}
 
-                {(n.isFounder || n.isBridge || matchesSearch || isFocus || isNeighbor || transform.k > 1.35) && (
+                {(n.isFounder || n.isBridge || matchesSearch || isFocus || isNeighbor || isAncestor || transform.k > 1.35) && (
                   <text
                     y={n.r + 12}
                     textAnchor="middle"
