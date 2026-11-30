@@ -33,3 +33,7 @@ next-env.d.ts
 # local screenshots & scratch scripts (verification artifacts, not source)
 /*.png
 /*.mjs
+
+# stray OS/home-directory artifacts
+.pki/
+.sudo_as_admin_successful

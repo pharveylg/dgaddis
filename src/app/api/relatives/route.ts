@@ -7,14 +7,19 @@ import {
   listRelatives,
 } from "@/lib/db";
 import { isBranchSlug } from "@/lib/family";
-import { requireWritePasscode } from "@/lib/passcode";
+import { requireReadPasscode, requireWritePasscode } from "@/lib/passcode";
+import { clanSlugFromRequest } from "@/lib/demo-clan";
 import { validateImageUrl } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  // Full household records (email, phone, dietary notes) are family-only.
+  const denied = await requireReadPasscode(req);
+  if (denied) return denied;
+
   try {
-    const relatives = await listRelatives();
+    const relatives = await listRelatives(clanSlugFromRequest(req));
     return NextResponse.json({ ok: true, relatives });
   } catch (err: unknown) {
     return NextResponse.json(
@@ -86,7 +91,8 @@ export async function POST(req: NextRequest) {
         : "attending";
 
     try {
-      const created = await addRelative({
+      const created = await addRelative(
+        {
         householdName,
         contactName,
         email,
@@ -100,7 +106,9 @@ export async function POST(req: NextRequest) {
         dietaryNotes,
         message,
         avatarUrl: imgCheck.value,
-      });
+        },
+        clanSlugFromRequest(req)
+      );
 
       revalidatePath("/");
       revalidatePath("/family");
@@ -109,7 +117,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, relative: created }, { status: 201 });
     } catch (err: unknown) {
       if (err instanceof DuplicateEmailError) {
-        const config = await getSiteConfig();
+        const config = await getSiteConfig(clanSlugFromRequest(req));
         const coordEmail =
           config.reunion.coordinatorEmail || config.reunion.reunionEmail;
         return NextResponse.json(

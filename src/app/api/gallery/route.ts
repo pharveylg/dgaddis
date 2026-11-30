@@ -8,13 +8,14 @@ import {
   PersonBranch,
 } from "@/lib/family";
 import { requireWritePasscode } from "@/lib/passcode";
+import { clanSlugFromRequest } from "@/lib/demo-clan";
 import { validateImageUrl, validateYearField } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const config = await getSiteConfig();
+    const config = await getSiteConfig(clanSlugFromRequest(req));
     return NextResponse.json({ ok: true, gallery: config.gallery });
   } catch (err: unknown) {
     return NextResponse.json(
@@ -92,7 +93,7 @@ export async function POST(req: NextRequest) {
       ? (categoryRaw as GalleryCategory)
       : "gathering";
 
-    const config = await getSiteConfig();
+    const config = await getSiteConfig(clanSlugFromRequest(req));
     const newPhoto: GalleryPhoto = {
       id: `gal-${Date.now().toString(36)}-${Math.random()
         .toString(36)
@@ -128,10 +129,13 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const updated = await updateSiteConfigSection({
-      gallery: nextGallery,
-      ...(nextTree ? { tree: nextTree } : {}),
-    });
+    const updated = await updateSiteConfigSection(
+      {
+        gallery: nextGallery,
+        ...(nextTree ? { tree: nextTree } : {}),
+      },
+      clanSlugFromRequest(req)
+    );
 
     revalidatePath("/", "layout");
     revalidatePath("/");
@@ -173,9 +177,12 @@ export async function DELETE(req: NextRequest) {
       );
     }
 
-    const config = await getSiteConfig();
+    const config = await getSiteConfig(clanSlugFromRequest(req));
     const nextGallery = config.gallery.filter((item) => item.id !== id);
-    const updated = await updateSiteConfigSection({ gallery: nextGallery });
+    const updated = await updateSiteConfigSection(
+      { gallery: nextGallery },
+      clanSlugFromRequest(req)
+    );
 
     revalidatePath("/", "layout");
     revalidatePath("/gallery");

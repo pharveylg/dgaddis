@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   getAllClanConfigsForBridges,
-  getActiveClanSlugFromCookies,
   getClanFoundersForMap,
   getClanOwnershipProfile,
   listPublishedClanSlugs,
@@ -12,7 +11,8 @@ import {
   formatClanName,
   normalizeClanSlug,
 } from "@/lib/family";
-import { isSessionUnlocked, verifySubmittedClanPasscode } from "@/lib/passcode";
+import { requestUnlockState } from "@/lib/passcode";
+import { clanSlugFromRequest } from "@/lib/demo-clan";
 
 export const dynamic = "force-dynamic";
 
@@ -86,17 +86,14 @@ function initialsOf(fullName: string): string {
 }
 
 export async function GET(req: NextRequest) {
-  const yourSlug = normalizeClanSlug(
-    req.cookies.get("clanroots_active_clan")?.value ||
-      (await getActiveClanSlugFromCookies())
-  );
+  // The middleware resolves the clan from the page's address; the legacy
+  // active-clan cookie is deleted on every page load and must not decide this.
+  const yourSlug = normalizeClanSlug(clanSlugFromRequest(req));
 
   // ── the gate ─────────────────────────────────────────────────────────────
-  const headerCode = req.headers.get("x-family-passcode");
-  const headerOk = headerCode
-    ? (await verifySubmittedClanPasscode(yourSlug, headerCode)).ok
-    : false;
-  const unlocked = headerOk || (await isSessionUnlocked(yourSlug));
+  const gate = await requestUnlockState(req, yourSlug);
+  if (gate.denied) return gate.denied;
+  const unlocked = gate.unlocked;
 
   if (!unlocked) {
     // a 403 with a reason, not an empty 200 that looks like "no connections"

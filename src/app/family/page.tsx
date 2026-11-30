@@ -3,14 +3,28 @@ import { getSiteConfig, listRelatives, clanHrefForRequest } from "@/lib/db";
 import { normalizeClanSurname } from "@/lib/family";
 import { SiteChrome } from "@/components/SiteChrome";
 import { DirectoryClient } from "@/components/DirectoryClient";
+import { isSessionUnlocked } from "@/lib/passcode";
 
 export const dynamic = "force-dynamic";
 
 export default async function FamilyDirectoryPage() {
-  const [config, relatives] = await Promise.all([
+  const [config, allRelatives, unlocked] = await Promise.all([
     getSiteConfig(),
     listRelatives(),
+    isSessionUnlocked(),
   ]);
+
+  // The directory is browsable by anyone, but contact details are for the family:
+  // strip them from the data sent to the browser unless the visitor is unlocked.
+  const relatives = unlocked
+    ? allRelatives
+    : allRelatives.map((r) => ({
+        ...r,
+        email: "",
+        phone: "",
+        dietaryNotes: "",
+        lodgingPreference: "",
+      }));
 
   return (
     <SiteChrome config={config}>

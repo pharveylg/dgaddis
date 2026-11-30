@@ -4,7 +4,7 @@ import {
   getClanExpectedVerifier,
   getClanPasscodeCookieName,
   isSessionUnlocked,
-  verifySubmittedClanPasscode,
+  verifyPasscodeForRequest,
 } from "@/lib/passcode";
 import { clanSlugFromRequest } from "@/lib/demo-clan";
 
@@ -52,7 +52,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const check = await verifySubmittedClanPasscode(activeSlug, submitted);
+    const check = await verifyPasscodeForRequest(req, activeSlug, submitted);
+    if (check.denied) return check.denied;
     if (!check.ok) {
       return NextResponse.json(
         {

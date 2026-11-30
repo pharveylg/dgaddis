@@ -1,6 +1,6 @@
 import fs from "fs/promises";
 import path from "path";
-import crypto from "crypto";
+import { hashClanPasscode } from "./passcode-hash";
 import { cookies, headers } from "next/headers";
 import { Pool } from "pg";
 import { CLAN_HEADER, DEMO_CLAN_SLUG, toStorageSlug } from "@/lib/demo-clan";
@@ -49,14 +49,8 @@ export interface ClanSpaceRecord {
   updatedAt: string;
 }
 
-export function hashClanPasscode(passcode: string): string {
-  const salt =
-    process.env.PASSCODE_SIGNING_SECRET || "clanroots-clan-passcode-salt-v1";
-  return crypto
-    .createHmac("sha256", salt)
-    .update(`clan-pw:${passcode.trim()}`)
-    .digest("hex");
-}
+// Salted scrypt for new passcodes; legacy HMAC hashes still verify. See passcode-hash.ts.
+export { hashClanPasscode };
 
 /**
  * Link builder for server components: `/tree` becomes `/c/dgaddis/tree` when

@@ -10,6 +10,7 @@ import {
   TreePerson,
 } from "@/lib/family";
 import { clanSlugFromRequest } from "@/lib/demo-clan";
+import { requireReadPasscode } from "@/lib/passcode";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +39,13 @@ export async function GET(req: NextRequest) {
     const format = (req.nextUrl.searchParams.get("format") || "csv")
       .trim()
       .toLowerCase();
+
+    // Household contact details (and the full backup, which embeds them) are
+    // for the family, not the public. The member/union CSVs mirror the public tree.
+    if (dataset === "households" || format === "json") {
+      const denied = await requireReadPasscode(req);
+      if (denied) return denied;
+    }
 
     const [config, relatives] = await Promise.all([
       getSiteConfig(activeSlug),

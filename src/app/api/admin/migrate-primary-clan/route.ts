@@ -14,8 +14,7 @@ import {
   listRelatives,
   resetSiteConfig,
 } from "@/lib/db";
-import { isPgPool } from "@/lib/clan-map";
-import { PRIMARY_CLAN_SLUG } from "@/lib/demo-clan";
+import { isPgPool } from "@/lib/clan-map";import { PRIMARY_CLAN_SLUG } from "@/lib/demo-clan";
 
 export const dynamic = "force-dynamic";
 
