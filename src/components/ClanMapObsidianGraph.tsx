@@ -26,6 +26,7 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
   const [transform, setTransform] = useState({ x: 0, y: 0, k: 1 });
 
   const panRef = useRef<{
@@ -227,8 +228,39 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
         panRef.current.active = false;
       }}
     >
+      {/* Top-left search */}
+      <div className="absolute left-3 top-3 z-20">
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Find member..."
+          className="w-36 sm:w-44 rounded-full border border-[#2d3a31] bg-[#17201a]/90 px-3 py-1.5 text-xs text-[#e8efe9] placeholder:text-[#7f9184] focus:border-[#38a17e] focus:outline-none"
+        />
+      </div>
+
       {/* Top-right controls */}
-      <div className="absolute right-3 top-3 z-20 flex items-center gap-2">
+      <div className="absolute right-3 top-3 z-20 flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() =>
+            setTransform((t) => ({ ...t, k: Math.min(3.5, t.k * 1.25) }))
+          }
+          aria-label="Zoom in"
+          className="rounded-full border border-[#2d3a31] bg-[#17201a]/90 px-2.5 py-1.5 text-xs font-bold text-[#d6e2d9] hover:bg-[#1f2b23] transition"
+        >
+          +
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            setTransform((t) => ({ ...t, k: Math.max(0.05, t.k * 0.8) }))
+          }
+          aria-label="Zoom out"
+          className="rounded-full border border-[#2d3a31] bg-[#17201a]/90 px-2.5 py-1.5 text-xs font-bold text-[#d6e2d9] hover:bg-[#1f2b23] transition"
+        >
+          −
+        </button>
         <button
           type="button"
           onClick={() => setTransform(fitTransform)}
@@ -318,9 +350,16 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
 
           {/* Nodes */}
           {simNodes.map((n) => {
+            const q = searchQuery.trim().toLowerCase();
+            const matchesSearch = q
+              ? n.label.toLowerCase().includes(q) ||
+                n.clanName.toLowerCase().includes(q)
+              : false;
             const isFocus = n.id === focusId;
             const isNeighbor = focusNeighbors?.has(n.id);
-            const active = !focusId || isFocus || isNeighbor;
+            const active = q
+              ? matchesSearch
+              : !focusId || isFocus || isNeighbor;
             const isHome = n.clanSlug === homeSlug;
             const clipId = `obs-clip-${n.id.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
 
@@ -384,7 +423,7 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
                   />
                 )}
 
-                {(n.isFounder || n.isBridge || isFocus || isNeighbor || transform.k > 1.35) && (
+                {(n.isFounder || n.isBridge || matchesSearch || isFocus || isNeighbor || transform.k > 1.35) && (
                   <text
                     y={n.r + 12}
                     textAnchor="middle"
