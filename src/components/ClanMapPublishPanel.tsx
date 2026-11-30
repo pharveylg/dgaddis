@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { ClanLink, ClanStub, CLAN_LINK_KIND_LABEL } from "@/lib/family";
 
 /**
@@ -43,6 +44,19 @@ export function ClanMapPublishPanel(props: Props) {
   const [note, setNote] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [pending, setPending] = useState(props.pendingLinks);
   const [confirmed, setConfirmed] = useState(props.confirmedLinks);
+  const [recentClan, setRecentClan] = useState<{ slug: string; name: string } | null>(null);
+
+  useEffect(() => {
+    if (props.clanSlug !== "default") return;
+    try {
+      const raw = localStorage.getItem("clanroots_recent_clans_v1");
+      const parsed = raw ? (JSON.parse(raw) as Array<{ slug: string; name: string }>) : [];
+      const first = parsed.find((c) => c.slug && c.slug !== "default");
+      if (first) setRecentClan(first);
+    } catch {
+      // ignore
+    }
+  }, [props.clanSlug]);
 
   const stub: ClanStub = useMemo(
     () => ({
@@ -138,9 +152,19 @@ export function ClanMapPublishPanel(props: Props) {
               that has never opened this stays invisible.
             </p>
             {props.clanSlug === "default" && (
-              <p className="mt-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                You are viewing the <strong>Dela Cruz</strong> sample clan. Switch to your own clan using the clan switcher in the top right (or visit <code className="font-mono">/c/your-clan/edit/clan-map</code>) to publish your clan.
-              </p>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                <span>
+                  You are viewing the <strong>Dela Cruz</strong> sample clan. Switch to your own clan to publish.
+                </span>
+                {recentClan && (
+                  <Link
+                    href={`/c/${recentClan.slug}/edit/clan-map`}
+                    className="inline-flex items-center gap-1 rounded-full bg-amber-900 px-3 py-1 text-[11px] font-bold text-white hover:bg-amber-800 transition"
+                  >
+                    Switch to {recentClan.name} →
+                  </Link>
+                )}
+              </div>
             )}
           </div>
           <button
