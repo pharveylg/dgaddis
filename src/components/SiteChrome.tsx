@@ -108,6 +108,8 @@ export function SiteChrome({
 
   const isEditRoute = pathname?.startsWith("/edit");
 
+  const isDefaultSpace = !activeClan?.slug || activeClan.slug === "default";
+
   const navItems = [
     {
       label: "Branches",
