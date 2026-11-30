@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   BranchConfig,
   BranchSlug,
@@ -55,7 +54,6 @@ export function FullscreenTreeClient({
   surname,
 }: FullscreenTreeClientProps) {
   const href = useClanHref();
-  const router = useRouter();
   const shellRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
 
@@ -175,8 +173,9 @@ export function FullscreenTreeClient({
         /* ignore */
       }
     }
-    router.push("/tree");
-  }, [router]);
+    // Navigation is the Exit <Link>'s job. This used to also router.push("/tree"),
+    // which has no clan prefix and raced the Link, sending clan members to the demo.
+  }, []);
 
   // Measure the constrained <main> so the tree can be scaled to fit both axes.
   useEffect(() => {
@@ -256,7 +255,7 @@ export function FullscreenTreeClient({
       </header>
 
       {statusNote ? (
-        <p className="shrink-0 bg-[#D4AF37]/20 px-3 py-1 text-[10px] font-semibold text-[#ffddae]">
+        <p className="shrink-0 bg-[#D4AF37] px-3 py-1 text-[10px] font-semibold text-[#00251c]">
           {statusNote}
         </p>
       ) : null}

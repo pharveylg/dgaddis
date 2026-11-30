@@ -9,6 +9,7 @@ import {
   ClanStub,
   PublicClanLink,
 } from "./family";
+import { matchChildSignatures, matchSignatures, nameSignature } from "./person-match";
 import {
   getClanFoundersForMap,
   getClanOwnershipProfile,
@@ -549,7 +550,12 @@ export interface PublishedMemberNode {
   clanName: string;
   label: string;
   isFounder: boolean;
+  /** true when this one node stands for the same person in two or more clans */
   isBridge?: boolean;
+  /** every clan this person appears in (more than one for a merged node) */
+  clans: Array<{ slug: string; name: string }>;
+  /** "confirmed": both families accepted the link. "possible": matched on full name + birth year only. */
+  matchState: "confirmed" | "possible";
   photoUrl: string;
   initial: string;
   accent: string;
@@ -578,11 +584,24 @@ export async function getPublishedClanMemberGraphs(
   const nodes: PublishedMemberNode[] = [];
   const edges: PublishedMemberEdge[] = [];
   const nodeIds = new Set<string>();
-  const store = await readMapStore();
+  // listLinks() reads Postgres in production. This used to read the local JSON
+  // file directly, which does not exist on Vercel — so no confirmed link was ever
+  // seen there and nothing merged.
+  const allLinks = await listLinks();
   const publishedSet = new Set(payload.clans.map((c) => c.slug));
 
-  // Union-find to merge confirmed shared/connected members into a single node
+  // ── merging one person who appears in several clans into ONE node ──────────
+  //
+  // Union-find over `clan::personId`. A merged node is how the map shows that
+  // two clans share a member, i.e. how they may be connected.
+  //
+  // Basis for "same person" is the FULL NAME plus BIRTH YEAR (see person-match.ts);
+  // nicknames and first names alone are never used. Two guards keep a merge from
+  // inventing a person: two records from the SAME clan are never merged, and
+  // weak matches (a birth year missing) only merge once the clans are linked.
   const parent = new Map<string, string>();
+  const clansOfRoot = new Map<string, Set<string>>();
+  const clanOf = (raw: string) => raw.split("::")[0];
   const find = (x: string): string => {
     const p = parent.get(x);
     if (!p || p === x) return x;
@@ -590,15 +609,33 @@ export async function getPublishedClanMemberGraphs(
     parent.set(x, root);
     return root;
   };
-  const union = (a: string, b: string) => {
+  const clansOf = (root: string) =>
+    clansOfRoot.get(root) ?? new Set([clanOf(root)]);
+  const union = (a: string, b: string): boolean => {
     const ra = find(a);
     const rb = find(b);
-    if (ra !== rb) parent.set(rb, ra);
+    if (ra === rb) return false;
+    const ca = clansOf(ra);
+    const cb = clansOf(rb);
+    for (const c of cb) if (ca.has(c)) return false; // would merge two people of one clan
+    parent.set(rb, ra);
+    clansOfRoot.set(ra, new Set([...ca, ...cb]));
+    return true;
   };
 
-  const confirmedBridgeIds = new Set<string>();
+  // load every published clan's tree once
+  const clanConfigs = new Map<string, Awaited<ReturnType<typeof getSiteConfig>>>();
+  for (const clan of payload.clans) {
+    const cfg = await getSiteConfig(clan.slug).catch(() => null);
+    if (cfg?.tree?.people?.length) clanConfigs.set(clan.slug, cfg);
+  }
+
+  const pairOf = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+
+  // 1. confirmed links: the evidence people the two families agreed on
   const confirmedClanPairs = new Set<string>();
-  for (const link of Object.values(store.links)) {
+  const confirmedIds = new Set<string>(); // raw ids both families confirmed
+  for (const link of allLinks) {
     if (
       link.status !== "confirmed" ||
       !publishedSet.has(link.clanA) ||
@@ -606,113 +643,95 @@ export async function getPublishedClanMemberGraphs(
     ) {
       continue;
     }
-    const pairKey =
-      link.clanA < link.clanB
-        ? `${link.clanA}|${link.clanB}`
-        : `${link.clanB}|${link.clanA}`;
-    confirmedClanPairs.add(pairKey);
+    confirmedClanPairs.add(pairOf(link.clanA, link.clanB));
+    // Only a SHARED MEMBER link says "these two records are one person". An
+    // intermarriage link's evidence pairs two different people (e.g. a surname
+    // match), and merging them would fuse two individuals into one.
+    if (link.kind !== "shared_member") continue;
     for (const ev of link.evidence || []) {
       const a = `${link.clanA}::${ev.aPersonId}`;
       const b = `${link.clanB}::${ev.bPersonId}`;
-      confirmedBridgeIds.add(a);
-      confirmedBridgeIds.add(b);
+      confirmedIds.add(a);
+      confirmedIds.add(b);
       union(a, b);
     }
   }
 
-  // Also merge any members with the exact same full name across two clans
-  // that have a confirmed link (e.g. shared couple + their shared descendants).
-  const clanConfigs = new Map<string, Awaited<ReturnType<typeof getSiteConfig>>>();
-  const byNameAndClan = new Map<string, Array<{ clanSlug: string; rawId: string }>>();
-  for (const clan of payload.clans) {
-    const cfg = await getSiteConfig(clan.slug).catch(() => null);
-    if (!cfg?.tree?.people?.length) continue;
-    clanConfigs.set(clan.slug, cfg);
+  // 2. full name + birth year across every pair of published clans
+  type Entry = { clan: string; raw: string; sig: NonNullable<ReturnType<typeof nameSignature>> };
+  const byFirstName = new Map<string, Entry[]>();
+  for (const [slug, cfg] of clanConfigs) {
     for (const p of cfg.tree.people) {
-      const key = (p.fullName || "").trim().toLowerCase().replace(/\s+/g, " ");
-      if (!key) continue;
-      const list = byNameAndClan.get(key) || [];
-      list.push({ clanSlug: clan.slug, rawId: `${clan.slug}::${p.id}` });
-      byNameAndClan.set(key, list);
+      const sig = nameSignature(p);
+      if (!sig) continue;
+      const list = byFirstName.get(sig.first) ?? [];
+      list.push({ clan: slug, raw: `${slug}::${p.id}`, sig });
+      byFirstName.set(sig.first, list);
     }
   }
-  for (const list of byNameAndClan.values()) {
-    if (list.length < 2) continue;
+  const strongPairs = new Set<string>(); // clan pairs with at least one strong shared member
+  const weakCandidates: Array<[Entry, Entry]> = [];
+  for (const list of byFirstName.values()) {
     for (let i = 0; i < list.length; i++) {
       for (let j = i + 1; j < list.length; j++) {
         const a = list[i];
         const b = list[j];
-        if (a.clanSlug === b.clanSlug) continue;
-        const pairKey =
-          a.clanSlug < b.clanSlug
-            ? `${a.clanSlug}|${b.clanSlug}`
-            : `${b.clanSlug}|${a.clanSlug}`;
-        if (confirmedClanPairs.has(pairKey)) {
-          confirmedBridgeIds.add(a.rawId);
-          confirmedBridgeIds.add(b.rawId);
-          union(a.rawId, b.rawId);
+        if (a.clan === b.clan) continue;
+        const m = matchSignatures(a.sig, b.sig);
+        if (m === "strong") {
+          if (union(a.raw, b.raw)) strongPairs.add(pairOf(a.clan, b.clan));
+        } else if (m === "weak") {
+          weakCandidates.push([a, b]);
         }
       }
     }
   }
+  for (const [a, b] of weakCandidates) {
+    // no birth year to confirm it: only when the families are already linked
+    if (confirmedClanPairs.has(pairOf(a.clan, b.clan))) union(a.raw, b.raw);
+  }
 
-  // Propagate merges to shared spouses & children of already-merged nodes
-  // (e.g. if Hilario & Proserphina are merged, their children with matching
-  // first name / nickname in both clans are also merged, and so on).
-  if (confirmedClanPairs.size > 0) {
-    const personLabel = new Map<string, string>();
-    for (const [slug, cfg] of clanConfigs.entries()) {
-      for (const p of cfg?.tree?.people || []) {
-        const lbl = (
-          (p.nickname || "").trim() ||
-          (p.fullName || "").trim().split(/\s+/)[0] ||
-          ""
-        ).toLowerCase();
-        if (lbl) personLabel.set(`${slug}::${p.id}`, lbl);
-      }
-    }
-
-    let changed = true;
-    for (let pass = 0; pass < 6 && changed; pass++) {
-      changed = false;
-      const childrenByParentRoot = new Map<string, Array<{ clan: string; rawId: string; lbl: string }>>();
-      for (const [slug, cfg] of clanConfigs.entries()) {
-        for (const u of cfg?.tree?.unions || []) {
-          const pa = u.personAId ? find(`${slug}::${u.personAId}`) : "";
-          const pb = u.personBId ? find(`${slug}::${u.personBId}`) : "";
-          for (const pRoot of [pa, pb]) {
-            if (!pRoot) continue;
+  // 3. propagate to the children of merged parents: if two clans share a couple,
+  //    their children with the same full name (a year may be missing, since the
+  //    shared parents already vouch for them) are the same children.
+  const trustedPairs = new Set([...confirmedClanPairs, ...strongPairs]);
+  if (trustedPairs.size > 0) {
+    for (let pass = 0; pass < 6; pass++) {
+      let changed = false;
+      const kids = new Map<string, Array<Entry>>();
+      for (const [slug, cfg] of clanConfigs) {
+        const peopleById = new Map(cfg.tree.people.map((p) => [p.id, p]));
+        for (const u of cfg.tree.unions || []) {
+          for (const parentId of [u.personAId, u.personBId]) {
+            if (!parentId) continue;
+            const pRoot = find(`${slug}::${parentId}`);
+            if (clansOf(pRoot).size < 2) continue; // parent not shared
             for (const cid of u.childrenIds || []) {
-              const rawId = `${slug}::${cid}`;
-              const lbl = personLabel.get(rawId) || "";
-              if (!lbl) continue;
-              const arr = childrenByParentRoot.get(`${pRoot}|${lbl}`) || [];
-              arr.push({ clan: slug, rawId, lbl });
-              childrenByParentRoot.set(`${pRoot}|${lbl}`, arr);
+              const child = peopleById.get(cid);
+              const sig = child ? nameSignature(child) : null;
+              if (!sig) continue;
+              const key = pRoot;
+              const arr = kids.get(key) ?? [];
+              arr.push({ clan: slug, raw: `${slug}::${cid}`, sig });
+              kids.set(key, arr);
             }
           }
         }
       }
-      for (const arr of childrenByParentRoot.values()) {
-        if (arr.length < 2) continue;
+      for (const arr of kids.values()) {
         for (let i = 0; i < arr.length; i++) {
           for (let j = i + 1; j < arr.length; j++) {
             const a = arr[i];
             const b = arr[j];
-            if (a.clan === b.clan) continue;
-            const pairKey = a.clan < b.clan ? `${a.clan}|${b.clan}` : `${b.clan}|${a.clan}`;
-            if (confirmedClanPairs.has(pairKey) && find(a.rawId) !== find(b.rawId)) {
-              confirmedBridgeIds.add(a.rawId);
-              confirmedBridgeIds.add(b.rawId);
-              union(a.rawId, b.rawId);
-              changed = true;
-            }
+            if (a.clan === b.clan || !trustedPairs.has(pairOf(a.clan, b.clan))) continue;
+            if (matchChildSignatures(a.sig, b.sig) && union(a.raw, b.raw)) changed = true;
           }
         }
       }
+      if (!changed) break;
     }
   }
-  // end propagation
+  // end merging
 
   const nodeById = new Map<string, PublishedMemberNode>();
   const edgeKeys = new Set<string>();
@@ -727,7 +746,7 @@ export async function getPublishedClanMemberGraphs(
   };
 
   for (const clan of payload.clans) {
-    const cfg = await getSiteConfig(clan.slug).catch(() => null);
+    const cfg = clanConfigs.get(clan.slug);
     if (!cfg?.tree?.people?.length) continue;
 
     const founders = await getClanFoundersForMap(clan.slug);
@@ -748,7 +767,8 @@ export async function getPublishedClanMemberGraphs(
         (p.fullName || "").trim().split(/\s+/)[0] ||
         "?";
 
-      const isBridge = confirmedBridgeIds.has(rawId);
+      // a node that stands for people in 2+ clans is how the map shows a shared member
+      const isBridge = clansOf(id).size > 1;
       const photoUrl =
         founderHit?.photoUrl || (isBridge ? (p.photoUrl || "").trim() : "");
 
@@ -759,6 +779,9 @@ export async function getPublishedClanMemberGraphs(
         if (!existing.photoUrl && photoUrl) existing.photoUrl = photoUrl;
         if (!existing.clanName.includes(clan.displayName)) {
           existing.clanName = `${existing.clanName} · ${clan.displayName}`;
+        }
+        if (!existing.clans.some((c) => c.slug === clan.slug)) {
+          existing.clans.push({ slug: clan.slug, name: clan.displayName });
         }
       } else {
         const node: PublishedMemberNode = {
@@ -771,6 +794,8 @@ export async function getPublishedClanMemberGraphs(
           photoUrl,
           initial: label.slice(0, 1).toUpperCase(),
           accent: clan.accent,
+          clans: [{ slug: clan.slug, name: clan.displayName }],
+          matchState: "possible",
         };
         nodeById.set(id, node);
         nodeIds.add(id);
@@ -791,6 +816,24 @@ export async function getPublishedClanMemberGraphs(
         if (b && nodeIds.has(find(b))) pushEdge(b, c, "blood");
       }
     }
+  }
+
+  // Full names and birth years decide who is the same person, but they stay on the
+  // server: this payload is public, and the public map shows first names only.
+  // A shared member is "confirmed" when both families agreed to the link between
+  // their clans, otherwise it is a "possible" match found from name + birth year.
+  for (const n of nodes) {
+    if (n.clans.length < 2) continue;
+    let allConfirmed = true;
+    for (let i = 0; i < n.clans.length && allConfirmed; i++) {
+      for (let j = i + 1; j < n.clans.length; j++) {
+        if (!confirmedClanPairs.has(pairOf(n.clans[i].slug, n.clans[j].slug))) {
+          allConfirmed = false;
+          break;
+        }
+      }
+    }
+    n.matchState = allConfirmed ? "confirmed" : "possible";
   }
 
   return { nodes, edges };

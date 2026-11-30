@@ -381,6 +381,19 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
           <p className="text-[11px] text-[#9ab0a0]">
             {focusNode.clanName} · {focusNeighbors?.size || 0} direct links
           </p>
+          {focusNode.isBridge ? (
+            <p
+              className={`mt-1 max-w-[16rem] text-[11px] font-semibold ${
+                focusNode.matchState === "confirmed"
+                  ? "text-[#e9a0a7]"
+                  : "text-[#d4a44a]"
+              }`}
+            >
+              {focusNode.matchState === "confirmed"
+                ? `Shared member — confirmed link between ${focusNode.clans.map((c) => c.name).join(" and ")}`
+                : `Possible shared member — same full name and birth year in ${focusNode.clans.map((c) => c.name).join(" and ")}. Not yet confirmed by both families.`}
+            </p>
+          ) : null}
         </div>
       )}
 
@@ -471,7 +484,22 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
                       }
                       strokeWidth={2}
                       strokeOpacity={0.9}
+                      strokeDasharray={
+                        n.isBridge && !n.isFounder && n.matchState === "possible"
+                          ? "3 2.5"
+                          : undefined
+                      }
                     />
+                    {/* a shared member sits in two clans, so it wears a second ring */}
+                    {n.isBridge && !n.isFounder ? (
+                      <circle
+                        r={n.r + 7}
+                        fill="none"
+                        stroke="#e06c75"
+                        strokeWidth={1}
+                        strokeOpacity={0.45}
+                      />
+                    ) : null}
                     <circle r={n.r} fill="#18221b" />
                     {n.photoUrl ? (
                       <image

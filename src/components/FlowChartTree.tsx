@@ -109,11 +109,46 @@ export function FlowChartTree({
   const dragRef = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
 
-  const clampZoom = (z: number) => Math.min(4, Math.max(1, Number(z.toFixed(2))));
+  const MAX_ZOOM = 6;
+  const clampZoom = (z: number) =>
+    Math.min(MAX_ZOOM, Math.max(1, Number(z.toFixed(2))));
+
+  /** Keep the chart from being dragged off-screen: at zoom z the scaled chart
+   *  overhangs the viewport by (z - 1) / 2 of its size on each side. */
+  function clampOffset(o: { x: number; y: number }, z: number) {
+    const el = viewportRef.current;
+    if (!el) return o;
+    const maxX = ((z - 1) * el.offsetWidth) / 2;
+    const maxY = ((z - 1) * el.offsetHeight) / 2;
+    return {
+      x: Math.min(maxX, Math.max(-maxX, o.x)),
+      y: Math.min(maxY, Math.max(-maxY, o.y)),
+    };
+  }
+
+  function zoomTo(next: number) {
+    const z = clampZoom(next);
+    setZoom(z);
+    setOffset((o) => clampOffset(o, z));
+  }
 
   function resetView() {
     setZoom(1);
     setOffset({ x: 0, y: 0 });
+  }
+
+  /**
+   * The full-screen page forces landscape on a portrait phone by rotating its
+   * whole shell 90deg in CSS. Pointer events are reported in SCREEN space but the
+   * chart's translate() is applied in the rotated LOCAL space, so a drag has to be
+   * rotated back or the chart slides sideways under the finger.
+   */
+  function isShellRotated(): boolean {
+    const el = viewportRef.current;
+    return Boolean(
+      el?.closest(".fs-tree-shell") &&
+        window.matchMedia("(orientation: portrait)").matches
+    );
   }
 
   function onPointerDown(e: React.PointerEvent) {
@@ -124,7 +159,16 @@ export function FlowChartTree({
   function onPointerMove(e: React.PointerEvent) {
     const d = dragRef.current;
     if (!d) return;
-    setOffset({ x: d.ox + (e.clientX - d.x), y: d.oy + (e.clientY - d.y) });
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    // rotate(90deg): local +x runs down the screen, local +y runs left
+    const [lx, ly] = isShellRotated() ? [dy, -dx] : [dx, dy];
+    setOffset(clampOffset({ x: d.ox + lx, y: d.oy + ly }, zoom));
+  }
+  function onWheel(e: React.WheelEvent) {
+    // Only in the full-screen view: embedded in a normal page the wheel must scroll the page.
+    if (!viewportRef.current?.closest(".fs-tree-shell")) return;
+    zoomTo(zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15));
   }
   function onPointerUp() {
     dragRef.current = null;
@@ -585,6 +629,7 @@ export function FlowChartTree({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onWheel={onWheel}
       >
       <svg
         viewBox={`0 0 ${width} ${height}`}
@@ -769,7 +814,7 @@ export function FlowChartTree({
         <button
           type="button"
           aria-label="Zoom out"
-          onClick={() => setZoom((z) => clampZoom(z - 0.5))}
+          onClick={() => zoomTo(zoom / 1.5)}
           className="flex h-6 w-6 items-center justify-center rounded-full text-[15px] font-bold leading-none text-primary hover:bg-[#00251c]/10"
         >
           −
@@ -780,7 +825,7 @@ export function FlowChartTree({
         <button
           type="button"
           aria-label="Zoom in"
-          onClick={() => setZoom((z) => clampZoom(z + 0.5))}
+          onClick={() => zoomTo(zoom * 1.5)}
           className="flex h-6 w-6 items-center justify-center rounded-full text-[15px] font-bold leading-none text-primary hover:bg-[#00251c]/10"
         >
           +

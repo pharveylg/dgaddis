@@ -70,8 +70,11 @@ export default async function ClanMapPage() {
         </div>
 
         <p className="max-w-3xl text-[11.5px] leading-relaxed text-bark-muted">
-          A line only appears once <strong>both</strong> clans have accepted it, so
-          nothing here is a guess about a family that has not agreed. Turning
+          A confirmed line only appears once <strong>both</strong> clans have
+          accepted it. A relative who appears in two published clans with the same
+          full name and birth year is drawn as <strong>one shared node</strong>{" "}
+          joining them; a dashed ring means the families have not yet confirmed
+          that match. Turning
           publication off removes a clan from this page immediately, along with
           every line attached to it.
         </p>
