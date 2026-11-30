@@ -630,10 +630,18 @@ export async function getPublishedClanMemberGraphs(
     clanConfigs.set(clan.slug, cfg);
     for (const p of cfg.tree.people) {
       const key = (p.fullName || "").trim().toLowerCase().replace(/\s+/g, " ");
-      if (!key) continue;
-      const list = byNameAndClan.get(key) || [];
-      list.push({ clanSlug: clan.slug, rawId: `${clan.slug}::${p.id}` });
-      byNameAndClan.set(key, list);
+      if (key) {
+        const list = byNameAndClan.get(key) || [];
+        list.push({ clanSlug: clan.slug, rawId: `${clan.slug}::${p.id}` });
+        byNameAndClan.set(key, list);
+      }
+      const nick = (p.nickname || "").trim().toLowerCase().replace(/\s+/g, " ");
+      if (nick && nick.length >= 2) {
+        const nkey = `nick:${nick}`;
+        const list = byNameAndClan.get(nkey) || [];
+        list.push({ clanSlug: clan.slug, rawId: `${clan.slug}::${p.id}` });
+        byNameAndClan.set(nkey, list);
+      }
     }
   }
   for (const list of byNameAndClan.values()) {
