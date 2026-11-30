@@ -6,7 +6,6 @@ import { ClanSwitcherModal } from "./ClanSwitcherModal";
 
 export function RootLandingClient() {
   const [switcherOpen, setSwitcherOpen] = useState(false);
-  const [showHowItWorks, setShowHowItWorks] = useState(false);
 
   return (
     <main className="mx-auto flex min-h-[calc(100vh-140px)] w-full max-w-4xl flex-col justify-center px-4 py-12">
@@ -68,9 +67,8 @@ export function RootLandingClient() {
           </span>
         </Link>
 
-        <button
-          type="button"
-          onClick={() => setShowHowItWorks((v) => !v)}
+        <Link
+          href="/how-it-works"
           className="group flex flex-col justify-between rounded-2xl border border-outline-variant bg-surface-container-lowest p-6 text-left shadow-xs transition hover:border-primary hover:shadow-md"
         >
           <div>
@@ -86,9 +84,9 @@ export function RootLandingClient() {
             </p>
           </div>
           <span className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-primary group-hover:underline">
-            {showHowItWorks ? "Hide details" : "Read overview →"}
+            Read the guide →
           </span>
-        </button>
+        </Link>
 
         <Link
           href="/register"
@@ -111,21 +109,6 @@ export function RootLandingClient() {
           </span>
         </Link>
       </div>
-
-      {showHowItWorks && (
-        <div className="mt-6 rounded-2xl border border-outline-variant bg-surface-container-lowest p-5 text-xs leading-relaxed text-bark-muted space-y-2">
-          <p className="font-bold text-primary">Privacy &amp; Ownership</p>
-          <p>
-            Every clan is private and unlisted by default. Only people with your
-            clan&apos;s link can view it, and only your family passcode can edit
-            members, photos, or settings.
-          </p>
-          <p>
-            Publishing to the Clan Map is opt-in, and cross-clan connections
-            only appear once <strong>both</strong> clans confirm them.
-          </p>
-        </div>
-      )}
 
       <ClanSwitcherModal
         open={switcherOpen}
