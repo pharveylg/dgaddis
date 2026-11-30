@@ -516,13 +516,6 @@ export function FamilyTreeExplorer({
                 )}
               </div>
             </div>
-            {/* a second partner of someone already drawn: say whose partner they are */}
-            {showA !== showB ? (
-              <span className="mt-1 text-[10px] italic text-bark-muted">
-                also partner of{" "}
-                {(showA ? personB! : personA).fullName.trim().split(/\s+/)[0]}
-              </span>
-            ) : null}
           </>
         ) : showA ? (
           <div className="flex flex-wrap items-center justify-center gap-2">
@@ -533,12 +526,7 @@ export function FamilyTreeExplorer({
               onPersonClick={onPersonClick}
             />
           </div>
-        ) : (
-          // a one-parent branch of someone already drawn above: no second card
-          <span className="rounded-full bg-surface-container px-2.5 py-0.5 text-[10.5px] font-semibold text-bark-muted">
-            Children of {personA.fullName.trim().split(/\s+/)[0]}
-          </span>
-        )}
+        ) : null /* a one-parent branch of someone already drawn: no second card */}
 
         {foldChip}
 
