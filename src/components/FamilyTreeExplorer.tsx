@@ -248,6 +248,9 @@ export function FamilyTreeExplorer({
     moved: boolean;
   }>({ active: false, startX: 0, startY: 0, scrollLeft: 0, scrollY: 0, moved: false });
   const [isPanning, setIsPanning] = useState(false);
+  // folding: the person's own choices per couple, plus an "open everything" switch
+  const [overrides, setOverrides] = useState<Record<string, boolean>>({});
+  const [allOpen, setAllOpen] = useState(false);
 
   const activeFilter = controlledFilter ?? internalFilter;
   const setFilter = (next: BranchSlug | "all") => {
@@ -288,6 +291,9 @@ export function FamilyTreeExplorer({
   );
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
+  // overview first: the progenitors and their children. Pick one lineage and its
+  // own children open too.
+  const openDepth = activeFilter === "all" ? 1 : 2;
 
   function matchesSearch(p: TreePerson | undefined): boolean {
     if (!p || !normalizedQuery) return false;
@@ -322,6 +328,66 @@ export function FamilyTreeExplorer({
 
   const renderedUnionIds = new Set<string>();
   const renderedPersonIds = new Set<string>();
+  // people tucked away inside a collapsed couple: not "unattached", just folded
+  const hiddenPersonIds = new Set<string>();
+
+  /** blood descendants under a couple, counted once each */
+  function descendantCount(union: TreeUnion, seenUnions = new Set<string>()): number {
+    if (seenUnions.has(union.id)) return 0;
+    seenUnions.add(union.id);
+    let n = 0;
+    for (const cid of union.childrenIds) {
+      if (!peopleById.has(cid)) continue;
+      n += 1;
+      for (const cu of unionsByPrimaryParent.get(cid) || []) {
+        n += descendantCount(cu, seenUnions);
+      }
+    }
+    return n;
+  }
+
+  /** does anyone below this couple (or a partner they married) match the search? */
+  function hasMatchBelow(union: TreeUnion, seenUnions = new Set<string>()): boolean {
+    if (seenUnions.has(union.id)) return false;
+    seenUnions.add(union.id);
+    for (const cid of union.childrenIds) {
+      const child = peopleById.get(cid);
+      if (!child) continue;
+      if (matchesSearch(child)) return true;
+      for (const cu of unionsByPrimaryParent.get(cid) || []) {
+        const otherId = cu.personAId === cid ? cu.personBId : cu.personAId;
+        if (otherId && matchesSearch(peopleById.get(otherId))) return true;
+        if (hasMatchBelow(cu, seenUnions)) return true;
+      }
+    }
+    return false;
+  }
+
+  function isExpanded(union: TreeUnion, depth: number): boolean {
+    const chosen = overrides[union.id];
+    if (chosen !== undefined) return chosen; // the person's own choice always wins
+    if (allOpen) return true;
+    if (normalizedQuery && hasMatchBelow(union)) return true; // open the way to a search hit
+    return depth < openDepth;
+  }
+
+  function markFolded(union: TreeUnion) {
+    const seen = new Set<string>();
+    const walk = (u: TreeUnion) => {
+      if (seen.has(u.id)) return;
+      seen.add(u.id);
+      for (const cid of u.childrenIds) {
+        if (!peopleById.has(cid)) continue;
+        hiddenPersonIds.add(cid);
+        for (const cu of unionsByPrimaryParent.get(cid) || []) {
+          hiddenPersonIds.add(cu.personAId);
+          if (cu.personBId) hiddenPersonIds.add(cu.personBId);
+          walk(cu);
+        }
+      }
+    };
+    walk(union);
+  }
 
   function renderUnionTree(union: TreeUnion, depth: number): React.ReactNode {
     if (renderedUnionIds.has(union.id) || depth > 8) return null;
@@ -342,7 +408,7 @@ export function FamilyTreeExplorer({
       peopleById
     );
 
-    const visibleChildrenIds = sortedUnionChildrenIds.filter((cid) => {
+    const filteredChildrenIds = sortedUnionChildrenIds.filter((cid) => {
       if (!peopleById.has(cid)) return false;
       if (activeFilter === "all" || depth > 0) return true;
       const child = peopleById.get(cid)!;
@@ -352,6 +418,29 @@ export function FamilyTreeExplorer({
         subtreeMatchesBranch(cu, activeFilter, new Set())
       );
     });
+
+    // depth 0 (the progenitors) is always open; everything below can fold
+    const canFold = depth > 0 && filteredChildrenIds.length > 0;
+    const expanded = !canFold || isExpanded(union, depth);
+    if (canFold && !expanded) markFolded(union);
+    const visibleChildrenIds = expanded ? filteredChildrenIds : [];
+    const foldedCount = canFold ? descendantCount(union) : 0;
+
+    const foldChip = canFold ? (
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setOverrides((prev) => ({ ...prev, [union.id]: !expanded }))}
+        className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-outline-variant bg-surface-container-lowest px-2.5 py-1 text-[11px] font-bold text-primary shadow-2xs transition hover:border-primary hover:bg-surface-container"
+      >
+        <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+          {expanded ? "expand_less" : "expand_more"}
+        </span>
+        {expanded
+          ? "Hide descendants"
+          : `${foldedCount} ${foldedCount === 1 ? "descendant" : "descendants"}`}
+      </button>
+    ) : null;
 
     const hasSecondPartner = Boolean(personB);
     const hasMarriedYear = Boolean(union.marriedYear && union.marriedYear.trim());
@@ -426,6 +515,8 @@ export function FamilyTreeExplorer({
           </div>
         )}
 
+        {foldChip}
+
         {/* Children Connector & Subtrees — the BLOOD line. It leaves from the
             middle of the couple's marriage link (not from a card's bottom edge)
             and terminates on each child's own card. */}
@@ -434,7 +525,7 @@ export function FamilyTreeExplorer({
             <span
               aria-hidden
               className={
-                hasSecondPartner
+                hasSecondPartner && !foldChip
                   ? // phone: the gutter beside the spouse already carried the line down
                     "hidden sm:block w-0.5 rounded-full"
                   : "block w-0.5 rounded-full"
@@ -516,6 +607,7 @@ export function FamilyTreeExplorer({
     tree.people.filter(
       (p) =>
         !renderedPersonIds.has(p.id) &&
+        !hiddenPersonIds.has(p.id) &&
         (activeFilter === "all" || p.branch === activeFilter)
     )
   );
@@ -530,9 +622,12 @@ export function FamilyTreeExplorer({
               account_tree
             </span>
             <span className="font-label-sm text-label-sm uppercase tracking-wider text-secondary">
-              {onPersonClick
-                ? "Full Lineage Canvas · Tap Any Member for Profile, Spouse, Socials & Notes"
-                : "Full Lineage Canvas · Root / Progenitor → 1st Gen → 2nd Gen → 3rd Gen"}
+              <span className="sm:hidden">Full lineage · tap a member</span>
+              <span className="hidden sm:inline">
+                {onPersonClick
+                  ? "Full Lineage Canvas · Tap Any Member for Profile, Spouse, Socials & Notes"
+                  : "Full Lineage Canvas · Root / Progenitor → 1st Gen → 2nd Gen → 3rd Gen"}
+              </span>
             </span>
           </div>
           <h3 className="mt-0.5 font-headline-md text-headline-md text-primary">
@@ -573,11 +668,12 @@ export function FamilyTreeExplorer({
 
       {/* Branch Filter Pills */}
       <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
+        {/* one swipeable row on a phone, wrapping pills on a wide screen */}
+        <div className="-mx-4 flex w-[calc(100%+2rem)] flex-nowrap items-center gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:w-auto sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 [&::-webkit-scrollbar]:hidden">
           <button
             type="button"
             onClick={() => setFilter("all")}
-            className={`rounded-full px-3 py-1 font-label-md text-label-md transition ${
+            className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 font-label-md text-label-md transition ${
               activeFilter === "all"
                 ? "bg-primary text-on-primary shadow-xs"
                 : "bg-surface-container-lowest border border-outline-variant text-on-surface-variant hover:bg-surface-container"
@@ -593,7 +689,7 @@ export function FamilyTreeExplorer({
                 key={db.id}
                 type="button"
                 onClick={() => setFilter(active ? "all" : db.paletteSlug)}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-label-md text-label-md transition ${
+                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 font-label-md text-label-md transition ${
                   active
                     ? "bg-secondary text-on-secondary border-secondary shadow-xs"
                     : "border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:bg-surface-container"
@@ -605,26 +701,40 @@ export function FamilyTreeExplorer({
                     backgroundColor: active ? "#ffddae" : pal.accentHex,
                   }}
                 />
-                1st Gen · {db.romanLabel} ({db.displayName})
+                <span className="hidden sm:inline">1st Gen · </span>
+                {db.romanLabel} ({db.displayName})
               </button>
             );
           })}
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 text-[11px] text-bark-muted">
-          <span className="inline-flex items-center gap-1">
+        <div className="flex w-full flex-wrap items-center gap-3 text-[11px] text-bark-muted sm:w-auto">
+          <button
+            type="button"
+            onClick={() => {
+              setOverrides({});
+              setAllOpen((v) => !v);
+            }}
+            className="inline-flex items-center gap-1 rounded-full border border-outline-variant bg-surface-container-lowest px-3 py-1 text-xs font-bold text-primary transition hover:bg-surface-container"
+          >
+            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+              {allOpen ? "unfold_less" : "unfold_more"}
+            </span>
+            {allOpen ? "Collapse all" : "Expand all"}
+          </button>
+          <span className="hidden items-center gap-1 sm:inline-flex">
             <span className="rounded bg-secondary-fixed px-1.5 py-0.2 text-[9px] font-bold uppercase text-on-secondary-fixed-variant">
               Root
             </span>
             Progenitor
           </span>
-          <span className="inline-flex items-center gap-1">
+          <span className="hidden items-center gap-1 sm:inline-flex">
             <span className="rounded bg-primary/10 px-1.5 py-0.2 text-[9px] font-bold uppercase text-primary">
               1st Gen
             </span>
             Progenitors&apos; children
           </span>
-          <span className="inline-flex items-center gap-1">
+          <span className="hidden items-center gap-1 sm:inline-flex">
             <span className="rounded-full bg-secondary-fixed px-2 py-0.2 font-bold text-on-secondary-fixed-variant">
               m. 1928
             </span>
