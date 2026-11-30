@@ -40,6 +40,8 @@ const CATEGORY_META: Record<
   homestead: { label: "Homestead & Places", icon: "cottage" },
 };
 
+const AVATAR_ID_PREFIX = "avatar:";
+
 export function GalleryClient({
   initialGallery,
   initialTree,
@@ -93,8 +95,32 @@ export function GalleryClient({
     return sortPeopleChronologically(tree.people, depthMap);
   }, [tree.people, depthMap]);
 
+  // Avatars added from the tree or a profile live on the person, not in the
+  // gallery list. Surface them here as read-only portraits so they show up.
+  const allPhotos = useMemo(() => {
+    const known = new Set(gallery.map((g) => g.imageUrl));
+    const avatars: GalleryPhoto[] = [];
+    for (const p of tree.people) {
+      const url = (p.photoUrl || "").trim();
+      if (!url || known.has(url)) continue;
+      known.add(url);
+      avatars.push({
+        id: `${AVATAR_ID_PREFIX}${p.id}`,
+        title: p.fullName,
+        caption: "",
+        imageUrl: url,
+        yearTaken: "",
+        branch: p.branch === "root" ? "root" : p.branch,
+        category: "portrait",
+        uploadedBy: "Family tree",
+        createdAt: "",
+      } as GalleryPhoto);
+    }
+    return [...gallery, ...avatars];
+  }, [gallery, tree.people]);
+
   const filteredPhotos = useMemo(() => {
-    return gallery
+    return allPhotos
       .filter((item) => {
         if (categoryFilter !== "all" && item.category !== categoryFilter) {
           return false;
@@ -116,11 +142,11 @@ export function GalleryClient({
         return a.idx - b.idx;
       })
       .map((x) => x.item);
-  }, [gallery, categoryFilter, branchFilter]);
+  }, [allPhotos, categoryFilter, branchFilter]);
 
   const activePhoto = useMemo(
-    () => gallery.find((g) => g.id === activePhotoId) || null,
-    [gallery, activePhotoId]
+    () => allPhotos.find((g) => g.id === activePhotoId) || null,
+    [allPhotos, activePhotoId]
   );
 
   // Find which family members currently use a gallery photo as their avatar
@@ -347,7 +373,7 @@ export function GalleryClient({
                   : "bg-parchment-canvas text-on-surface-variant hover:bg-surface-container"
               }`}
             >
-              All ({gallery.length})
+              All ({allPhotos.length})
             </button>
             {(Object.keys(CATEGORY_META) as GalleryCategory[]).map((cat) => {
               const meta = CATEGORY_META[cat];
@@ -845,16 +871,18 @@ export function GalleryClient({
                   )}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => handleDeletePhoto(activePhoto.id)}
-                  className="inline-flex items-center gap-1 rounded-full border border-error/30 px-3 py-1 text-xs font-semibold text-error hover:bg-error-container/40"
-                >
-                  <span className="material-symbols-outlined text-[15px]">
-                    delete
-                  </span>
-                  Delete
-                </button>
+                {activePhoto.id.startsWith(AVATAR_ID_PREFIX) ? null : (
+                  <button
+                    type="button"
+                    onClick={() => handleDeletePhoto(activePhoto.id)}
+                    className="inline-flex items-center gap-1 rounded-full border border-error/30 px-3 py-1 text-xs font-semibold text-error hover:bg-error-container/40"
+                  >
+                    <span className="material-symbols-outlined text-[15px]">
+                      delete
+                    </span>
+                    Delete
+                  </button>
+                )}
               </div>
 
               {/* Pull Photo to Any Relative's Avatar */}
