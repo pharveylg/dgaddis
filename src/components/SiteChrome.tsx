@@ -284,7 +284,9 @@ export function SiteChrome({
                 swap_horiz
               </span>
               <span className="max-w-[7.5rem] lg:max-w-[5.5rem] xl:max-w-[8rem] truncate">
-                {activeClan?.name || "Switch clan"}
+                {activeClan?.slug && activeClan.slug !== "default"
+                  ? activeClan.name
+                  : "Select clan"}
               </span>
               {connectedClanCount > 0 && (
                 <span
