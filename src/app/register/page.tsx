@@ -27,6 +27,16 @@ export default async function RegisterPage({
             Add your household to the directory so every branch can stay in
             touch and receive confirmed reunion plans as soon as they are ready.
           </p>
+          <p className="mt-2 text-xs text-ink-600">
+            New to ClanRoots?{" "}
+            <a href="/how-it-works" className="font-semibold text-gold-700 underline">
+              See how it works
+            </a>
+            {" · "}
+            <a href="/" className="font-semibold text-gold-700 underline">
+              ClanRoots home
+            </a>
+          </p>
         </div>
 
         <RegisterFormClient config={config} initialBranch={params.branch} />

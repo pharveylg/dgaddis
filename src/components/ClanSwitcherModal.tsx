@@ -866,7 +866,10 @@ export function ClanSwitcherModal({
                   Your new clan gets its own private shareable link (
                   <code>/c/your-clan</code>), custom passcode, and family tree —
                   and automatically detects cross-clan connections via members’
-                  middle/maiden surnames!
+                  middle/maiden surnames!{" "}
+                  <a href="/how-it-works" className="font-semibold text-primary underline">
+                    How it works
+                  </a>
                 </p>
               </div>
 

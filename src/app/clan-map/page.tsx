@@ -39,7 +39,11 @@ export default async function ClanMapPage() {
           <p className="max-w-2xl text-sm leading-relaxed text-bark-muted">
             One star for every clan that has chosen to appear, and one line for
             every relationship both families have confirmed. Clans that have not
-            opted in are not here — not hidden, just never included.
+            opted in are not here — not hidden, just never included.{" "}
+            <a href="/how-it-works#privacy" className="font-semibold text-primary underline">
+              What publishing shares
+            </a>
+            .
           </p>
         </header>
 

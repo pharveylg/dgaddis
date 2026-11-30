@@ -267,8 +267,15 @@ export function ClanMapPublishPanel(props: Props) {
           </div>
         </div>
         <p className="mt-3 text-[11.5px] leading-relaxed" style={{ color: INK_DIM }}>
-          A seal and a headcount. No photos, no names of relatives, no family
-          tree. Nothing else from this clan is published.
+          The public Clan Map shows this clan&apos;s name, place, headcount and
+          founders (names and photos), plus every member&apos;s first name or
+          nickname and how members connect. That includes living relatives and
+          children. Surnames, birth and death years, notes, contact details and
+          gallery photos are not shown.{" "}
+          <a href="/how-it-works#privacy" className="font-semibold underline">
+            Read the privacy details
+          </a>
+          .
         </p>
       </section>
 

@@ -124,6 +124,7 @@ export function SiteChrome({
   const rootNavItems: NavItem[] = [
     { label: "Home", desktopLabel: "Home", href: "/", icon: "home", active: pathname === "/" },
     { label: "Clans", desktopLabel: "Clan Map", href: "/clan-map", icon: "public", active: pathname === "/clan-map" },
+    { label: "Guide", desktopLabel: "How it works", href: "/how-it-works", icon: "help", active: pathname === "/how-it-works" },
     { label: "Start", desktopLabel: "Start a clan", href: "/register", icon: "add_circle", active: pathname === "/register" },
   ];
 
@@ -510,6 +511,27 @@ export function SiteChrome({
             )}
 
             <div className="flex flex-wrap items-center gap-2">
+              {/* plain absolute links: these leave the clan and go to the ClanRoots home */}
+              {!isDefaultSpace && (
+                <a
+                  href="/"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-surface-container-lowest border border-outline-variant px-3.5 py-1.5 font-label-md text-label-md text-primary shadow-sm hover:bg-surface-container transition"
+                >
+                  <span className="material-symbols-outlined text-[15px] text-secondary">
+                    arrow_back
+                  </span>
+                  ClanRoots home
+                </a>
+              )}
+              <a
+                href="/how-it-works"
+                className="inline-flex items-center gap-1.5 rounded-full bg-surface-container-lowest border border-outline-variant px-3.5 py-1.5 font-label-md text-label-md text-primary shadow-sm hover:bg-surface-container transition"
+              >
+                <span className="material-symbols-outlined text-[15px] text-secondary">
+                  help
+                </span>
+                How it works
+              </a>
               <button
                 type="button"
                 onClick={() => {
@@ -569,12 +591,9 @@ export function SiteChrome({
           className="lg:hidden fixed bottom-0 inset-x-0 z-40 pb-safe bg-surface/95 backdrop-blur-xl shadow-[0_-2px_12px_rgba(42,29,21,0.06)] border-t border-surface-variant/80"
         >
           <div
-            className="mx-auto max-w-md grid grid-cols-5 items-center h-16 px-1"
-            style={
-              isDefaultSpace
-                ? { gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))` }
-                : undefined
-            }
+            className="mx-auto max-w-md grid items-center h-16 px-1"
+            // one column per tab, so a sixth tab (Directory) never wraps below the bar
+            style={{ gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))` }}
           >
             {navItems.map((tab) => (
               <Link
