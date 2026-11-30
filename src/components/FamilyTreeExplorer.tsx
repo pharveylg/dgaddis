@@ -331,6 +331,9 @@ export function FamilyTreeExplorer({
     if (!personA) return null;
     const personB = union.personBId ? peopleById.get(union.personBId) : undefined;
 
+    const showA = !renderedPersonIds.has(personA.id);
+    const showB = Boolean(personB && !renderedPersonIds.has(personB.id));
+
     renderedPersonIds.add(personA.id);
     if (personB) renderedPersonIds.add(personB.id);
 
@@ -363,19 +366,25 @@ export function FamilyTreeExplorer({
         {hasSecondPartner ? (
           <>
             <div className="relative hidden sm:flex sm:flex-row sm:flex-nowrap sm:items-center sm:justify-center sm:gap-2">
-              <PersonNodeCard
-                person={personA}
-                generationDepth={depth}
-                highlightMatch={matchesSearch(personA)}
-                onPersonClick={onPersonClick}
-              />
-              <SpouseLinkH marriedYear={union.marriedYear} unionId={union.id} />
-              <PersonNodeCard
-                person={personB!}
-                generationDepth={depth}
-                highlightMatch={matchesSearch(personB)}
-                onPersonClick={onPersonClick}
-              />
+              {showA && (
+                <PersonNodeCard
+                  person={personA}
+                  generationDepth={depth}
+                  highlightMatch={matchesSearch(personA)}
+                  onPersonClick={onPersonClick}
+                />
+              )}
+              {showA && showB && (
+                <SpouseLinkH marriedYear={union.marriedYear} unionId={union.id} />
+              )}
+              {showB && (
+                <PersonNodeCard
+                  person={personB!}
+                  generationDepth={depth}
+                  highlightMatch={matchesSearch(personB)}
+                  onPersonClick={onPersonClick}
+                />
+              )}
             </div>
 
             <div className="relative flex items-stretch gap-1.5 sm:hidden">
