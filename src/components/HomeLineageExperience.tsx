@@ -1349,11 +1349,7 @@ export function HomeLineageExperience({
                                             </>
                                           )}
                                         </button>
-                                      ) : (
-                                        <span className="italic text-bark-muted">
-                                          Single parent household
-                                        </span>
-                                      )}
+                                      ) : null}
                                     </div>
 
                                     {thirdGenCount > 0 && (
