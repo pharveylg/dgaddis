@@ -559,15 +559,6 @@ export function ClanSwitcherModal({
                   <span className="font-label-sm text-label-sm uppercase tracking-wider text-bark-muted">
                     Your Visited Clans on This Device
                   </span>
-                  {currentSlug !== "default" && (
-                    <button
-                      type="button"
-                      onClick={() => handleSwitchClan("default", "Dela Cruz")}
-                      className="text-xs font-bold text-secondary hover:underline"
-                    >
-                      Return to Primary Clan
-                    </button>
-                  )}
                 </div>
 
                 <div className="grid gap-2 sm:grid-cols-2">
