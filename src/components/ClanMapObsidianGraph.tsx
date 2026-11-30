@@ -60,7 +60,7 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
   }, [isFullscreen]);
 
   // Deterministic force-directed layout (Obsidian-style)
-  const { simNodes, simEdges, neighbors, parentsOf, fitTransform } = useMemo(() => {
+  const { simNodes, simEdges, neighbors, parentsOf, childrenOf, fitTransform } = useMemo(() => {
     const W = size.w;
     const H = size.h;
     const clanSlugs = Array.from(new Set(graph.nodes.map((n) => n.clanSlug)));
@@ -95,15 +95,18 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
 
     const adj = new Map<string, Set<string>>();
     const pMap = new Map<string, Set<string>>();
+    const cMap = new Map<string, Set<string>>();
     for (const n of nodes) {
       adj.set(n.id, new Set());
       pMap.set(n.id, new Set());
+      cMap.set(n.id, new Set());
     }
     for (const e of edges) {
       adj.get(e.source)?.add(e.target);
       adj.get(e.target)?.add(e.source);
       if (e.kind === "blood") {
         pMap.get(e.target)?.add(e.source);
+        cMap.get(e.source)?.add(e.target);
       }
     }
 
@@ -180,6 +183,7 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
       simEdges: edges,
       neighbors: adj,
       parentsOf: pMap,
+      childrenOf: cMap,
       fitTransform: { x: tx, y: ty, k },
     };
   }, [graph, size.w, size.h]);
@@ -201,22 +205,40 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
     const lNodes = new Set<string>();
     const lEdges = new Set<string>();
     if (!focusId) return { lineageNodes: lNodes, lineageEdges: lEdges };
-    const queue = [focusId];
     lNodes.add(focusId);
-    while (queue.length > 0) {
-      const cur = queue.shift()!;
-      const parents = parentsOf.get(cur);
-      if (!parents) continue;
-      for (const p of parents) {
+
+    // Walk upward to root ancestors
+    const upQueue = [focusId];
+    const seenUp = new Set<string>([focusId]);
+    while (upQueue.length > 0) {
+      const cur = upQueue.shift()!;
+      for (const p of parentsOf.get(cur) || []) {
         lEdges.add(`${p}->${cur}`);
-        if (!lNodes.has(p)) {
-          lNodes.add(p);
-          queue.push(p);
+        lNodes.add(p);
+        if (!seenUp.has(p)) {
+          seenUp.add(p);
+          upQueue.push(p);
         }
       }
     }
+
+    // Walk downward to all descendants
+    const downQueue = [focusId];
+    const seenDown = new Set<string>([focusId]);
+    while (downQueue.length > 0) {
+      const cur = downQueue.shift()!;
+      for (const c of childrenOf.get(cur) || []) {
+        lEdges.add(`${cur}->${c}`);
+        lNodes.add(c);
+        if (!seenDown.has(c)) {
+          seenDown.add(c);
+          downQueue.push(c);
+        }
+      }
+    }
+
     return { lineageNodes: lNodes, lineageEdges: lEdges };
-  }, [focusId, parentsOf]);
+  }, [focusId, parentsOf, childrenOf]);
 
   return (
     <div
