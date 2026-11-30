@@ -330,6 +330,8 @@ export function FamilyTreeExplorer({
   const renderedPersonIds = new Set<string>();
   // people tucked away inside a collapsed couple: not "unattached", just folded
   const hiddenPersonIds = new Set<string>();
+  // people whose card has actually been drawn, so nobody appears twice
+  const drawnPersonIds = new Set<string>();
 
   /** blood descendants under a couple, counted once each */
   function descendantCount(union: TreeUnion, seenUnions = new Set<string>()): number {
@@ -397,11 +399,14 @@ export function FamilyTreeExplorer({
     if (!personA) return null;
     const personB = union.personBId ? peopleById.get(union.personBId) : undefined;
 
-    const showA = !renderedPersonIds.has(personA.id);
-    const showB = Boolean(personB && !renderedPersonIds.has(personB.id));
+    // each person's card is drawn exactly once, in the first couple that shows them
+    const showA = !drawnPersonIds.has(personA.id);
+    const showB = Boolean(personB && !drawnPersonIds.has(personB.id));
 
     renderedPersonIds.add(personA.id);
     if (personB) renderedPersonIds.add(personB.id);
+    if (showA) drawnPersonIds.add(personA.id);
+    if (showB && personB) drawnPersonIds.add(personB.id);
 
     const sortedUnionChildrenIds = sortChildIdsByBirthYear(
       union.childrenIds,
@@ -477,34 +482,49 @@ export function FamilyTreeExplorer({
             </div>
 
             <div className="relative flex items-stretch gap-1.5 sm:hidden">
-              <div className="flex flex-col items-center">
-                <span aria-hidden className="flex-1" />
-                <SpouseLinkV marriedYear={union.marriedYear} unionId={union.id} />
-                {visibleChildrenIds.length > 0 && (
+              {showA && showB ? (
+                <div className="flex flex-col items-center">
+                  <span aria-hidden className="flex-1" />
+                  <SpouseLinkV marriedYear={union.marriedYear} unionId={union.id} />
+                  {/* always flex-1 so the link stays centred even when the line is empty */}
                   <span
                     aria-hidden
                     className="w-0.5 flex-1 rounded-full"
-                    style={{ backgroundColor: BLOOD_COLOR }}
+                    style={{
+                      backgroundColor:
+                        visibleChildrenIds.length > 0 ? BLOOD_COLOR : "transparent",
+                    }}
+                  />
+                </div>
+              ) : null}
+              <div className="flex flex-col items-center gap-1">
+                {showA && (
+                  <PersonNodeCard
+                    person={personA}
+                    generationDepth={depth}
+                    highlightMatch={matchesSearch(personA)}
+                    onPersonClick={onPersonClick}
+                  />
+                )}
+                {showB && (
+                  <PersonNodeCard
+                    person={personB!}
+                    generationDepth={depth}
+                    highlightMatch={matchesSearch(personB)}
+                    onPersonClick={onPersonClick}
                   />
                 )}
               </div>
-              <div className="flex flex-col items-center gap-1">
-                <PersonNodeCard
-                  person={personA}
-                  generationDepth={depth}
-                  highlightMatch={matchesSearch(personA)}
-                  onPersonClick={onPersonClick}
-                />
-                <PersonNodeCard
-                  person={personB!}
-                  generationDepth={depth}
-                  highlightMatch={matchesSearch(personB)}
-                  onPersonClick={onPersonClick}
-                />
-              </div>
             </div>
+            {/* a second partner of someone already drawn: say whose partner they are */}
+            {showA !== showB ? (
+              <span className="mt-1 text-[10px] italic text-bark-muted">
+                also partner of{" "}
+                {(showA ? personB! : personA).fullName.trim().split(/\s+/)[0]}
+              </span>
+            ) : null}
           </>
-        ) : (
+        ) : showA ? (
           <div className="flex flex-wrap items-center justify-center gap-2">
             <PersonNodeCard
               person={personA}
@@ -513,6 +533,11 @@ export function FamilyTreeExplorer({
               onPersonClick={onPersonClick}
             />
           </div>
+        ) : (
+          // a one-parent branch of someone already drawn above: no second card
+          <span className="rounded-full bg-surface-container px-2.5 py-0.5 text-[10.5px] font-semibold text-bark-muted">
+            Children of {personA.fullName.trim().split(/\s+/)[0]}
+          </span>
         )}
 
         {foldChip}
@@ -553,11 +578,17 @@ export function FamilyTreeExplorer({
                   ...(unionsByPrimaryParent.get(child.id) || []),
                 ]
                   .filter((cu) => !renderedUnionIds.has(cu.id))
-                  .sort(
-                    (ua, ub) =>
+                  .sort((ua, ub) => {
+                    // a marriage draws the person's card with their spouse; a
+                    // one-parent branch has no spouse, so it goes after
+                    const pa = ua.personBId ? 0 : 1;
+                    const pb = ub.personBId ? 0 : 1;
+                    if (pa !== pb) return pa - pb;
+                    return (
                       parseBirthYearNum(ua.marriedYear) -
                       parseBirthYearNum(ub.marriedYear)
-                  );
+                    );
+                  });
 
                 if (childUnions.length > 0) {
                   return (
@@ -575,6 +606,8 @@ export function FamilyTreeExplorer({
                   );
                 }
 
+                const drawnAlready = drawnPersonIds.has(child.id);
+                drawnPersonIds.add(child.id);
                 return (
                   <div
                     key={child.id}
@@ -585,12 +618,14 @@ export function FamilyTreeExplorer({
                       className="block h-3 w-0.5 rounded-full"
                       style={{ backgroundColor: BLOOD_COLOR }}
                     />
-                    <PersonNodeCard
-                      person={child}
-                      generationDepth={depth + 1}
-                      highlightMatch={matchesSearch(child)}
-                      onPersonClick={onPersonClick}
-                    />
+                    {drawnAlready ? null : (
+                      <PersonNodeCard
+                        person={child}
+                        generationDepth={depth + 1}
+                        highlightMatch={matchesSearch(child)}
+                        onPersonClick={onPersonClick}
+                      />
+                    )}
                   </div>
                 );
               })}
