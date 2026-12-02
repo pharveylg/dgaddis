@@ -74,14 +74,15 @@ export function StickySaveBar({
     <div className="fixed inset-x-0 bottom-0 z-40 border-t border-parchment-300 bg-white/95 backdrop-blur-md shadow-[0_-4px_20px_rgba(28,26,23,0.08)]">
       <div className="mx-auto flex max-w-5xl flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div className="flex flex-wrap items-center gap-3 text-sm">
+          {/* Live regions so screen readers hear the result of a save. */}
           {savedMessage && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-medium text-emerald-800">
+            <span role="status" className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-medium text-emerald-800">
               <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
               {savedMessage}
             </span>
           )}
           {errorMessage && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 border border-rose-200 px-3 py-1 text-xs font-medium text-rose-800">
+            <span role="alert" className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 border border-rose-200 px-3 py-1 text-xs font-medium text-rose-800">
               <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
               {errorMessage}
             </span>

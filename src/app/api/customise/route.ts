@@ -88,6 +88,32 @@ export async function PUT(req: NextRequest) {
         "greatGrandchildrenCount",
       ] as const;
 
+      // A blank title or surname would leave the header and the browser tab
+      // empty, so refuse it rather than save it.
+      for (const [key, label] of [
+        ["siteTitle", "Site title"],
+        ["surname", "Surname"],
+      ] as const) {
+        const value = (f as Record<string, unknown>)[key];
+        if (value !== undefined && (typeof value !== "string" || !value.trim())) {
+          return NextResponse.json(
+            { ok: false, error: `${label} can't be empty.` },
+            { status: 400 }
+          );
+        }
+        if (typeof value === "string") {
+          (f as Record<string, unknown>)[key] = value.trim();
+        }
+      }
+
+      const intLabels: Record<(typeof intFields)[number], string> = {
+        establishedYear: "Established year",
+        foundersMarriageYear: "Founders' marriage year",
+        generationsCount: "Generations shown",
+        grandchildrenCount: "Grandchildren",
+        greatGrandchildrenCount: "Great-grandchildren",
+      };
+
       for (const key of intFields) {
         if (f[key] !== undefined) {
           const num = Number(f[key]);
@@ -95,7 +121,7 @@ export async function PUT(req: NextRequest) {
             return NextResponse.json(
               {
                 ok: false,
-                error: `${key} must be a plain integer.`,
+                error: `${intLabels[key]} must be a whole number between 0 and 9999.`,
               },
               { status: 400 }
             );

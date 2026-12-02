@@ -378,6 +378,7 @@ export function GalleryClient({
             <button
               type="button"
               onClick={() => setCategoryFilter("all")}
+              aria-pressed={categoryFilter === "all"}
               className={`rounded-full px-3 py-1 text-xs font-bold transition ${
                 categoryFilter === "all"
                   ? "bg-primary text-on-primary"
@@ -394,6 +395,7 @@ export function GalleryClient({
                   key={cat}
                   type="button"
                   onClick={() => setCategoryFilter(active ? "all" : cat)}
+                  aria-pressed={active}
                   className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition ${
                     active
                       ? "bg-secondary text-on-secondary"

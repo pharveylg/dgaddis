@@ -976,6 +976,7 @@ export function ClanSwitcherModal({
                     type="text"
                     value={patriarchFirst}
                     onChange={(e) => setPatriarchFirst(e.target.value)}
+                    aria-label="Patriarch first name"
                     placeholder="Patriarch First"
                     className="rounded-xl border border-outline-variant bg-white px-2.5 py-1.5 text-xs"
                   />
@@ -983,6 +984,7 @@ export function ClanSwitcherModal({
                     type="text"
                     value={patriarchMiddle}
                     onChange={(e) => setPatriarchMiddle(e.target.value)}
+                    aria-label="Patriarch middle name"
                     placeholder="Middle / Maternal"
                     className="rounded-xl border border-outline-variant bg-white px-2.5 py-1.5 text-xs"
                   />
@@ -990,6 +992,7 @@ export function ClanSwitcherModal({
                     type="text"
                     value={patriarchLast}
                     onChange={(e) => setPatriarchLast(e.target.value)}
+                    aria-label="Patriarch last name"
                     placeholder={newSurname || "Last Name"}
                     className="rounded-xl border border-outline-variant bg-white px-2.5 py-1.5 text-xs"
                   />
@@ -997,6 +1000,7 @@ export function ClanSwitcherModal({
                     type="text"
                     value={patriarchBorn}
                     onChange={(e) => setPatriarchBorn(e.target.value)}
+                    aria-label="Patriarch birth year"
                     placeholder="Born (e.g. 1930)"
                     className="rounded-xl border border-outline-variant bg-white px-2.5 py-1.5 text-xs"
                   />
@@ -1007,6 +1011,7 @@ export function ClanSwitcherModal({
                     type="text"
                     value={matriarchFirst}
                     onChange={(e) => setMatriarchFirst(e.target.value)}
+                    aria-label="Matriarch first name"
                     placeholder="Matriarch First"
                     className="rounded-xl border border-outline-variant bg-white px-2.5 py-1.5 text-xs"
                   />
@@ -1014,6 +1019,7 @@ export function ClanSwitcherModal({
                     type="text"
                     value={matriarchMiddle}
                     onChange={(e) => setMatriarchMiddle(e.target.value)}
+                    aria-label="Matriarch maiden surname"
                     placeholder="Maiden Surname"
                     className="rounded-xl border border-outline-variant bg-white px-2.5 py-1.5 text-xs"
                   />
@@ -1021,6 +1027,7 @@ export function ClanSwitcherModal({
                     type="text"
                     value={matriarchLast}
                     onChange={(e) => setMatriarchLast(e.target.value)}
+                    aria-label="Matriarch married last name"
                     placeholder={newSurname || "Married Last"}
                     className="rounded-xl border border-outline-variant bg-white px-2.5 py-1.5 text-xs"
                   />
@@ -1028,6 +1035,7 @@ export function ClanSwitcherModal({
                     type="text"
                     value={matriarchBorn}
                     onChange={(e) => setMatriarchBorn(e.target.value)}
+                    aria-label="Matriarch birth year"
                     placeholder="Born (e.g. 1934)"
                     className="rounded-xl border border-outline-variant bg-white px-2.5 py-1.5 text-xs"
                   />

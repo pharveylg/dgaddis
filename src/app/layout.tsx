@@ -8,6 +8,7 @@ import { OfflineBanner } from "@/components/OfflineBanner";
 import { RouteTransitionOverlay } from "@/components/RouteTransitionOverlay";
 import { IconA11y } from "@/components/IconA11y";
 import { DialogA11y } from "@/components/DialogA11y";
+import { FormA11y } from "@/components/FormA11y";
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -130,6 +131,7 @@ export default function RootLayout({
         <RouteTransitionOverlay />
         <IconA11y />
         <DialogA11y />
+        <FormA11y />
         <PasscodeProvider>{children}</PasscodeProvider>
       </body>
     </html>
