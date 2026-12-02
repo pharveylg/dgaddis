@@ -180,7 +180,7 @@ export function EditFamilyForm({ initial }: { initial: FamilyIdentity }) {
             defaultPreviewUrl=""
             onChange={(val) => updateField("heroPortrait", val)}
             mode="banner"
-            helperText="Upload a portrait from your device, paste an https:// URL, or click Remove to clear sample_001."
+            helperText="Upload a portrait from your device, paste an https:// URL, or click Remove to clear it."
           />
         </div>
       </div>

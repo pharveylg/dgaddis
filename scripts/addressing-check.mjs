@@ -4,14 +4,14 @@
  *
  * The contract, in the user's words:
  *
- *   clanroots.vercel.app            shows the demo, read-only Dela Cruz family
- *   clanroots.vercel.app/c/dgaddis  takes you to the real one
+ *   clanroots.vercel.app            shows the read-only ClanRoots home space
+ *   clanroots.vercel.app/c/<slug>  takes you to that clan
  *
  * Three claims are load-bearing and each is easy to break:
  *
  *   1. The root is ALWAYS the demo. Not "the last clan you looked at" — a
  *      lapsed visitor must never land inside somebody's family.
- *   2. A clan keeps its address. /c/dgaddis/tree is the clan's tree, not the
+ *   2. A clan keeps its address. /c/<slug>/tree is the clan's tree, not the
  *      demo's tree reached by a detour.
  *   3. Which clan a WRITE belongs to is decided the same way as which clan a
  *      READ shows. When those two disagree the result is either a broken edit
@@ -35,9 +35,13 @@ const title = async (path) => {
 
 const main = async () => {
   console.log(`\nAddressing checks against ${BASE}\n`);
-  const DEMO_PW = process.env.FAMILY_PASSCODE || "delacruz1928";
-  const REAL = process.env.TEST_CLAN || "santos";
-  const REAL_PW = process.env.TEST_CLAN_PASSCODE || "santos1975";
+  const DEMO_PW = process.env.FAMILY_PASSCODE || "";
+  const REAL = process.env.TEST_CLAN || "";
+  const REAL_PW = process.env.TEST_CLAN_PASSCODE || "";
+  if (!REAL || !REAL_PW) {
+    console.error("Set TEST_CLAN and TEST_CLAN_PASSCODE (and FAMILY_PASSCODE) to run this check.");
+    process.exit(2);
+  }
 
   // ── 1. every address arrives somewhere real, never via a detour ────────
   console.log("first, the addresses never bounce you to a different one");

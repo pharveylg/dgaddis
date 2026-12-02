@@ -13,10 +13,8 @@ import { getSiteConfig, listRelatives, listRestorePoints, clanHrefForRequest } f
 import {
   BRANCH_PALETTES,
   computeDynamicBranches,
-  isSampleImageUrl,
 } from "@/lib/family";
 import { SiteChrome } from "@/components/SiteChrome";
-import { DemoDataManager } from "@/components/DemoDataManager";
 import { DataVaultAndExport } from "@/components/DataVaultAndExport";
 
 export const dynamic = "force-dynamic";
@@ -27,9 +25,6 @@ export default async function EditIndexPage() {
     listRelatives(),
     listRestorePoints(),
   ]);
-  const hasSampleData =
-    isSampleImageUrl(config.family.heroPortrait) ||
-    config.gallery.some((g) => isSampleImageUrl(g.imageUrl));
   const dynamicBranches = computeDynamicBranches(config.tree, config.branches);
 
   const sections = [
@@ -222,9 +217,6 @@ export default async function EditIndexPage() {
           unionsCount={config.tree.unions.length}
           householdsCount={relatives.length}
         />
-
-        {/* Wipe Demo Data / Restore Demo Data */}
-        <DemoDataManager hasSampleData={hasSampleData} />
       </div>
     </SiteChrome>
   );

@@ -25,8 +25,8 @@ export function SiteChrome({
   hideBottomDock = false,
 }: SiteChromeProps) {
   const rawPathname = usePathname();
-  // The address bar is the source of truth, not a cookie: /c/dgaddis/tree is
-  // the Dgaddis clan and /tree is the demo. Every link below is built from
+  // The address bar is the source of truth, not a cookie: /c/<slug>/tree is
+  // a clan and /tree is the ClanRoots home space. Every link below is built from
   // this, so navigation stays inside whichever clan you are reading.
   // The demo is sample data. Offering "Add / Update Member" on it is not a
   // courtesy — it is a button that can only ever fail, and it makes a

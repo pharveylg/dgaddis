@@ -8,9 +8,9 @@ import { normalizeClanSlug } from "@/lib/family";
  * ClanRoots serves one family at a time. Which one is decided by the PATH, not
  * by a remembered choice:
  *
- *   clanroots.vercel.app                the Dela Cruz demo, read-only
- *   clanroots.vercel.app/c/dgaddis      the real Dgaddis clan
- *   clanroots.vercel.app/c/dgaddis/tree its family tree
+ *   clanroots.vercel.app                the ClanRoots home space, read-only
+ *   clanroots.vercel.app/c/<slug>      a clan's home
+ *   clanroots.vercel.app/c/<slug>/tree its family tree
  *
  * The root is ALWAYS the demo. That is the point: the front door shows sample
  * data with "select a clan", and a real family's site has an address you can
@@ -37,8 +37,6 @@ export const DEMO_CLAN_SLUG = "demo";
  */
 export const DEMO_STORAGE_SLUG = "default";
 
-/** The real clan that used to live in the `default` slot. */
-export const PRIMARY_CLAN_SLUG = "dgaddis";
 
 /**
  * Slugs no family may claim, because the product uses them.
@@ -77,7 +75,7 @@ export function toPublicSlug(storageSlug: string | null | undefined): string {
 /**
  * Build a link that stays inside a clan.
  *
- * `/c/dgaddis` + `/tree` → `/c/dgaddis/tree`. The demo has no prefix: its
+ * `/c/<slug>` + `/tree` → `/c/<slug>/tree`. The demo has no prefix: its
  * address is the bare root, which is what a first-time visitor should see.
  */
 export function clanHref(storageSlug: string | null | undefined, path: string) {
@@ -89,7 +87,7 @@ export function clanHref(storageSlug: string | null | undefined, path: string) {
 
 /**
  * Split `/c/<slug>/<rest>` into its parts. Returns null for non-clan paths.
- * A trailing path is preserved: `/c/dgaddis/tree` → { slug: "dgaddis", rest: "/tree" }.
+ * A trailing path is preserved: `/c/<slug>/tree` → { slug: "<slug>", rest: "/tree" }.
  */
 export function parseClanPath(pathname: string): {
   slug: string;

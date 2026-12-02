@@ -2,7 +2,7 @@
 
 **Audience:** family organisers and branch elders who want to change names, dates, photos, people and reunion information directly on the website.
 
-**Model:** the site has no settings tab. Every piece of content that can be customised is a link. Click the element itself (a name, a photo, a branch card, a `m. 1961` badge, a reunion update) and you are taken to the editor for that element, with the exact field highlighted where possible. Save once and the change appears across the tree, the directory, the registration form and the reunion page.
+**Model:** the site has no settings tab. Every piece of content that can be customised is a link. Click the element itself (a name, a photo, a branch card, a `m. 1990` badge, a reunion update) and you are taken to the editor for that element, with the exact field highlighted where possible. Save once and the change appears across the tree, the directory, the registration form and the reunion page.
 
 All content changes are stored in PostgreSQL. No redeployment, file edits or technical skills are needed.
 
@@ -33,7 +33,7 @@ All content changes are stored in PostgreSQL. No redeployment, file edits or tec
 - **The save bar is sticky at the bottom** of every editor:
   - **Save changes** — writes that section to the database. A green confirmation appears and all pages refresh.
   - **Back to page** — returns to the page you came from without saving.
-  - **Reset all site defaults** — available in every editor; clears *all* customisations at once and restores the built-in sample family. Use with care.
+  - **Reset all site defaults** — available in every editor; clears *all* customisations at once and restores the built-in blank defaults. Use with care.
 - **The tree is the primary focus.** The reunion is deliberately secondary, marked *Details to be announced* until you change its status to *Details confirmed*.
 - **No payments are handled here.** Registering a household adds them to the tree and directory; no fee is collected until reunion plans are confirmed.
 - If you prefer a single index of every edit screen, visit **`/edit`** (`Edit site details` in the footer). It is a shortcut, not a separate settings area.
@@ -47,13 +47,13 @@ All content changes are stored in PostgreSQL. No redeployment, file edits or tec
 | Family name in the hero eyebrow or footer; family motto in the footer | `/edit/family` | Site title, surname, origin, established year, founders' marriage year, generations count, grandchildren/great-grandchildren counts, motto, hero portrait |
 | Hero portrait, its `Edit photo` chip, the founders card, or either founder's name in the Generation I root card | `/edit/founders` | Each founder's full name, short name, birth year, birthplace, biography and individual photo |
 | Any person card on the expanded tree (name, photo, year line) | `/edit/tree?person=<id>` | That person's name, birth year, death year, photo, branch and their couple/children. The editor scrolls to and highlights them. |
-| Any `m. 1961` badge, or the dashed `partner` badge | `/edit/tree?union=<id>` | The two people in that union, its marriage year and its children. The editor jumps to that couple. |
+| Any `m. 1990` badge, or the dashed `partner` badge | `/edit/tree?union=<id>` | The two people in that union, its marriage year and its children. The editor jumps to that couple. |
 | `Correct or add a name →`, `+ Add a person`, or the tree hint line | `/edit/tree` | All people and all unions; add, edit, delete, choose tree root |
 | Pencil or branch-head name on a Generation II branch card | `/edit/branches/<slug>` | Branch name, head couple, role, home city, established label, story, elder name and email |
 | Reunion status badge, announcement text, a `When / Where / Programme / Cost` card, or coordinator name | `/edit/reunion` | Status, announcement, headline answers, planned items, dates, venue, address, host, coordinator contact, cover photo |
 | `Add / update your photo` in the family directory | modal on `/family` | Your own household's avatar or photo (no organiser access needed) |
 
-Branch slugs: `daniel`, `miriam`, `caleb`, `grace`.
+Branch slugs are set per clan; use the branch links on the home page or in `/edit`.
 
 ---
 
@@ -115,7 +115,7 @@ This is the main editor. It has three parts.
   - Deceased person: `1910–1978` (birth–death)
   - No years yet: a muted *add years* prompt
 - Between partners:
-  - **Married:** gold `m. 1961` pill.
+  - **Married:** gold `m. 1990` pill.
   - **Unmarried partners with children:** dashed italic `partner` pill — deliberately subtle, no date.
   - **Single parent with children:** one person card, no partner badge.
 - Children hang beneath their union with connector lines. Nothing has to fit the "two married parents" shape.
@@ -145,7 +145,7 @@ Each entry is a household/union:
 | **Tree root** radio | Marks this union as the very top of the expanded tree. Move it to your earliest known ancestors. |
 | **Person A \*** | Required parent/partner. Choose from the people list. |
 | **Person B** | Optional. Leave as *— single parent —* for a single-parent household. |
-| **Married year** | Leave **blank** for unmarried partners or single parents; the tree shows the subtle `partner` label. Enter a year (e.g. `1961`) to show the gold `m. 1961` badge. |
+| **Married year** | Leave **blank** for unmarried partners or single parents; the tree shows the subtle `partner` label. Enter a year (e.g. `1990`) to show the gold `m. 1990` badge. |
 | **Children** | Tick any people to attach them as children of this union. Untick to detach. |
 | Line at bottom | Live summary: names, `m. year` or *no marriage date*. |
 
@@ -165,10 +165,7 @@ Click **Save changes**. Years are validated (2–4 digits only), image URLs are 
 
 **Reach it:** click the pencil icon on a branch card on the home page, or the branch head's name on that card. Direct routes:
 
-- `/edit/branches/daniel`
-- `/edit/branches/miriam`
-- `/edit/branches/caleb`
-- `/edit/branches/grace`
+- `/edit/branches/<slug>` — one editor per branch of your clan (open it from the branch card or `/edit`)
 
 **Fields:** branch name, head/couple name, role/line (e.g. *First son · married 1986*), home city, established label, elder's name, elder's email and the branch story/blurb. A preview box at the top shows the card's colours and new text as you type.
 
@@ -336,7 +333,7 @@ Go to `/register` → fill details → choose the branch → add an optional pho
 | A person card shows initials instead of a photo | The image failed to load or was removed. Re-upload from the tree editor, or check the URL is public. |
 | Missing year on the tree | Click the card and fill **Born** / **Died**. Blank years display as a muted *add years* prompt. |
 | A union shows `partner` but should show a marriage year | Click the dashed badge → type the year in **Married year** → save. |
-| Unknown branch page (`404`) | Branch slugs are only `daniel`, `miriam`, `caleb`, `grace`. Use the links on the home page. |
+| Unknown branch page (`404`) | The slug does not match a branch of this clan. Use the links on the home page. |
 | Want to undo everything | Use **Reset all site defaults** in any editor. This clears every customisation, not just the current section. |
 | Reunion still reads "TBA" | Change **Status** in `/edit/reunion` to *Details confirmed* and save. |
 | Accidentally deleted a person | There is no undo; add them again from `/edit/tree` and reattach their union/children. Consider noting tree changes before large edits. |
@@ -350,7 +347,6 @@ These remain **Option B — code defaults** (edit `src/lib/family.ts` and redepl
 - The built-in defaults themselves (useful when resetting the site)
 - Reunion **fees**, **included items**, the detailed day-by-day **schedule**, **logistics** text and **FAQ answers** — currently empty/TBA by design; the focused editor manages the announcement fields listed in section 7
 - The registration **option lists**: connection types, lodging choices and shirt sizes
-- The demo households in `src/lib/seed.ts` used on a fresh database
 - Branch **colours**, fonts, page layout and design tokens in `src/app/globals.css`
 - The bundled images in `public/images/`
 
@@ -358,4 +354,4 @@ Everything described in sections 3–9 is fully editable through Option A on the
 
 ---
 
-*Companion guide: Option B — editing `src/lib/family.ts`, `src/lib/seed.ts` and `public/images/` directly in the codebase.*
+*Companion guide: Option B — editing `src/lib/family.ts` and `public/images/` directly in the codebase.*

@@ -113,11 +113,11 @@ A new **Clan Maps** section on `/edit`:
 Clan Maps
   ○ This clan appears on the Clan Map
       Shown as      [ Seal | Founders' photo ]
-      Visible name  [ The Dela Cruz Clan      ]
+      Visible name  [ The Example Clan      ]
       Place         [ Malolos, Bulacan        ]
   ─────────────────────────────────────────────
   Pending link requests (2)
-      The Santos Clan  ·  shared member  ·  "Ana Dela Cruz"   [Accept] [Decline]
+      The Sample Clan  ·  shared member  ·  "Ana Example"   [Accept] [Decline]
 ```
 
 - Default is **off**. Publishing is opt-in, always.

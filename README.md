@@ -1,69 +1,30 @@
-# Family Tree, Directory & Reunion Site (Option A Click-to-Edit)
+# ClanRoots
 
-A multi-generational family tree, household directory, registration portal, and reunion announcement application built with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, and **PostgreSQL**.
+A multi-clan family tree, household directory, gallery and reunion site built with **Next.js 15 (App Router)**, **React 19**, **TypeScript**, **Tailwind CSS** and **PostgreSQL**.
 
-Every customisable piece of content on the site — family identity, founders, the expanded family tree, Generation II branches, and reunion updates — can be edited directly in the browser by clicking on it (**Option A**), with zero code edits or redeployments required.
+Each family ("clan") gets its own space with a tree, directory, gallery and reunion page. Clans can optionally publish themselves to a shared **Clan Map** that shows how clans are connected.
 
-See **[`OPTION-A-CUSTOMISATION-GUIDE.md`](./OPTION-A-CUSTOMISATION-GUIDE.md)** for the full organiser & branch elder guide.
+- Product guide for users: `/how-it-works` in the running app
+- Organiser / branch elder editing guide: [`OPTION-A-CUSTOMISATION-GUIDE.md`](./OPTION-A-CUSTOMISATION-GUIDE.md)
+- Clan Map design and privacy model: [`CLAN-MAP-PROPOSAL.md`](./CLAN-MAP-PROPOSAL.md)
+- Project state and next steps: [`HANDOFF.md`](./HANDOFF.md)
 
 ---
 
 ## Features
 
-- **No hidden settings tab — Click-to-Edit everywhere:**
-  - Click the family name, hero eyebrow, or motto → `/edit/family`
-  - Click the arched hero portrait or founder names → `/edit/founders`
-  - Click any person card on the expanded tree → `/edit/tree?person=<id>` (scrolls & highlights)
-  - Click any `m. 1961` or dashed `partner` pill → `/edit/tree?union=<id>` (scrolls & highlights)
-  - Click the pencil or head couple on any Generation II branch card → `/edit/branches/<slug>` (`daniel`, `miriam`, `caleb`, `grace`)
-  - Click any reunion badge, headline card, or coordinator name → `/edit/reunion`
-  - Shortcut index of all editors at `/edit`
-- **Flexible Family Tree Model:**
-  - Living (`b. 1936`), deceased (`1936–2021`), or unknown years (`add years`)
-  - Married couples (`m. 1961`), unmarried partners (`partner`), and single parents
-  - Selectable `rootUnionId` so any ancestor couple/parent can anchor the top of the tree
-- **Self-Service Household Directory & Registration:**
-  - Relatives register their household on `/register` with an optional square photo
-  - Relatives can update their own photo anytime on `/family` using **Add / update your photo** and their registered email
-- **Client-Side Image Resizing & Server Validation:**
-  - Avatars auto centre-cropped to `320×320` JPEG (~84% quality); banners scaled up to `1200px` wide
-  - Rejects SVGs, scripts, path traversal, and oversized payloads; falls back to branch-coloured initials if an external image fails to load
+- **Multi-clan spaces.** `/` is the product home. Each clan lives at `/c/<slug>/...` (a middleware rewrite serves it from the same routes). The active clan is held in a cookie.
+- **Family tree.** People, marriages, unmarried partners and single parents. Charts in a branches view, an expanded card tree with fold/unfold, and a fullscreen tree.
+- **Add Relative flow.** Smart relative modal with searchable people lists, a duplicate-name prompt before saving, and a guard that refuses a link which would make someone their own ancestor.
+- **Directory and registration.** Households register at `/register`; long dropdowns are searchable.
+- **Gallery.** Uploaded photos plus person avatars shown as read-only portrait cards.
+- **Click-to-edit.** Content is edited in the browser at `/edit/...`, no redeploy needed.
+- **Clan Map.** Opt-in publishing, cross-clan shared-member detection, and links that only appear once both clans confirm. See the proposal doc for what is and is not public.
+- **Access control.** Anyone with a clan link can browse; edits prompt for the clan passcode (signed, HTTP-only cookie).
 
 ---
 
-## Publishing via a Public GitHub Repository
-
-Because this repository is public, **never commit `.env` files or real `DATABASE_URL` credentials** (`.gitignore` already blocks `.env*` and local runtime data).
-
-### 1. Push to a Public GitHub Repo
-
-```bash
-git init
-git add .
-git commit -m "Initial commit: Option A family tree & directory site"
-git branch -M main
-git remote add origin https://github.com/<your-username>/<your-public-repo>.git
-git push -u origin main
-```
-
-GitHub Actions (`.github/workflows/ci.yml`) will automatically type-check and verify the production build on every push and pull request.
-
-### 2. Connect Hosting + PostgreSQL + Family Passcode (Vercel + Neon + Cloudflare DNS)
-
-1. Provision a free PostgreSQL database inside **Vercel Storage -> Neon Serverless Postgres** (or Supabase).
-2. Import your public GitHub repository into **Vercel**.
-3. In Vercel **Project Settings -> Environment Variables**, make sure these variables are set (never commit them to your public repo):
-   ```env
-   DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DATABASE?sslmode=require
-   FAMILY_PASSCODE=your-secret-family-passcode
-   PASSCODE_SIGNING_SECRET=any-long-random-string-for-cookie-signing
-   ```
-4. Deploy! Anyone with the link can browse the family tree, gallery, and reunion updates, while editing profiles, uploading/deleting gallery photos, or registering a household prompts once for `FAMILY_PASSCODE` (stored in a signed 30-day HTTP-only cookie).
-5. Connect your **Cloudflare** custom domain in Vercel **Settings -> Domains** using **DNS Only (grey cloud)** records so Vercel issues SSL automatically without redirect loops.
-
----
-
-## Running Locally
+## Running locally
 
 ```bash
 npm install
@@ -73,14 +34,41 @@ npm run dev
 Open `http://localhost:3000`.
 
 - **With PostgreSQL:** copy `.env.example` to `.env.local` and set `DATABASE_URL`.
-- **Zero-config local preview:** if `DATABASE_URL` is not set, `src/lib/db.ts` automatically persists changes to `data/local-db.json` (git-ignored) so every editor, registration, reset, and photo upload works out of the box.
+- **Zero-config:** without `DATABASE_URL`, `src/lib/db.ts` persists to `data/local-db.json` and Clan Map records to `data/clan-map.json` (both git-ignored runtime state).
+
+Other commands: `npm run build`, `npm run start`, `npm run lint`, and `npx tsc --noEmit` for a typecheck. CI (`.github/workflows/ci.yml`) typechecks and builds on every push and pull request.
+
+### Environment variables
+
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | PostgreSQL connection string. Unset means local JSON storage. |
+| `FAMILY_PASSCODE` | Shared passcode for the primary clan's edits. No default in production: if unset, editing is locked. |
+| `PASSCODE_SIGNING_SECRET` | Required in production. Signs the unlock cookie. Changing it signs everyone out. |
+| `RESTORE_POINT_ADMIN_EMAIL` | Optional. Extra operator email allowed to run restore-point actions (the clan owner's email always is). |
+
+Never commit `.env*` files or real credentials.
 
 ---
 
-## Key Codebase Paths (Option B Defaults)
+## Deploying (Vercel + Postgres)
 
-- `src/lib/family.ts` — Built-in sample family defaults, branch colour palettes, and registration option lists
-- `src/lib/seed.ts` — Initial demo households seeded on a fresh database
-- `src/lib/db.ts` — PostgreSQL (`site_config` + `relatives`) & partial-section merge logic
-- `public/images/` — Built-in sample demo photos (`sample_001.jpg` through `sample_006.jpg`), clearly badged as `sample_###` and wipeable via `/edit` (**Wipe Demo Data**)
-- `GET /api/health` — Database connectivity & active storage driver check
+1. Create a PostgreSQL database (Neon, Supabase or similar) and import the repository into Vercel.
+2. Set the three environment variables above in the Vercel project settings.
+3. Deploy. `GET /api/health` reports database connectivity and the active storage driver.
+4. For a custom domain behind Cloudflare, use DNS-only (grey cloud) records so Vercel can issue SSL.
+
+---
+
+## Codebase map
+
+- `src/app/` — routes and API handlers (`/api/tree/*`, `/api/clan-map/*`, `/api/clans`, `/api/relatives`, `/api/gallery`, `/api/restore-points`, `/api/export`, `/api/health`)
+- `src/lib/relative-types.ts` — directory household record type
+- `src/lib/db.ts` — storage (Postgres or local JSON), clan spaces, site config merge logic
+- `src/lib/family.ts` — types, tree helpers, branch palettes, registration option lists
+- `src/lib/clan-map.ts`, `clan-map-links.ts`, `clan-map-proposals.ts` — publishing, shared-member graph, link proposals
+- `src/lib/person-match.ts` — duplicate and cross-clan person matching
+- `src/lib/tree-guard.ts` — ancestry-loop detection
+- `src/components/` — UI (`FamilyTreeExplorer`, `SmartRelativeModal`, `SearchSelect`, `GalleryClient`, `SiteChrome`, `ClanMap*`)
+- `db/schema.sql` — database schema
+- `scripts/` — standalone checks that run against a live server (`clan-map-check.mjs`, `addressing-check.mjs`, `household-pairing-check.mjs`)

@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 /**
  * ── staying inside a clan ───────────────────────────────────────────────────
  *
- * Clans are addressed by path: `/c/dgaddis/tree` is the Dgaddis tree, `/tree`
+ * Clans are addressed by path: `/c/<slug>/tree` is the clan tree, `/tree`
  * is the demo's. Every link inside a clan page therefore has to carry the
  * prefix, or a click quietly drops the visitor back into the sample data —
  * which, for the family whose site this is, looks like their tree vanished.
@@ -13,7 +13,7 @@ import { usePathname } from "next/navigation";
  * This is the rule in one place. `useClanHref()` returns a prefixer:
  *
  *   const href = useClanHref();
- *   <Link href={href("/tree")}>      → /c/dgaddis/tree  (inside a clan)
+ *   <Link href={href("/tree")}>      → /c/<slug>/tree  (inside a clan)
  *                                    → /tree             (on the demo)
  *
  * The demo has no prefix on purpose: its address is the bare root, which is
@@ -22,7 +22,7 @@ import { usePathname } from "next/navigation";
  * server-side twin.
  *
  * THE BUG THIS EXISTS TO PREVENT: `usePathname()` in a page rendered for
- * /c/dgaddis returns "/" (the middleware rewrote it). Reading the prefix from
+ * /c/<slug> returns "/" (the middleware rewrote it). Reading the prefix from
  * the browser's location instead is the whole trick — the address bar is the
  * only place that still knows the clan is there.
  */

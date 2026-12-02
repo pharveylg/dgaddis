@@ -4,6 +4,7 @@ import {
   applyRestorePoint,
   createRestorePoint,
   deleteRestorePoint,
+  getClanSecurityRecord,
   listRestorePoints,
 } from "@/lib/db";
 import { normalizeClanSlug } from "@/lib/family";
@@ -16,7 +17,6 @@ import { clanSlugFromRequest } from "@/lib/demo-clan";
 
 export const dynamic = "force-dynamic";
 
-const REQUIRED_RESTORE_POINT_EMAIL = "pharveylg@gmail.com";
 
 function revalidateAllPages() {
   revalidatePath("/", "layout");
@@ -40,9 +40,18 @@ async function verifyAdminEmailAndPasscode(
   submittedPasscode: string
 ): Promise<NextResponse | null> {
   const normalizedEmail = submittedEmail.trim().toLowerCase();
+  // Authorised: the clan's owner email, or an operator address set in the
+  // environment. Nothing is hard-coded.
+  const record = await getClanSecurityRecord(activeSlug).catch(() => null);
+  const allowed = [
+    record?.ownerEmail || "",
+    process.env.RESTORE_POINT_ADMIN_EMAIL || "",
+  ]
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
   if (
     !normalizedEmail ||
-    !timingSafeMatch(normalizedEmail, REQUIRED_RESTORE_POINT_EMAIL)
+    !allowed.some((e) => timingSafeMatch(normalizedEmail, e))
   ) {
     return NextResponse.json(
       {

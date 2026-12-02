@@ -10,13 +10,13 @@ import {
 /**
  * ── how the site is addressed ───────────────────────────────────────────────
  *
- *   /                    the Dela Cruz demo (read-only sample data)
- *   /c/dgaddis           that clan's home
- *   /c/dgaddis/tree      that clan's tree
+ *   /                    the ClanRoots home space (read-only)
+ *   /c/<slug>           that clan's home
+ *   /c/<slug>/tree      that clan's tree
  *   /tree                the demo's tree — NEVER a remembered clan's
  *
  * The clan lives in the PATH, and the path is rewritten away before the page
- * runs: `/c/dgaddis/tree` becomes `/tree` plus an `x-clan-slug: dgaddis`
+ * runs: `/c/<slug>/tree` becomes `/tree` plus an `x-clan-slug: <slug>`
  * header. Pages therefore never learn that clans have URLs, and all 77
  * internal links keep working untouched.
  *

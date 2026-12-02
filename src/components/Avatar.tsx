@@ -4,7 +4,6 @@ import React, { useEffect, useState } from "react";
 import {
   BRANCH_PALETTES,
   getInitials,
-  getSampleImageLabel,
   PersonBranch,
 } from "@/lib/family";
 
@@ -75,7 +74,6 @@ export function Avatar({
   const palette = BRANCH_PALETTES[branch] || BRANCH_PALETTES.root;
   const initials = getInitials(name);
   const showImage = Boolean(photoUrl && photoUrl.trim() && !imgFailed);
-  const sampleTag = showImage ? getSampleImageLabel(photoUrl) : null;
 
   return (
     <div className="relative inline-flex shrink-0">
@@ -99,14 +97,6 @@ export function Avatar({
                 deceased ? "sepia-[.24] saturate-[.78] contrast-[1.03]" : ""
               }`}
             />
-            {sampleTag && (
-              <span
-                title={`Demo image (${sampleTag})`}
-                className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/75 py-[1px] text-center font-sans text-[7px] font-bold tracking-tight text-[#ffddae] leading-tight"
-              >
-                {sampleTag}
-              </span>
-            )}
           </>
         ) : (
           <span>{initials}</span>

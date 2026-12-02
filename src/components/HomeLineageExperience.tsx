@@ -14,7 +14,6 @@ import {
   getDisplayNickname,
   getInitials,
   getMonogram,
-  getSampleImageLabel,
   isPersonDeceased,
   SiteConfig,
   TreePerson,
@@ -746,11 +745,6 @@ export function HomeLineageExperience({
                         alt={`${progenitorNameA} & ${progenitorNameB}`}
                         className="w-full h-full object-cover"
                       />
-                      {getSampleImageLabel(family.heroPortrait) && (
-                        <span className="pointer-events-none absolute top-1 left-1 rounded bg-black/75 px-1.5 py-0.5 text-[8px] font-bold text-[#ffddae]">
-                          {getSampleImageLabel(family.heroPortrait)}
-                        </span>
-                      )}
                     </div>
                   ) : (
                     <div className="w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24 rounded-xl bg-primary-container text-bronze-burnished flex items-center justify-center font-headline-md shadow-sm ring-2 ring-white">
@@ -1004,7 +998,6 @@ export function HomeLineageExperience({
               Boolean(normalizedSearch) ||
               (openBranches[dyn.id] ?? idx === 0);
             const portraitSrc = headPerson.photoUrl || "";
-            const sampleBadge = getSampleImageLabel(portraitSrc);
             const hhCount = dyn.legacySlug
               ? branchHouseholdCounts[dyn.legacySlug] || 0
               : 0;
@@ -1044,11 +1037,6 @@ export function HomeLineageExperience({
                             }`}
                           />
                           <div className="absolute inset-0 bg-primary/10" />
-                          {sampleBadge && (
-                            <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/75 py-0.5 text-center text-[7px] font-bold text-[#ffddae]">
-                              {sampleBadge}
-                            </span>
-                          )}
                         </>
                       ) : (
                         <span>{getInitials(headPerson.fullName)}</span>
@@ -1699,11 +1687,11 @@ export function HomeLineageExperience({
           </div>
           <Link
             href={href("/edit")}
-            aria-label="Open All Option A Editors & Wipe Demo Data"
-            title="Open Option A Editor Index & Wipe Demo Data"
+            aria-label="Open all editors"
+            title="Open the editor index"
             className="flex-shrink-0 ml-2 px-3 py-1 rounded-full bg-surface-container text-primary font-label-sm text-label-sm uppercase hover:bg-surface-container-high active:scale-95 transition"
           >
-            All Editors / Wipe Demo
+            All Editors
           </Link>
         </div>
       </section>

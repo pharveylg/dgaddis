@@ -212,7 +212,7 @@ export function PhotoPicker({
             }}
             placeholder={
               mode === "banner"
-                ? "https://example.com/photo.jpg or /images/sample_001.jpg"
+                ? "https://example.com/photo.jpg"
                 : "https://example.com/portrait.jpg"
             }
             className="w-full rounded-lg border border-parchment-300 bg-white px-3 py-2 text-sm text-ink-900 placeholder:text-ink-400 focus:border-gold-500 focus:outline-none focus:ring-2 focus:ring-gold-200"

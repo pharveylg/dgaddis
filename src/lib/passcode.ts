@@ -26,7 +26,7 @@ export const PASSCODE_COOKIE_NAME = "clanroots_family_unlock";
 export const UNLOCK_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 // Convenience passcode for LOCAL DEVELOPMENT ONLY. Never honoured in production.
-const DEV_FAMILY_PASSCODE = "delacruz1928";
+const DEV_FAMILY_PASSCODE = "dev-passcode";
 
 /**
  * The passcode for the primary/"default" slot.

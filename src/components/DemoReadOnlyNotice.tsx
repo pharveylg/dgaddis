@@ -9,7 +9,7 @@ import { useClanHref } from "@/lib/use-clan-href";
  * ── the sample-data wall ────────────────────────────────────────────────────
  *
  * Shown wherever somebody tries to change the demo clan. It is not a lock
- * screen: there is no passcode that opens it, because the Dela Cruz family is
+ * screen: there is no passcode that opens it, because the home space is
  * an example, not a tenant. So instead of asking for credentials it asks a
  * question the visitor can actually answer — make your own, or open one you
  * already have.

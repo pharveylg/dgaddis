@@ -20,7 +20,7 @@ import {
   computeDynamicBranches,
   FamilyTreeConfig,
 } from "@/lib/family";
-import { RelativeRecord } from "@/lib/seed";
+import type { RelativeRecord } from "@/lib/relative-types";
 import { Avatar } from "./Avatar";
 import { PhotoPicker } from "./PhotoPicker";
 import { useClanHref } from "@/lib/use-clan-href";

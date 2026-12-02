@@ -378,7 +378,7 @@ export function EditReunionForm({ initial }: { initial: ReunionConfig }) {
             defaultPreviewUrl=""
             onChange={(val) => updateField("coverPhoto", val)}
             mode="banner"
-            helperText="Used behind the reunion hero and home page reunion strip. Click Remove to clear sample_006."
+            helperText="Used behind the reunion hero and home page reunion strip. Click Remove to clear it."
           />
         </div>
       </section>

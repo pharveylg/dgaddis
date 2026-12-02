@@ -34,7 +34,7 @@ import {
   TreePerson,
   TreeUnion,
 } from "./family";
-import { RelativeRecord, SEED_RELATIVES } from "./seed";
+import type { RelativeRecord } from "./relative-types";
 
 export const ACTIVE_CLAN_COOKIE = "clanroots_active_clan";
 
@@ -54,8 +54,8 @@ export interface ClanSpaceRecord {
 export { hashClanPasscode };
 
 /**
- * Link builder for server components: `/tree` becomes `/c/dgaddis/tree` when
- * the current request belongs to the Dgaddis clan, and stays `/tree` for the
+ * Link builder for server components: `/tree` becomes `/c/<slug>/tree` when
+ * the current request belongs to a clan, and stays `/tree` for the
  * demo. Sibling of SiteChrome's client-side `href()`, sharing one definition
  * of the URL shape (clanHref in demo-clan.ts).
  */
@@ -835,44 +835,6 @@ async function runPgSchemaInit(pool: Pool): Promise<void> {
       if (!(await isPgDuplicateCreateRace(err))) throw err;
     }
 
-    // Seed demo households only on a brand-new database where site_config has not been wiped
-    const cfgRes = await client.query(
-      "SELECT config FROM site_config WHERE id = 1 LIMIT 1"
-    );
-    const existingCfg = (cfgRes.rows[0]?.config as PartialSiteConfig) || null;
-    const countRes = await client.query(
-      "SELECT COUNT(*)::int AS cnt FROM relatives"
-    );
-    const count = countRes.rows[0]?.cnt ?? 0;
-    if (count === 0 && !existingCfg?.demoWiped) {
-      for (const rel of SEED_RELATIVES) {
-        await client.query(
-          `INSERT INTO relatives (
-            household_name, contact_name, email, phone, city, branch,
-            connection, attendance, party_size, lodging_preference,
-            dietary_notes, message, avatar_url, registered_at
-          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
-          ON CONFLICT (email) DO NOTHING`,
-          [
-            rel.householdName,
-            rel.contactName,
-            rel.email.toLowerCase(),
-            rel.phone,
-            rel.city,
-            rel.branch,
-            rel.connection,
-            rel.attendance,
-            rel.partySize,
-            rel.lodgingPreference,
-            rel.dietaryNotes,
-            rel.message,
-            rel.avatarUrl,
-            rel.registeredAt,
-          ]
-        );
-      }
-    }
-
     globalForDb.pgInitDone = true;
   } finally {
     await client
@@ -908,12 +870,8 @@ async function readLocalStore(): Promise<LocalStoreShape> {
   } catch {
     const initial: LocalStoreShape = {
       siteConfigOverride: null,
-      relatives: SEED_RELATIVES.map((r, idx) => ({
-        ...r,
-        email: r.email.toLowerCase(),
-        id: idx + 1,
-      })),
-      nextRelativeId: SEED_RELATIVES.length + 1,
+      relatives: [],
+      nextRelativeId: 1,
     };
     await writeLocalStore(initial);
     return initial;
@@ -1720,7 +1678,7 @@ export async function resetSiteConfig(
 
   await createRestorePoint({
     clanSlug: "default",
-    label: "Auto-checkpoint before Reset to Demo Defaults",
+    label: "Auto-checkpoint before Reset to Defaults",
     trigger: "auto-before-wipe",
   }).catch(() => undefined);
 
@@ -1728,51 +1686,11 @@ export async function resetSiteConfig(
   if (pool) {
     await ensurePgSchema(pool);
     await pool.query("DELETE FROM site_config WHERE id = 1");
-    // Re-seed demo relatives if directory was wiped
-    const countRes = await pool.query(
-      "SELECT COUNT(*)::int AS cnt FROM relatives"
-    );
-    if ((countRes.rows[0]?.cnt ?? 0) === 0) {
-      for (const rel of SEED_RELATIVES) {
-        await pool.query(
-          `INSERT INTO relatives (
-            household_name, contact_name, email, phone, city, branch,
-            connection, attendance, party_size, lodging_preference,
-            dietary_notes, message, avatar_url, registered_at
-          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
-          ON CONFLICT (email) DO NOTHING`,
-          [
-            rel.householdName,
-            rel.contactName,
-            rel.email.toLowerCase(),
-            rel.phone,
-            rel.city,
-            rel.branch,
-            rel.connection,
-            rel.attendance,
-            rel.partySize,
-            rel.lodgingPreference,
-            rel.dietaryNotes,
-            rel.message,
-            rel.avatarUrl,
-            rel.registeredAt,
-          ]
-        );
-      }
-    }
     return getSiteConfig("default");
   }
 
   const store = await readLocalStore();
   store.siteConfigOverride = null;
-  if (store.relatives.length === 0) {
-    store.relatives = SEED_RELATIVES.map((r, idx) => ({
-      ...r,
-      email: r.email.toLowerCase(),
-      id: idx + 1,
-    }));
-    store.nextRelativeId = SEED_RELATIVES.length + 1;
-  }
   await writeLocalStore(store);
   return getSiteConfig("default");
 }

@@ -32,7 +32,7 @@ import {
   SUFFIX_OPTIONS,
   TreePerson,
 } from "@/lib/family";
-import { RelativeRecord } from "@/lib/seed";
+import type { RelativeRecord } from "@/lib/relative-types";
 import { PhotoPicker } from "./PhotoPicker";
 import { Avatar } from "./Avatar";
 import { useClanHref } from "@/lib/use-clan-href";
