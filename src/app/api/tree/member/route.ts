@@ -9,6 +9,7 @@ import {
   TreeUnion,
 } from "@/lib/family";
 import { requireWritePasscode } from "@/lib/passcode";
+import { describeLoop, findAncestryLoop } from "@/lib/tree-guard";
 import { validateImageUrl, validateYearField } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
@@ -423,6 +424,22 @@ export async function POST(req: NextRequest) {
           ownUnion.childrenIds.push(cid);
         }
       }
+    }
+
+    // Refuse a link that would make someone their own ancestor. Only a loop this
+    // save CREATES is refused: a tree that already had one stays editable.
+    const loop = findAncestryLoop(unions);
+    if (loop && !findAncestryLoop(config.tree.unions)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: `That link would make someone their own ancestor (${describeLoop(
+            loop,
+            people
+          )}). Check which person is the parent and which is the child.`,
+        },
+        { status: 400 }
+      );
     }
 
     const propagatedTree = autoPropagateTreeBranches({

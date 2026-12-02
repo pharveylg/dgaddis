@@ -239,17 +239,28 @@ export async function getClanMapPayload(opts?: {
   // that counterpart arrives. Throttled inside refreshLinkProposals (the sweep
   // is owned by lib/clan-map-proposals to keep the privacy boundary in one
   // place), and it can only ever add PENDING rows — it cannot draw a line.
-  const { refreshLinkProposals } = await import("./clan-map-proposals");
-  await refreshLinkProposals().catch(() => {});
+  //
+  // The sweep compares every clan with every other, so it must not hold up the
+  // page: it runs after the response is sent (or in the background outside a
+  // request). The map shows the proposals from the previous sweep, which are
+  // only ever pending and never draw a line.
+  const sweep = async () => {
+    const { refreshLinkProposals } = await import("./clan-map-proposals");
+    await refreshLinkProposals().catch(() => {});
+  };
+  try {
+    const { after } = await import("next/server");
+    after(sweep);
+  } catch {
+    void sweep();
+  }
 
   const publishedSlugs = await listPublishedSlugs();
   if (!publishedSlugs.length) return { clans: [], links: [] };
 
-  const clans: ClanStub[] = [];
-  for (const slug of publishedSlugs) {
-    const stub = await stubFor(slug);
-    if (stub) clans.push(stub);
-  }
+  const clans = (await Promise.all(publishedSlugs.map((slug) => stubFor(slug)))).filter(
+    (s): s is ClanStub => s !== null
+  );
   const live = new Set(clans.map((c) => c.slug));
 
   const confirmed = (await listLinks()).filter(
@@ -625,9 +636,14 @@ export async function getPublishedClanMemberGraphs(
 
   // load every published clan's tree once
   const clanConfigs = new Map<string, Awaited<ReturnType<typeof getSiteConfig>>>();
-  for (const clan of payload.clans) {
-    const cfg = await getSiteConfig(clan.slug).catch(() => null);
-    if (cfg?.tree?.people?.length) clanConfigs.set(clan.slug, cfg);
+  const loaded = await Promise.all(
+    payload.clans.map(async (clan) => ({
+      slug: clan.slug,
+      cfg: await getSiteConfig(clan.slug).catch(() => null),
+    }))
+  );
+  for (const { slug, cfg } of loaded) {
+    if (cfg?.tree?.people?.length) clanConfigs.set(slug, cfg);
   }
 
   const pairOf = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
