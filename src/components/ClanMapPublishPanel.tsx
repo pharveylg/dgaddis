@@ -218,7 +218,7 @@ export function ClanMapPublishPanel(props: Props) {
             disabled={busy === "save"}
             className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-bold text-on-primary disabled:opacity-50"
           >
-            <span className="material-symbols-outlined text-[15px]">save</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[15px]">save</span>
             Save details
           </button>
           <span className="text-[11.5px]" style={{ color: INK_DIM }}>

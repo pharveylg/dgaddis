@@ -12,7 +12,7 @@ import {
   normalizeClanSlug,
 } from "@/lib/family";
 import { requestUnlockState } from "@/lib/passcode";
-import { clanSlugFromRequest } from "@/lib/demo-clan";
+import { clanSlugFromRequest } from "@/lib/clan-routing";
 
 export const dynamic = "force-dynamic";
 

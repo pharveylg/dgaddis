@@ -2,6 +2,40 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Fonts are served from /public/fonts, not from Google. A third-party font
+ * stylesheet blocks rendering and, when it is blocked or slow, turned every
+ * icon into overlapping words. Latin subset only (covers Latin-1 accents).
+ */
+@font-face {
+  font-family: "Playfair Display";
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url("/fonts/playfair-display.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Playfair Display";
+  font-style: italic;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url("/fonts/playfair-display-italic.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("/fonts/plus-jakarta-sans.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Material Symbols Outlined";
+  font-style: normal;
+  font-weight: 100 700;
+  font-display: block;
+  src: url("/fonts/material-symbols-outlined.woff2") format("woff2");
+}
+
 @layer base {
   html,
   body {
@@ -41,9 +75,26 @@
 }
 
 .material-symbols-outlined {
+  font-family: "Material Symbols Outlined";
+  font-weight: normal;
+  font-style: normal;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  word-wrap: normal;
+  font-feature-settings: "liga";
+  -webkit-font-feature-settings: "liga";
   font-variation-settings: "FILL" 0, "wght" 500, "GRAD" 0, "opsz" 24;
   user-select: none;
   line-height: 1;
+}
+
+/* Until the icon font has loaded (or if it never does), show nothing rather
+   than the icon's name. IconA11y adds .icons-ready once the font is usable. */
+html:not(.icons-ready) .material-symbols-outlined {
+  color: transparent !important;
+  overflow: hidden;
+  max-width: 1.5em;
 }
 
 .material-symbols-filled {

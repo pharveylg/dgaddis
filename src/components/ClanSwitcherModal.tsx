@@ -11,7 +11,7 @@ import {
 } from "@/lib/family";
 import { useFamilyPasscode } from "./PasscodeProvider";
 import { useClanHref } from "@/lib/use-clan-href";
-import { clanHref } from "@/lib/demo-clan";
+import { clanHref } from "@/lib/clan-routing";
 import { startRouteTransition } from "@/lib/ui-events";
 
 export type ClanModalTab = "switch" | "bridges" | "create" | "settings";
@@ -351,7 +351,7 @@ export function ClanSwitcherModal({
         saveRecentClan(data.clan.slug, data.clan.name || newSurname);
       }
       onClose();
-      // Go to the NEW clan's own address. "/" is the demo, which is read-only
+      // Go to the NEW clan's own address. "/" is the home space, which is read-only
       // sample data — the one place a brand-new clan's owner must not land.
       startRouteTransition({ label: "Setting up your clan…" });
       router.push(clanHref(data.clan?.slug || "default", "/"));
@@ -450,7 +450,7 @@ export function ClanSwitcherModal({
                 className="inline-flex items-center gap-1 rounded-full border border-outline-variant bg-surface-container-lowest px-3 py-1.5 text-xs font-bold text-primary hover:bg-secondary-fixed/50 transition"
                 title={`Copy direct shareable clan link (${sharePath})`}
               >
-                <span className="material-symbols-outlined text-[15px] text-secondary">
+                <span aria-hidden="true" className="material-symbols-outlined text-[15px] text-secondary">
                   {copiedLink ? "check" : "share"}
                 </span>
                 {copiedLink ? "Link Copied!" : `Share ${sharePath}`}
@@ -463,7 +463,7 @@ export function ClanSwitcherModal({
                 aria-label="Close Clan Modal"
                 className="rounded-full p-1.5 text-on-surface-variant hover:bg-surface-container hover:text-primary transition"
               >
-                <span className="material-symbols-outlined text-[20px]">
+                <span aria-hidden="true" className="material-symbols-outlined text-[20px]">
                   close
                 </span>
               </button>
@@ -481,7 +481,7 @@ export function ClanSwitcherModal({
                   : "text-on-surface-variant hover:text-primary"
               }`}
             >
-              <span className="material-symbols-outlined text-[16px]">
+              <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
                 swap_horiz
               </span>
               Switch Clan
@@ -495,7 +495,7 @@ export function ClanSwitcherModal({
                   : "text-on-surface-variant hover:text-primary"
               }`}
             >
-              <span className="material-symbols-outlined text-[16px]">
+              <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
                 diversity_2
               </span>
               Clan Bridges
@@ -520,7 +520,7 @@ export function ClanSwitcherModal({
                   : "text-on-surface-variant hover:text-primary"
               }`}
             >
-              <span className="material-symbols-outlined text-[16px]">
+              <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
                 add_circle
               </span>
               + Create Clan
@@ -534,7 +534,7 @@ export function ClanSwitcherModal({
                   : "text-on-surface-variant hover:text-primary"
               }`}
             >
-              <span className="material-symbols-outlined text-[16px]">
+              <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
                 key
               </span>
               Clan Passcode
@@ -567,6 +567,7 @@ export function ClanSwitcherModal({
                     type="text"
                     value={lookupInput}
                     onChange={(e) => setLookupInput(e.target.value)}
+                    aria-label="Owner email or clan code"
                     placeholder="Owner email (you@example.com) or clan slug (e.g. reyes)"
                     className="flex-1 rounded-xl border border-outline-variant bg-white px-3.5 py-2 text-sm text-on-surface focus:border-primary focus:outline-none"
                   />
@@ -580,7 +581,7 @@ export function ClanSwitcherModal({
                 </div>
 
                 {lookupError && (
-                  <p className="rounded-xl bg-error-container/70 px-3 py-2 text-xs font-semibold text-on-error-container">
+                  <p role="alert" className="rounded-xl bg-error-container/70 px-3 py-2 text-xs font-semibold text-on-error-container">
                     {lookupError}
                   </p>
                 )}
@@ -741,7 +742,7 @@ export function ClanSwitcherModal({
             <div className="space-y-4">
               <div className="rounded-2xl border border-secondary-container/70 bg-parchment-surface/70 p-4">
                 <div className="flex items-center gap-1.5">
-                  <span className="material-symbols-outlined text-[17px] text-secondary">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[17px] text-secondary">
                     diversity_2
                   </span>
                   <h3 className="text-sm font-bold text-primary">
@@ -760,7 +761,7 @@ export function ClanSwitcherModal({
                   onClick={() => onClose()}
                   className="mt-2 inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-[11px] font-bold text-on-primary hover:bg-primary-container transition"
                 >
-                  <span className="material-symbols-outlined text-[14px]">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[14px]">
                     diversity_2
                   </span>
                   Open Connected Clans
@@ -769,7 +770,7 @@ export function ClanSwitcherModal({
 
               {uniqueBridgeClans.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-branch-connector bg-parchment-canvas px-4 py-8 text-center">
-                  <span className="material-symbols-outlined text-[26px] text-bark-muted">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[26px] text-bark-muted">
                     diversity_2
                   </span>
                   <p className="mt-2 text-sm font-bold text-primary">
@@ -785,7 +786,7 @@ export function ClanSwitcherModal({
                     onClick={() => setTab("switch")}
                     className="mt-3 inline-flex items-center gap-1 rounded-full border border-outline-variant bg-white px-3 py-1.5 text-xs font-bold text-primary hover:border-primary transition"
                   >
-                    <span className="material-symbols-outlined text-[15px]">
+                    <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
                       search
                     </span>
                     Find or open another clan

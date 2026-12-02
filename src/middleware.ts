@@ -2,10 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { normalizeClanSlug } from "@/lib/family";
 import {
   CLAN_HEADER,
-  DEMO_CLAN_SLUG,
+  HOME_SPACE_SLUG,
   RESERVED_CLAN_SLUGS,
   parseClanPath,
-} from "@/lib/demo-clan";
+} from "@/lib/clan-routing";
 
 /**
  * ── how the site is addressed ───────────────────────────────────────────────
@@ -13,19 +13,19 @@ import {
  *   /                    the ClanRoots home space (read-only)
  *   /c/<slug>           that clan's home
  *   /c/<slug>/tree      that clan's tree
- *   /tree                the demo's tree — NEVER a remembered clan's
+ *   /tree                the home space's tree — NEVER a remembered clan's
  *
  * The clan lives in the PATH, and the path is rewritten away before the page
  * runs: `/c/<slug>/tree` becomes `/tree` plus an `x-clan-slug: <slug>`
  * header. Pages therefore never learn that clans have URLs, and all 77
  * internal links keep working untouched.
  *
- * The root is ALWAYS the demo. We do not read a "remembered clan" cookie here,
+ * The root is ALWAYS the home space. We do not read a "remembered clan" cookie here,
  * because that would mean the front door sometimes shows a private family to
  * whoever last used the browser — and the requirement is the opposite: land on
  * the sample, then choose.
  *
- * A slug that does not exist is treated as the demo on purpose. A mistyped
+ * A slug that does not exist is treated as the home space on purpose. A mistyped
  * link should look like a working sample site with "select a clan", not like a
  * broken product — and never like an empty one, which would suggest a family
  * deleted their tree.
@@ -37,7 +37,7 @@ export function middleware(req: NextRequest) {
   //    issued the request. A browser sends Referer on same-origin fetches, which
   //    is enough to know that a save made from /c/santos/edit belongs to santos.
   //
-  //    Without this, every API call would resolve to the demo and every real
+  //    Without this, every API call would resolve to the home space and every real
   //    clan would be read-only — the bug this branch exists to prevent, arrived
   //    at from the opposite direction.
   if (pathname.startsWith("/api/")) {
@@ -55,7 +55,7 @@ export function middleware(req: NextRequest) {
     }
 
     const explicit = req.headers.get(CLAN_HEADER) || "";
-    const slug = normalizeClanSlug(explicit || fromPage) || DEMO_CLAN_SLUG;
+    const slug = normalizeClanSlug(explicit || fromPage) || HOME_SPACE_SLUG;
 
     const headers = new Headers(req.headers);
     headers.set(CLAN_HEADER, slug);
@@ -67,26 +67,26 @@ export function middleware(req: NextRequest) {
   if (claimed) {
     const { slug, rest } = claimed;
 
-    // The demo has no prefix; its address is the bare root.
-    if (!slug || slug === DEMO_CLAN_SLUG || slug === "default") {
-      return passThrough(req, rest, DEMO_CLAN_SLUG);
+    // The home space has no prefix; its address is the bare root.
+    if (!slug || slug === HOME_SPACE_SLUG || slug === "default") {
+      return passThrough(req, rest, HOME_SPACE_SLUG);
     }
 
     // A reserved slug is the product's, not a family's.
     if ((RESERVED_CLAN_SLUGS as readonly string[]).includes(slug)) {
-      return passThrough(req, rest, DEMO_CLAN_SLUG);
+      return passThrough(req, rest, HOME_SPACE_SLUG);
     }
 
-    // An unknown clan is shown as the demo. We do NOT verify existence here:
+    // An unknown clan is shown as the home space. We do NOT verify existence here:
     // the middleware runs on the Edge before any database client exists, and a
     // round trip on every page load to decide a status code is the wrong trade.
-    // The page-level lookup renders the demo for a slug it cannot resolve, so
+    // The page-level lookup renders the home space for a slug it cannot resolve, so
     // the promise "you never see an empty site" holds either way.
     return passThrough(req, rest, slug);
   }
 
-  // 2. Every other path belongs to the demo. /tree is the demo's tree.
-  return passThrough(req, pathname, DEMO_CLAN_SLUG);
+  // 2. Every other path belongs to the home space. /tree is the home space's tree.
+  return passThrough(req, pathname, HOME_SPACE_SLUG);
 }
 
 /**
@@ -107,7 +107,7 @@ function passThrough(req: NextRequest, to: string, slug: string) {
   // The old sample family used to answer here. It is gone: a visitor who follows
   // an old /tree or /gallery link lands on the front door instead of on
   // somebody else's sample data.
-  if (slug === DEMO_CLAN_SLUG && isFamilyPage(to)) {
+  if (slug === HOME_SPACE_SLUG && isFamilyPage(to)) {
     const home = req.nextUrl.clone();
     home.pathname = "/";
     home.search = "";
@@ -118,7 +118,7 @@ function passThrough(req: NextRequest, to: string, slug: string) {
   url.pathname = to || "/";
 
   const headers = new Headers(req.headers);
-  headers.set(CLAN_HEADER, normalizeClanSlug(slug) || DEMO_CLAN_SLUG);
+  headers.set(CLAN_HEADER, normalizeClanSlug(slug) || HOME_SPACE_SLUG);
 
   const res = NextResponse.rewrite(url, { request: { headers } });
   if (req.cookies.has("clanroots_active_clan")) {

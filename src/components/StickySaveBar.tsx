@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useClanHref } from "@/lib/use-clan-href";
 import { ArrowLeft, CheckCircle2, RotateCcw, Save, AlertCircle } from "lucide-react";
 
 interface StickySaveBarProps {
@@ -18,6 +19,7 @@ export function StickySaveBar({
   onResetComplete,
 }: StickySaveBarProps) {
   const router = useRouter();
+  const href = useClanHref();
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -125,7 +127,7 @@ export function StickySaveBar({
           <button
             type="button"
             onClick={() => {
-              router.push(backHref);
+              router.push(href(backHref));
               router.refresh();
             }}
             className="inline-flex items-center gap-1.5 rounded-lg border border-parchment-300 bg-white px-3.5 py-2 text-xs font-semibold text-ink-800 hover:bg-parchment-100 transition"

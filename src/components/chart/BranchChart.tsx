@@ -9,7 +9,7 @@ import {
   type FamilyTreeConfig,
   type TreePerson,
 } from "@/lib/family";
-import { clanHref } from "@/lib/demo-clan";
+import { clanHref } from "@/lib/clan-routing";
 import {
   CARD_H,
   CARD_W,
@@ -332,7 +332,7 @@ export function BranchChart({
               onClick={() => onOpenProfile(focusId)}
               className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1 font-bold text-on-primary hover:bg-primary-container transition"
             >
-              <span className="material-symbols-outlined text-[14px]">person</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[14px]">person</span>
               Open profile
             </button>
             <button

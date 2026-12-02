@@ -147,7 +147,7 @@ export function ClanConnectionsClient({
   if (!data) {
     return (
       <div className="mx-auto w-full max-w-3xl px-4 py-16 text-center">
-        <span className="material-symbols-outlined text-[34px] text-secondary">lock</span>
+        <span aria-hidden="true" className="material-symbols-outlined text-[34px] text-secondary">lock</span>
         <h1 className="mt-3 text-xl font-bold text-primary">Connections are for the family</h1>
         <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-bark-muted">
           {passcodeRequired
@@ -160,7 +160,7 @@ export function ClanConnectionsClient({
             onClick={() => void openModal()}
             className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-bold text-on-primary hover:bg-primary-container transition"
           >
-            <span className="material-symbols-outlined text-[15px]">key</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[15px]">key</span>
             Enter family passcode
           </button>
           <Link
@@ -269,7 +269,7 @@ export function ClanConnectionsClient({
       {/* other clans — one card each, however many people connect them */}
       {connected.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-outline-variant bg-surface-container-low px-4 py-12 text-center">
-          <span className="material-symbols-outlined text-[28px] text-bark-muted">
+          <span aria-hidden="true" className="material-symbols-outlined text-[28px] text-bark-muted">
             diversity_2
           </span>
           <p className="mt-2 text-sm font-bold text-primary">No connected clans yet</p>

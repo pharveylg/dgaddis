@@ -5,6 +5,7 @@ import Link from "next/link";
 import { FounderProfile, FoundersConfig } from "@/lib/family";
 import { PhotoPicker } from "@/components/PhotoPicker";
 import { StickySaveBar } from "@/components/StickySaveBar";
+import { useClanHref } from "@/lib/use-clan-href";
 
 export function EditFoundersForm({
   initial,
@@ -13,6 +14,7 @@ export function EditFoundersForm({
   initial: FoundersConfig;
   marriageYear: number;
 }) {
+  const href = useClanHref();
   const [founders, setFounders] = useState<FoundersConfig>(initial);
 
   function updateRole<K extends keyof FounderProfile>(
@@ -49,13 +51,13 @@ export function EditFoundersForm({
           Generation I currently displays <strong>Married {marriageYear}</strong>{" "}
           (from Family Identity). To record a death year such as{" "}
           <code>1910–1978</code>, edit the founder&apos;s card on{" "}
-          <Link href="/edit/tree" className="font-semibold underline">
+          <Link href={href("/edit/tree")} className="font-semibold underline">
             /edit/tree
           </Link>
           .
         </span>
         <Link
-          href="/edit/family"
+          href={href("/edit/family")}
           className="font-semibold text-forest-700 hover:underline"
         >
           Change marriage year or joint portrait →

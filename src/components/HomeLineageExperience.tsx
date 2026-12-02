@@ -41,7 +41,7 @@ export function HomeLineageExperience({
   const href = useClanHref();
   const { family, founders, branches, reunion } = config;
 
-  // The demo is read-only. An affordance that can only 403 is worse than no
+  // The home space is read-only. An affordance that can only 403 is worse than no
   // affordance: it makes the site look broken instead of making the data look
   // like a sample. The API refuses these writes regardless — this is the
   // surface agreeing with the rule.
@@ -327,14 +327,14 @@ export function HomeLineageExperience({
                 onClick={completeWelcomeChoice}
                 className="h-8 w-8 rounded-full bg-surface-container flex items-center justify-center text-bark-muted hover:text-on-surface"
               >
-                <span className="material-symbols-outlined text-[18px]">
+                <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
                   close
                 </span>
               </button>
             </div>
 
             <div className="grid gap-2.5 pt-1">
-              {/* 1. Add / Update Member — absent on the read-only demo; the
+              {/* 1. Add / Update Member — absent on the read-only home space; the
                   remaining choices are all things a visitor may actually do. */}
               {!readOnly && (
               <button
@@ -348,7 +348,7 @@ export function HomeLineageExperience({
                 className="w-full flex items-center gap-3.5 rounded-2xl border-2 border-primary/20 bg-parchment-canvas hover:border-primary hover:bg-parchment-subtle p-4 text-left shadow-2xs transition group"
               >
                 <div className="h-11 w-11 rounded-xl bg-primary text-on-primary flex items-center justify-center shrink-0 shadow-xs">
-                  <span className="material-symbols-outlined text-[22px]">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[22px]">
                     person_add
                   </span>
                 </div>
@@ -360,7 +360,7 @@ export function HomeLineageExperience({
                     Add, edit or remove a member.
                   </p>
                 </div>
-                <span className="material-symbols-outlined text-[18px] text-secondary group-hover:translate-x-0.5 transition">
+                <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-secondary group-hover:translate-x-0.5 transition">
                   arrow_forward
                 </span>
               </button>
@@ -382,7 +382,7 @@ export function HomeLineageExperience({
                 className="w-full flex items-center gap-3.5 rounded-2xl border-2 border-secondary-container bg-white hover:border-primary hover:bg-parchment-subtle p-4 text-left shadow-2xs transition group"
               >
                 <div className="h-11 w-11 rounded-xl bg-secondary-fixed text-on-secondary-fixed-variant flex items-center justify-center shrink-0 shadow-xs">
-                  <span className="material-symbols-outlined text-[22px]">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[22px]">
                     view_agenda
                   </span>
                 </div>
@@ -394,7 +394,7 @@ export function HomeLineageExperience({
                     Jump to {liveTree.people.length} family members.
                   </p>
                 </div>
-                <span className="material-symbols-outlined text-[18px] text-secondary group-hover:translate-x-0.5 transition">
+                <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-secondary group-hover:translate-x-0.5 transition">
                   arrow_forward
                 </span>
               </button>
@@ -406,7 +406,7 @@ export function HomeLineageExperience({
                 className="w-full flex items-center gap-3.5 rounded-2xl border-2 border-secondary-container bg-white hover:border-primary hover:bg-parchment-subtle p-4 text-left shadow-2xs transition group"
               >
                 <div className="h-11 w-11 rounded-xl bg-primary-fixed text-on-primary-fixed flex items-center justify-center shrink-0 shadow-xs">
-                  <span className="material-symbols-outlined text-[22px]">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[22px]">
                     celebration
                   </span>
                 </div>
@@ -418,7 +418,7 @@ export function HomeLineageExperience({
                     RSVP your household ({householdCount} joined).
                   </p>
                 </div>
-                <span className="material-symbols-outlined text-[18px] text-secondary group-hover:translate-x-0.5 transition">
+                <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-secondary group-hover:translate-x-0.5 transition">
                   arrow_forward
                 </span>
               </Link>
@@ -430,7 +430,7 @@ export function HomeLineageExperience({
                 className="w-full flex items-center gap-3.5 rounded-2xl border-2 border-dashed border-secondary-container bg-white hover:border-primary hover:bg-parchment-subtle p-4 text-left shadow-2xs transition group"
               >
                 <div className="h-11 w-11 rounded-xl bg-surface-container-high text-primary flex items-center justify-center shrink-0 shadow-xs">
-                  <span className="material-symbols-outlined text-[22px]">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[22px]">
                     add_home_work
                   </span>
                 </div>
@@ -442,7 +442,7 @@ export function HomeLineageExperience({
                     Start a separate clan tree.
                   </p>
                 </div>
-                <span className="material-symbols-outlined text-[18px] text-secondary group-hover:translate-x-0.5 transition">
+                <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-secondary group-hover:translate-x-0.5 transition">
                   arrow_forward
                 </span>
               </Link>
@@ -485,7 +485,7 @@ export function HomeLineageExperience({
               }}
               className="flex items-center gap-3 rounded-2xl bg-primary text-on-primary px-4 py-3 text-left shadow-sm hover:bg-primary-container transition active:scale-[0.99]"
             >
-              <span className="material-symbols-outlined text-[22px] text-bronze-burnished shrink-0">
+              <span aria-hidden="true" className="material-symbols-outlined text-[22px] text-bronze-burnished shrink-0">
                 person_add
               </span>
               <div className="min-w-0">
@@ -510,7 +510,7 @@ export function HomeLineageExperience({
               }}
               className="flex items-center gap-3 rounded-2xl border border-secondary-container bg-white text-primary px-4 py-3 text-left shadow-xs hover:border-primary hover:bg-parchment-subtle transition active:scale-[0.99]"
             >
-              <span className="material-symbols-outlined text-[22px] text-secondary shrink-0">
+              <span aria-hidden="true" className="material-symbols-outlined text-[22px] text-secondary shrink-0">
                 view_agenda
               </span>
               <div className="min-w-0">
@@ -527,7 +527,7 @@ export function HomeLineageExperience({
               href={href("/register")}
               className="flex items-center gap-3 rounded-2xl border border-secondary-container bg-white text-primary px-4 py-3 text-left shadow-xs hover:border-primary hover:bg-parchment-subtle transition active:scale-[0.99]"
             >
-              <span className="material-symbols-outlined text-[22px] text-secondary shrink-0">
+              <span aria-hidden="true" className="material-symbols-outlined text-[22px] text-secondary shrink-0">
                 celebration
               </span>
               <div className="min-w-0">
@@ -547,7 +547,7 @@ export function HomeLineageExperience({
               onClick={onCreateClanClick}
               className="flex items-center gap-3 rounded-2xl border border-dashed border-secondary-container bg-white text-primary px-4 py-3 text-left shadow-xs hover:border-primary hover:bg-parchment-subtle transition active:scale-[0.99]"
             >
-              <span className="material-symbols-outlined text-[22px] text-secondary shrink-0">
+              <span aria-hidden="true" className="material-symbols-outlined text-[22px] text-secondary shrink-0">
                 add_home_work
               </span>
               <div className="min-w-0">
@@ -577,14 +577,14 @@ export function HomeLineageExperience({
                 title="Click to edit family identity & counts"
                 className="group inline-flex items-center gap-space-xs hover:underline decoration-bronze-burnished underline-offset-4"
               >
-                <span className="material-symbols-outlined material-symbols-filled text-[18px] text-secondary">
+                <span aria-hidden="true" className="material-symbols-outlined material-symbols-filled text-[18px] text-secondary">
                   park
                 </span>
                 <span className="font-label-sm text-label-sm uppercase tracking-wider text-secondary">
                   Centennial Lineage Record ·{" "}
                   {formatFamilyName(family.surname, { article: true })}
                 </span>
-                <span className="material-symbols-outlined text-[13px] text-secondary opacity-75 group-hover:opacity-100">
+                <span aria-hidden="true" className="material-symbols-outlined text-[13px] text-secondary opacity-75 group-hover:opacity-100">
                   edit
                 </span>
               </Link>
@@ -594,7 +594,7 @@ export function HomeLineageExperience({
                 href={href("/edit/family")}
                 className="inline-flex items-center gap-1 rounded-full bg-surface-container-low px-2.5 py-1 text-[11px] font-semibold text-primary hover:bg-surface-container transition"
               >
-                <span className="material-symbols-outlined text-[13px] text-secondary">
+                <span aria-hidden="true" className="material-symbols-outlined text-[13px] text-secondary">
                   photo_camera
                 </span>
                 Edit hero &amp; identity
@@ -652,7 +652,7 @@ export function HomeLineageExperience({
             {/* Interactive Search Bar */}
             <div className="relative">
               <div className="bg-surface-container-low rounded-xl shadow-sm flex items-center px-space-md py-2.5 border border-surface-variant/60 focus-within:border-primary transition-all focus-within:shadow-md focus-within:bg-surface-container-lowest">
-                <span className="material-symbols-outlined text-[20px] text-bark-muted mr-space-sm">
+                <span aria-hidden="true" className="material-symbols-outlined text-[20px] text-bark-muted mr-space-sm">
                   search
                 </span>
                 <input
@@ -669,7 +669,7 @@ export function HomeLineageExperience({
                     onClick={() => setSearchTerm("")}
                     className="text-outline-variant hover:text-on-surface p-1"
                   >
-                    <span className="material-symbols-outlined text-[18px]">
+                    <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
                       cancel
                     </span>
                   </button>
@@ -828,7 +828,7 @@ export function HomeLineageExperience({
             <div className="mt-4 pt-3 border-t border-branch-connector/50 flex flex-wrap items-center justify-between gap-2 relative z-10 text-[11px] font-medium text-on-surface-variant">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="inline-flex items-center gap-1 bg-surface-container-lowest/90 px-2.5 py-1 rounded-md shadow-xs">
-                  <span className="material-symbols-outlined text-[13px] text-secondary">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[13px] text-secondary">
                     family_restroom
                   </span>
                   {dynamicBranches.length}{" "}
@@ -837,7 +837,7 @@ export function HomeLineageExperience({
                     : "1st Gen Branches"}
                 </span>
                 <span className="inline-flex items-center gap-1 bg-surface-container-lowest/90 px-2.5 py-1 rounded-md shadow-xs">
-                  <span className="material-symbols-outlined text-[13px] text-primary">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[13px] text-primary">
                     auto_stories
                   </span>
                   {liveTree.people.length} Kin · {householdCount} Households
@@ -861,7 +861,7 @@ export function HomeLineageExperience({
                 title="Open Progenitors / Founders Editor"
                 className="inline-flex items-center gap-1 bg-surface-container-lowest px-2.5 py-1 rounded-md shadow-xs text-primary font-semibold hover:bg-secondary-fixed/50 transition"
               >
-                <span className="material-symbols-outlined text-[13px] text-secondary">
+                <span aria-hidden="true" className="material-symbols-outlined text-[13px] text-secondary">
                   edit
                 </span>
                 Edit Progenitors
@@ -894,7 +894,7 @@ export function HomeLineageExperience({
             }}
             className="inline-flex items-center gap-1 rounded-full bg-primary px-3.5 py-1.5 font-label-md text-label-md text-on-primary shadow-xs hover:bg-primary-container transition"
           >
-            <span className="material-symbols-outlined text-[15px] text-bronze-burnished">
+            <span aria-hidden="true" className="material-symbols-outlined text-[15px] text-bronze-burnished">
               person_add
             </span>
             + Add 1st Gen Child / Relative
@@ -907,7 +907,7 @@ export function HomeLineageExperience({
               onClick={toggleAllBranches}
               className="inline-flex items-center gap-1 rounded-full bg-surface-container-low hover:bg-surface-container px-3 py-1.5 font-label-md text-label-md text-primary transition"
             >
-              <span className="material-symbols-outlined text-[16px] text-secondary">
+              <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-secondary">
                 {allExpanded ? "unfold_less" : "unfold_more"}
               </span>
               {allExpanded ? "Collapse all" : "Expand all"}
@@ -923,7 +923,7 @@ export function HomeLineageExperience({
           className="mb-space-xl rounded-2xl border-2 border-dashed border-branch-connector bg-parchment-canvas p-6 sm:p-8 text-center space-y-3"
         >
           <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-secondary-fixed/70 text-secondary">
-            <span className="material-symbols-outlined text-[24px]">
+            <span aria-hidden="true" className="material-symbols-outlined text-[24px]">
               account_tree
             </span>
           </span>
@@ -947,7 +947,7 @@ export function HomeLineageExperience({
               }}
               className="inline-flex items-center gap-1.5 rounded-full bg-primary px-5 py-2.5 text-xs font-bold text-on-primary shadow-sm hover:bg-primary-container transition"
             >
-              <span className="material-symbols-outlined text-[17px] text-bronze-burnished">
+              <span aria-hidden="true" className="material-symbols-outlined text-[17px] text-bronze-burnished">
                 person_add
               </span>
               + Add First 1st Gen Child
@@ -1083,7 +1083,7 @@ export function HomeLineageExperience({
                               •
                             </span>
                             <span className="inline-flex items-center gap-0.5 text-secondary text-[11px] font-semibold bg-secondary-fixed/40 px-1.5 py-0.2 rounded">
-                              <span className="material-symbols-outlined text-[13px]">
+                              <span aria-hidden="true" className="material-symbols-outlined text-[13px]">
                                 history_edu
                               </span>
                               Needs Review
@@ -1095,7 +1095,7 @@ export function HomeLineageExperience({
                               •
                             </span>
                             <span className="inline-flex items-center gap-0.5 text-primary text-[11px] font-semibold">
-                              <span className="material-symbols-outlined text-[14px]">
+                              <span aria-hidden="true" className="material-symbols-outlined text-[14px]">
                                 check_circle
                               </span>
                               {dyn.homeCity}
@@ -1114,7 +1114,7 @@ export function HomeLineageExperience({
                       title={`Open ${headPerson.fullName}'s profile & edit`}
                       className="inline-flex items-center gap-1 rounded-full bg-parchment-canvas border border-branch-connector/70 px-2.5 py-1 text-[11px] font-semibold text-primary hover:bg-secondary-fixed/50 transition"
                     >
-                      <span className="material-symbols-outlined text-[14px] text-secondary">
+                      <span aria-hidden="true" className="material-symbols-outlined text-[14px] text-secondary">
                         person
                       </span>
                       <span className="hidden sm:inline">Profile</span>
@@ -1130,7 +1130,7 @@ export function HomeLineageExperience({
                         isExpanded ? "rotate-180" : ""
                       }`}
                     >
-                      <span className="material-symbols-outlined text-[20px]">
+                      <span aria-hidden="true" className="material-symbols-outlined text-[20px]">
                         expand_more
                       </span>
                     </button>
@@ -1142,7 +1142,7 @@ export function HomeLineageExperience({
                   <div className="px-space-md pb-space-md flex flex-col gap-space-md border-t border-surface-container">
                     {missingYearMembers.length > 0 && (
                       <div className="mt-space-sm bg-secondary-fixed/35 rounded-lg p-3 flex items-start gap-space-sm border border-secondary-container">
-                        <span className="material-symbols-outlined text-[20px] text-secondary flex-shrink-0 mt-0.5">
+                        <span aria-hidden="true" className="material-symbols-outlined text-[20px] text-secondary flex-shrink-0 mt-0.5">
                           info
                         </span>
                         <div className="flex flex-col">
@@ -1309,7 +1309,7 @@ export function HomeLineageExperience({
                                 {(childSpouse || thirdGenCount > 0) && (
                                   <div className="mt-2.5 bg-surface-container-lowest/75 rounded p-2 flex items-center justify-between gap-2 text-xs">
                                     <div className="flex items-center gap-1.5 text-on-surface-variant min-w-0">
-                                      <span className="material-symbols-outlined text-[14px] text-bark-muted">
+                                      <span aria-hidden="true" className="material-symbols-outlined text-[14px] text-bark-muted">
                                         favorite
                                       </span>
                                       {childSpouse ? (
@@ -1349,7 +1349,7 @@ export function HomeLineageExperience({
                                         className="text-secondary font-semibold hover:underline flex items-center gap-0.5 text-[11px] shrink-0"
                                       >
                                         View {thirdGenCount} 3rd Gen
-                                        <span className="material-symbols-outlined text-[12px]">
+                                        <span aria-hidden="true" className="material-symbols-outlined text-[12px]">
                                           arrow_downward
                                         </span>
                                       </button>
@@ -1375,7 +1375,7 @@ export function HomeLineageExperience({
                         }}
                         className="flex-1 py-2 rounded-lg border border-outline-variant bg-surface-container-lowest hover:bg-surface-container text-primary font-label-md text-label-md flex items-center justify-center gap-1 transition"
                       >
-                        <span className="material-symbols-outlined text-[16px] text-secondary">
+                        <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-secondary">
                           person_add
                         </span>
                         + Add Child to {dyn.displayName}
@@ -1386,7 +1386,7 @@ export function HomeLineageExperience({
                         onClick={() => jumpToCanvasForBranch(dyn.legacySlug)}
                         className="flex-1 py-2 rounded-lg bg-surface-container-high hover:bg-surface-container-highest text-primary font-label-md text-label-md flex items-center justify-center gap-1.5 transition-all"
                       >
-                        <span className="material-symbols-outlined text-[17px]">
+                        <span aria-hidden="true" className="material-symbols-outlined text-[17px]">
                           nature_people
                         </span>
                         View on Tree
@@ -1428,7 +1428,7 @@ export function HomeLineageExperience({
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-start gap-2.5">
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary mt-0.5">
-                  <span className="material-symbols-outlined text-[16px]">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
                     check
                   </span>
                 </span>
@@ -1451,7 +1451,7 @@ export function HomeLineageExperience({
                 onClick={() => setActiveGuideStep(null)}
                 className="text-bark-muted hover:text-on-surface"
               >
-                <span className="material-symbols-outlined text-[18px]">
+                <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
                   close
                 </span>
               </button>
@@ -1464,7 +1464,7 @@ export function HomeLineageExperience({
                   onClick={() => setSelectedPersonId(lastSavedMember.id)}
                   className="inline-flex items-center gap-1.5 rounded-full bg-white border border-primary/30 px-3.5 py-1.5 text-xs font-bold text-primary shadow-2xs hover:bg-parchment-subtle transition"
                 >
-                  <span className="material-symbols-outlined text-[15px] text-secondary">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[15px] text-secondary">
                     badge
                   </span>
                   Open {lastSavedMember.firstName || "Member"}’s Profile / Add
@@ -1480,7 +1480,7 @@ export function HomeLineageExperience({
                 }}
                 className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-xs font-bold text-on-primary shadow-2xs hover:bg-primary-container transition"
               >
-                <span className="material-symbols-outlined text-[15px]">
+                <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
                   person_add
                 </span>
                 + Add Another Relative
@@ -1489,7 +1489,7 @@ export function HomeLineageExperience({
                 href={href("/register")}
                 className="inline-flex items-center gap-1.5 rounded-full bg-secondary text-on-secondary px-3.5 py-1.5 text-xs font-bold shadow-2xs hover:opacity-95 transition"
               >
-                <span className="material-symbols-outlined text-[15px]">
+                <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
                   celebration
                 </span>
                 Next: Register Household to Reunion →
@@ -1504,7 +1504,7 @@ export function HomeLineageExperience({
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-start gap-2.5">
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-secondary text-on-secondary mt-0.5">
-                  <span className="material-symbols-outlined text-[16px]">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
                     lightbulb
                   </span>
                 </span>
@@ -1532,7 +1532,7 @@ export function HomeLineageExperience({
                 onClick={() => setActiveGuideStep(null)}
                 className="text-bark-muted hover:text-on-surface"
               >
-                <span className="material-symbols-outlined text-[18px]">
+                <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
                   close
                 </span>
               </button>
@@ -1549,7 +1549,7 @@ export function HomeLineageExperience({
                 }}
                 className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-xs font-bold text-on-primary shadow-2xs hover:bg-primary-container transition"
               >
-                <span className="material-symbols-outlined text-[15px]">
+                <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
                   person_add
                 </span>
                 Don’t see yourself yet? + Add / Update Member
@@ -1559,7 +1559,7 @@ export function HomeLineageExperience({
                 href={href("/register")}
                 className="inline-flex items-center gap-1.5 rounded-full bg-white border border-secondary-container px-3.5 py-1.5 text-xs font-bold text-primary shadow-2xs hover:bg-parchment-subtle transition"
               >
-                <span className="material-symbols-outlined text-[15px] text-secondary">
+                <span aria-hidden="true" className="material-symbols-outlined text-[15px] text-secondary">
                   celebration
                 </span>
                 Next: Register to Reunion →
@@ -1614,13 +1614,13 @@ export function HomeLineageExperience({
                 href={href("/edit/reunion")}
                 className="inline-flex items-center gap-1.5 rounded-full bg-secondary-fixed text-on-secondary-fixed-variant px-3 py-1 text-[11px] font-bold uppercase tracking-wider"
               >
-                <span className="material-symbols-outlined text-[14px]">
+                <span aria-hidden="true" className="material-symbols-outlined text-[14px]">
                   event
                 </span>
                 {reunion.status === "confirmed"
                   ? "Reunion Confirmed"
                   : `Reunion · ${reunion.editionLabel} (TBA)`}
-                <span className="material-symbols-outlined text-[13px]">
+                <span aria-hidden="true" className="material-symbols-outlined text-[13px]">
                   edit
                 </span>
               </Link>
@@ -1630,7 +1630,7 @@ export function HomeLineageExperience({
                 className="inline-flex items-center gap-1 text-label-md font-label-md text-secondary-fixed hover:underline"
               >
                 View full reunion plans
-                <span className="material-symbols-outlined text-[16px]">
+                <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
                   chevron_right
                 </span>
               </Link>
@@ -1676,7 +1676,7 @@ export function HomeLineageExperience({
         <div className="bg-surface-container-low rounded-xl p-3.5 flex items-center justify-between shadow-xs border border-surface-variant/70">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center text-primary flex-shrink-0">
-              <span className="material-symbols-outlined text-[17px]">
+              <span aria-hidden="true" className="material-symbols-outlined text-[17px]">
                 verified
               </span>
             </div>
@@ -1708,7 +1708,7 @@ export function HomeLineageExperience({
             }}
             className="flex-1 h-12 rounded-full bg-primary text-on-primary font-label-lg text-label-lg flex items-center justify-center gap-2 shadow-md hover:bg-primary-container active:scale-[0.98] transition-all"
           >
-            <span className="material-symbols-outlined text-[20px]">
+            <span aria-hidden="true" className="material-symbols-outlined text-[20px]">
               person_add
             </span>
             <span>+ Add Relative</span>
@@ -1717,7 +1717,7 @@ export function HomeLineageExperience({
             href={href("/register")}
             className="h-12 px-space-md rounded-full bg-surface-container-lowest border border-outline-variant text-primary shadow-md font-label-lg text-label-lg flex items-center justify-center gap-1.5 hover:bg-surface-container-low active:scale-[0.98] transition-all"
           >
-            <span className="material-symbols-outlined text-[20px] text-secondary">
+            <span aria-hidden="true" className="material-symbols-outlined text-[20px] text-secondary">
               how_to_reg
             </span>
             <span className="hidden sm:inline">Register</span>
@@ -1732,7 +1732,7 @@ export function HomeLineageExperience({
             title="Jump to the Chart"
             className="h-12 px-3.5 rounded-full bg-secondary-fixed border border-secondary-container text-on-secondary-fixed-variant shadow-md font-label-md text-xs font-bold flex items-center justify-center gap-1 hover:bg-secondary-container active:scale-[0.98] transition-all"
           >
-            <span className="material-symbols-outlined text-[18px]">
+            <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
               view_agenda
             </span>
             <span>Chart</span>

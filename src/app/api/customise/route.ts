@@ -2,15 +2,15 @@ import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import {
   clanSlugFromRequest,
-  demoReadOnlyResponse,
-  isDemoRequest,
-} from "@/lib/demo-clan";
+  homeSpaceReadOnlyResponse,
+  isHomeSpaceRequest,
+} from "@/lib/clan-routing";
 import {
   getSiteConfig,
   PartialSiteConfig,
   resetSiteConfig,
   updateSiteConfigSection,
-  wipeAllDemoData,
+  wipeAllClanData,
 } from "@/lib/db";
 import { isBranchSlug, normalizeClanSlug } from "@/lib/family";
 import {
@@ -272,10 +272,10 @@ export async function DELETE(req: NextRequest) {
 
   // This endpoint verifies the passcode itself instead of calling
   // requireWritePasscode (wiping demands a live re-entry even when the session
-  // is already unlocked), so it does NOT inherit that function's demo guard.
+  // is already unlocked), so it does NOT inherit that function's home-space guard.
   // Without this line the sample data would be the one thing a visitor could
   // still destroy — the exact opposite of read-only.
-  if (isDemoRequest(req)) return demoReadOnlyResponse();
+  if (isHomeSpaceRequest(req)) return homeSpaceReadOnlyResponse();
 
   try {
     // Destructive Wipe/Reset ALWAYS requires explicit live passcode confirmation (even if session cookie is already unlocked)
@@ -323,12 +323,12 @@ export async function DELETE(req: NextRequest) {
 
     const config =
       mode === "wipe"
-        ? await wipeAllDemoData(activeSlug)
+        ? await wipeAllClanData(activeSlug)
         : await resetSiteConfig(activeSlug);
     revalidateAllPages();
     return NextResponse.json({
       ok: true,
-      mode: mode === "wipe" ? "wipe" : "restore_demo",
+      mode: mode === "wipe" ? "wipe" : "reset",
       config,
     });
   } catch (err: unknown) {

@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
  * ── staying inside a clan ───────────────────────────────────────────────────
  *
  * Clans are addressed by path: `/c/<slug>/tree` is the clan tree, `/tree`
- * is the demo's. Every link inside a clan page therefore has to carry the
+ * is the home space's. Every link inside a clan page therefore has to carry the
  * prefix, or a click quietly drops the visitor back into the sample data —
  * which, for the family whose site this is, looks like their tree vanished.
  *
@@ -14,11 +14,11 @@ import { usePathname } from "next/navigation";
  *
  *   const href = useClanHref();
  *   <Link href={href("/tree")}>      → /c/<slug>/tree  (inside a clan)
- *                                    → /tree             (on the demo)
+ *                                    → /tree             (on the home space)
  *
- * The demo has no prefix on purpose: its address is the bare root, which is
+ * The home space has no prefix on purpose: its address is the bare root, which is
  * what a first-time visitor should see. One definition, used by every
- * component that renders a link — see clanHref() in lib/demo-clan for the
+ * component that renders a link — see clanHref() in lib/clan-routing for the
  * server-side twin.
  *
  * THE BUG THIS EXISTS TO PREVENT: `usePathname()` in a page rendered for
@@ -52,7 +52,7 @@ export function useClanHref(): (path: string) => string {
 }
 
 /**
- * The clan's public slug, or null on the demo. For links that need it as a
+ * The clan's public slug, or null on the home space. For links that need it as a
  * value rather than a prefix — a share link, a "send this to your cousin" box.
  */
 export function useClanSlug(): string | null {

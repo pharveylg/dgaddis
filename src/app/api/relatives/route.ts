@@ -8,7 +8,7 @@ import {
 } from "@/lib/db";
 import { isBranchSlug } from "@/lib/family";
 import { requireReadPasscode, requireWritePasscode } from "@/lib/passcode";
-import { clanSlugFromRequest } from "@/lib/demo-clan";
+import { clanSlugFromRequest } from "@/lib/clan-routing";
 import { validateImageUrl } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";

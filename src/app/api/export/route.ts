@@ -9,7 +9,7 @@ import {
   sortPeopleChronologically,
   TreePerson,
 } from "@/lib/family";
-import { clanSlugFromRequest } from "@/lib/demo-clan";
+import { clanSlugFromRequest } from "@/lib/clan-routing";
 import { requireReadPasscode } from "@/lib/passcode";
 
 export const dynamic = "force-dynamic";

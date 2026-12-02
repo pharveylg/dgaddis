@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { ClanSwitcherModal } from "./ClanSwitcherModal";
+import { requestCreateClan } from "@/lib/ui-events";
 
 export function RootLandingClient() {
   const [switcherOpen, setSwitcherOpen] = useState(false);
@@ -11,7 +12,7 @@ export function RootLandingClient() {
     <main className="mx-auto flex min-h-[calc(100vh-140px)] w-full max-w-4xl flex-col justify-center px-4 py-12">
       <div className="space-y-4 text-center">
         <span className="inline-flex items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-lowest px-3.5 py-1 text-xs font-semibold text-primary">
-          <span className="material-symbols-outlined text-[15px]">eco</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-[15px]">eco</span>
           ClanRoots
         </span>
         <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-primary">
@@ -31,7 +32,7 @@ export function RootLandingClient() {
         >
           <div>
             <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-on-primary">
-              <span className="material-symbols-outlined text-[22px]">swap_horiz</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[22px]">swap_horiz</span>
             </span>
             <h2 className="mt-4 text-lg font-bold text-primary">
               1. View my clan
@@ -52,7 +53,7 @@ export function RootLandingClient() {
         >
           <div>
             <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <span className="material-symbols-outlined text-[22px]">public</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[22px]">public</span>
             </span>
             <h2 className="mt-4 text-lg font-bold text-primary">
               2. Explore the public Clan Map
@@ -73,7 +74,7 @@ export function RootLandingClient() {
         >
           <div>
             <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <span className="material-symbols-outlined text-[22px]">help</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[22px]">help</span>
             </span>
             <h2 className="mt-4 text-lg font-bold text-primary">
               3. How ClanRoots works
@@ -88,13 +89,14 @@ export function RootLandingClient() {
           </span>
         </Link>
 
-        <Link
-          href="/register"
+        <button
+          type="button"
+          onClick={() => requestCreateClan()}
           className="group flex flex-col justify-between rounded-2xl border border-outline-variant bg-surface-container-lowest p-6 text-left shadow-xs transition hover:border-primary hover:shadow-md"
         >
           <div>
             <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <span className="material-symbols-outlined text-[22px]">add_circle</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[22px]">add_circle</span>
             </span>
             <h2 className="mt-4 text-lg font-bold text-primary">
               4. Start a new clan
@@ -107,7 +109,7 @@ export function RootLandingClient() {
           <span className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-primary group-hover:underline">
             Create clan →
           </span>
-        </Link>
+        </button>
       </div>
 
       <ClanSwitcherModal

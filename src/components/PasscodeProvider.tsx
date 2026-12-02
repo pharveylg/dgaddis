@@ -239,7 +239,7 @@ export function PasscodeProvider({ children }: { children: React.ReactNode }) {
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary text-bronze-burnished shadow-xs">
-                  <span className="material-symbols-outlined text-[21px]">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[21px]">
                     lock
                   </span>
                 </div>
@@ -258,7 +258,7 @@ export function PasscodeProvider({ children }: { children: React.ReactNode }) {
                 onClick={handleCancelModal}
                 className="h-8 w-8 rounded-full bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-on-surface"
               >
-                <span className="material-symbols-outlined text-[18px]">
+                <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
                   close
                 </span>
               </button>
@@ -273,7 +273,7 @@ export function PasscodeProvider({ children }: { children: React.ReactNode }) {
 
             {errorText && (
               <div className="flex items-center gap-2 rounded-xl border border-error/30 bg-error-container px-3 py-2 text-xs font-semibold text-on-error-container">
-                <span className="material-symbols-outlined text-[16px]">
+                <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
                   error
                 </span>
                 <span>{errorText}</span>
@@ -308,7 +308,7 @@ export function PasscodeProvider({ children }: { children: React.ReactNode }) {
                   disabled={submitting}
                   className="inline-flex items-center gap-1.5 rounded-full bg-primary px-5 py-2 text-xs font-bold text-on-primary shadow-sm hover:bg-primary-container disabled:opacity-60"
                 >
-                  <span className="material-symbols-outlined text-[16px] text-bronze-burnished">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-bronze-burnished">
                     lock_open
                   </span>
                   {submitting ? "Unlocking…" : "Unlock Family Edits"}

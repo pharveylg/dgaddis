@@ -107,7 +107,7 @@ function PersonNodeCard({
         </p>
       </div>
       <span className="pointer-events-none absolute right-1.5 top-1.5 rounded-full bg-parchment-surface p-0.5 opacity-0 group-hover:opacity-100 transition">
-        <span className="material-symbols-outlined text-[13px] text-secondary">
+        <span aria-hidden="true" className="material-symbols-outlined text-[13px] text-secondary">
           {onPersonClick ? "Badge" : "edit"}
         </span>
       </span>
@@ -641,7 +641,7 @@ export function FamilyTreeExplorer({
       <div className="flex flex-col gap-3 border-b border-branch-connector/60 pb-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <div className="flex items-center gap-1.5">
-            <span className="material-symbols-outlined text-[16px] text-secondary">
+            <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-secondary">
               account_tree
             </span>
             <span className="font-label-sm text-label-sm uppercase tracking-wider text-secondary">
@@ -660,7 +660,7 @@ export function FamilyTreeExplorer({
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
-            <span className="material-symbols-outlined pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[16px] text-bark-muted">
+            <span aria-hidden="true" className="material-symbols-outlined pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[16px] text-bark-muted">
               search
             </span>
             <input
@@ -683,7 +683,7 @@ export function FamilyTreeExplorer({
             href={href("/edit/tree")}
             className="inline-flex items-center gap-1 rounded-full bg-primary px-3.5 py-1.5 font-label-md text-label-md text-on-primary shadow-xs hover:bg-primary-container transition"
           >
-            <span className="material-symbols-outlined text-[15px]">add</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[15px]">add</span>
             Add a person
           </Link>
         </div>

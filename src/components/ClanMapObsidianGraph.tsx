@@ -334,7 +334,7 @@ export function ClanMapObsidianGraph({ graph, homeSlug }: Props) {
           onClick={() => setIsFullscreen((v) => !v)}
           className="inline-flex items-center gap-1.5 rounded-full border border-[#2d3a31] bg-[#17201a]/90 px-3 py-1.5 text-xs font-semibold text-[#d6e2d9] hover:bg-[#1f2b23] transition"
         >
-          <span className="material-symbols-outlined text-[15px]">
+          <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
             {isFullscreen ? "close_fullscreen" : "open_in_full"}
           </span>
           {isFullscreen ? "Exit Fullscreen" : "Expand"}

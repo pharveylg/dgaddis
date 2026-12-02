@@ -174,7 +174,7 @@ export function FullscreenTreeClient({
       }
     }
     // Navigation is the Exit <Link>'s job. This used to also router.push("/tree"),
-    // which has no clan prefix and raced the Link, sending clan members to the demo.
+    // which has no clan prefix and raced the Link, sending clan members to the home space.
   }, []);
 
   // Measure the constrained <main> so the tree can be scaled to fit both axes.
@@ -235,7 +235,7 @@ export function FullscreenTreeClient({
               onClick={() => void enterFullscreen()}
               className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-white/10 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-white/20"
             >
-              <span className="material-symbols-outlined text-[15px]">
+              <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
                 fullscreen
               </span>
               Go Full Screen
@@ -248,7 +248,7 @@ export function FullscreenTreeClient({
             }}
             className="inline-flex items-center gap-1 rounded-full bg-[#D4AF37] px-3 py-1.5 text-[11px] font-bold text-[#00251c] transition hover:bg-[#e3c463]"
           >
-            <span className="material-symbols-outlined text-[15px]">close</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[15px]">close</span>
             Exit
           </Link>
         </div>

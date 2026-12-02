@@ -16,7 +16,7 @@ import { SmartRelativeModal } from "./SmartRelativeModal";
 import { useClanHref } from "@/lib/use-clan-href";
 
 interface TreePageInteractiveClientProps {
-  /** The demo is read-only; it shows no editors. */
+  /** The home space is read-only; it shows no editors. */
   readOnly?: boolean;
   initialTree: FamilyTreeConfig;
   branches: Record<BranchSlug, BranchConfig>;
@@ -55,7 +55,7 @@ export function TreePageInteractiveClient({
       {/* Clear Guide & Next-Steps Strip */}
       <div className="rounded-2xl border border-secondary-container bg-parchment-canvas p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-start gap-2.5 text-xs text-on-surface">
-          <span className="material-symbols-outlined text-[18px] text-secondary shrink-0 mt-0.5">
+          <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-secondary shrink-0 mt-0.5">
             assistant_direction
           </span>
           <p className="leading-relaxed">
@@ -76,7 +76,7 @@ export function TreePageInteractiveClient({
             }}
             className="inline-flex items-center gap-1 rounded-full bg-primary px-3.5 py-1.5 text-xs font-bold text-on-primary shadow-2xs hover:bg-primary-container transition"
           >
-            <span className="material-symbols-outlined text-[15px]">
+            <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
               person_add
             </span>
             + Add / Update Member
@@ -86,7 +86,7 @@ export function TreePageInteractiveClient({
             href={href("/register")}
             className="inline-flex items-center gap-1 rounded-full border border-secondary-container bg-white px-3.5 py-1.5 text-xs font-bold text-primary hover:bg-parchment-subtle transition"
           >
-            <span className="material-symbols-outlined text-[15px] text-secondary">
+            <span aria-hidden="true" className="material-symbols-outlined text-[15px] text-secondary">
               celebration
             </span>
             Register to Reunion →
@@ -118,7 +118,7 @@ export function TreePageInteractiveClient({
             href={href("/tree/fullscreen")}
             className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-2 text-xs font-bold text-on-primary shadow-xs hover:bg-primary-container transition"
           >
-            <span className="material-symbols-outlined text-[16px]">
+            <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
               fullscreen
             </span>
             Full Screen (Landscape)
@@ -129,7 +129,7 @@ export function TreePageInteractiveClient({
             download
             className="inline-flex items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-lowest px-3.5 py-2 text-xs font-bold text-primary shadow-xs hover:bg-surface-container transition"
           >
-            <span className="material-symbols-outlined text-[16px] text-secondary">
+            <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-secondary">
               download
             </span>
             Export CSV

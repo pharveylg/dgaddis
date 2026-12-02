@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { getSiteConfig } from "@/lib/db";
+import { getSiteConfig, clanHrefForRequest } from "@/lib/db";
 import { SiteChrome } from "@/components/SiteChrome";
 import { EditFamilyForm } from "@/components/editors/EditFamilyForm";
 
@@ -14,10 +14,10 @@ export default async function EditFamilyPage() {
       <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
         <div className="mb-6">
           <Link
-            href="/edit"
+            href={await clanHrefForRequest("/edit")}
             className="text-xs font-semibold uppercase tracking-widest text-gold-700 hover:underline"
           >
-            ← All Option A Editors
+            ← All editors
           </Link>
           <h1 className="mt-1.5 font-serif text-3xl font-bold text-ink-900">
             Family Identity — Title, Motto &amp; Hero Portrait

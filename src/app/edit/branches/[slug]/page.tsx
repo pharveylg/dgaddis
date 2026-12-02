@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getSiteConfig } from "@/lib/db";
+import { getSiteConfig, clanHrefForRequest } from "@/lib/db";
 import { BRANCH_SLUGS, isBranchSlug } from "@/lib/family";
 import { SiteChrome } from "@/components/SiteChrome";
 import { EditBranchForm } from "@/components/editors/EditBranchForm";
@@ -21,16 +21,17 @@ export default async function EditBranchPage({
   const config = await getSiteConfig();
   const branch = config.branches[slug];
 
+  const branchesBase = await clanHrefForRequest("/edit/branches");
   return (
     <SiteChrome config={config}>
       <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
           <div>
             <Link
-              href="/edit"
+              href={await clanHrefForRequest("/edit")}
               className="text-xs font-semibold uppercase tracking-widest text-gold-700 hover:underline"
             >
-              ← All Option A Editors
+              ← All editors
             </Link>
             <h1 className="mt-1.5 font-serif text-3xl font-bold text-ink-900">
               1st Generation Branch — {branch.name}
@@ -45,7 +46,7 @@ export default async function EditBranchPage({
             {BRANCH_SLUGS.map((s) => (
               <Link
                 key={s}
-                href={`/edit/branches/${s}`}
+                href={`${branchesBase}/${s}`}
                 className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
                   s === slug
                     ? "bg-ink-900 text-white"

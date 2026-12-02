@@ -28,7 +28,7 @@ export function RouteLoading({
       <div className="relative flex h-14 w-14 items-center justify-center">
         <span className="absolute inset-0 animate-ping rounded-full bg-primary/20" />
         <span className="relative flex h-12 w-12 items-center justify-center rounded-full border-2 border-primary/30 border-t-primary animate-spin" />
-        <span className="material-symbols-outlined absolute text-[20px] text-primary">
+        <span aria-hidden="true" className="material-symbols-outlined absolute text-[20px] text-primary">
           eco
         </span>
       </div>

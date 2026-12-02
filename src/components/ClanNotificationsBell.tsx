@@ -107,7 +107,7 @@ export function ClanNotificationsBell({ className = "" }: { className?: string }
             : "text-on-surface-variant hover:text-primary hover:bg-surface-container"
         }`}
       >
-        <span className="material-symbols-outlined text-[19px] sm:text-[20px]">
+        <span aria-hidden="true" className="material-symbols-outlined text-[19px] sm:text-[20px]">
           {hasNews ? "notifications_active" : "notifications"}
         </span>
         {hasNews && (
@@ -141,7 +141,7 @@ export function ClanNotificationsBell({ className = "" }: { className?: string }
                 onClick={() => setOpen(false)}
                 className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-[11.5px] font-bold text-on-primary"
               >
-                <span className="material-symbols-outlined text-[14px]">handshake</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[14px]">handshake</span>
                 Review {pending === 1 ? "it" : "them"}
               </Link>
             </div>
@@ -182,12 +182,12 @@ export function ClanNotificationsBell({ className = "" }: { className?: string }
               className="flex items-center justify-between px-3.5 py-2.5 text-[11.5px] font-bold text-primary hover:bg-surface-container transition"
             >
               <span className="inline-flex items-center gap-1.5">
-                <span className="material-symbols-outlined text-[15px] text-secondary">
+                <span aria-hidden="true" className="material-symbols-outlined text-[15px] text-secondary">
                   diversity_2
                 </span>
                 See the connections
               </span>
-              <span className="material-symbols-outlined text-[15px] text-bark-muted">
+              <span aria-hidden="true" className="material-symbols-outlined text-[15px] text-bark-muted">
                 chevron_right
               </span>
             </Link>

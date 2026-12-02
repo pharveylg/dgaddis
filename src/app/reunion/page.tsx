@@ -35,13 +35,13 @@ export default async function ReunionPage() {
                   : "bg-secondary-fixed text-on-secondary-fixed-variant"
               }`}
             >
-              <span className="material-symbols-outlined text-[15px]">
+              <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
                 {isConfirmed ? "check_circle" : "schedule"}
               </span>
               {isConfirmed
                 ? "Details confirmed"
                 : "Details to be announced (TBA)"}
-              <span className="material-symbols-outlined text-[14px]">
+              <span aria-hidden="true" className="material-symbols-outlined text-[14px]">
                 edit
               </span>
             </Link>
@@ -70,7 +70,7 @@ export default async function ReunionPage() {
           >
             {reunion.announcement}{" "}
             <span className="ml-1.5 inline-flex items-center gap-1 rounded bg-white/15 px-2 py-0.5 text-xs font-semibold text-secondary-fixed">
-              <span className="material-symbols-outlined text-[13px]">
+              <span aria-hidden="true" className="material-symbols-outlined text-[13px]">
                 edit
               </span>
               Edit announcement
@@ -82,7 +82,7 @@ export default async function ReunionPage() {
               href={await clanHrefForRequest("/register")}
               className="inline-flex items-center gap-2 rounded-full bg-secondary-fixed px-5 py-2.5 font-label-lg text-label-lg text-on-secondary-fixed shadow-md hover:bg-secondary-container transition"
             >
-              <span className="material-symbols-outlined text-[18px]">
+              <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
                 person_add
               </span>
               Register your household
@@ -91,7 +91,7 @@ export default async function ReunionPage() {
               href={editReunionHref}
               className="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-white/10 px-4 py-2.5 font-label-lg text-label-lg text-white hover:bg-white/20 transition"
             >
-              <span className="material-symbols-outlined text-[17px] text-secondary-fixed">
+              <span aria-hidden="true" className="material-symbols-outlined text-[17px] text-secondary-fixed">
                 edit
               </span>
               Edit reunion details
@@ -127,7 +127,7 @@ export default async function ReunionPage() {
                   <span className="font-label-sm text-label-sm uppercase tracking-wider text-secondary">
                     {card.label}
                   </span>
-                  <span className="material-symbols-outlined text-[15px] text-bark-muted group-hover:text-secondary">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[15px] text-bark-muted group-hover:text-secondary">
                     edit
                   </span>
                 </div>
@@ -160,7 +160,7 @@ export default async function ReunionPage() {
                 href={editReunionHref}
                 className="inline-flex items-center gap-1 rounded-full bg-parchment-canvas border border-branch-connector px-3 py-1 font-label-md text-label-md text-primary hover:bg-secondary-fixed/50 transition"
               >
-                <span className="material-symbols-outlined text-[14px] text-secondary">
+                <span aria-hidden="true" className="material-symbols-outlined text-[14px] text-secondary">
                   edit
                 </span>
                 Edit list
@@ -243,7 +243,7 @@ export default async function ReunionPage() {
                   href={editReunionHref}
                   className="inline-flex items-center gap-1 font-label-md text-label-md text-secondary hover:underline"
                 >
-                  <span className="material-symbols-outlined text-[14px]">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[14px]">
                     edit
                   </span>
                   Edit

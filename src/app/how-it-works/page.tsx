@@ -116,7 +116,7 @@ export default async function HowItWorksPage() {
           </p>
           <div className="flex flex-wrap gap-2 pt-1">
             <Link
-              href="/register"
+              href="/?action=create-clan"
               className="inline-flex items-center gap-1.5 rounded-full bg-primary px-5 py-2.5 text-sm font-bold text-on-primary shadow-xs transition hover:bg-primary-container"
             >
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
@@ -218,7 +218,7 @@ export default async function HowItWorksPage() {
           <p className="text-sm font-semibold text-primary">Ready to start your clan?</p>
           <div className="flex flex-wrap gap-2">
             <Link
-              href="/register"
+              href="/?action=create-clan"
               className="rounded-full bg-primary px-5 py-2.5 text-sm font-bold text-on-primary shadow-xs transition hover:bg-primary-container"
             >
               Start a new clan

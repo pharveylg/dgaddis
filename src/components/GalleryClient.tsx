@@ -354,7 +354,7 @@ export function GalleryClient({
               href={href("/tree")}
               className="inline-flex items-center gap-1.5 rounded-full border border-outline-variant bg-parchment-canvas px-4 py-2 font-label-md text-label-md text-primary hover:bg-surface-container transition"
             >
-              <span className="material-symbols-outlined text-[17px] text-secondary">
+              <span aria-hidden="true" className="material-symbols-outlined text-[17px] text-secondary">
                 park
               </span>
               Family Map
@@ -364,7 +364,7 @@ export function GalleryClient({
               onClick={() => setShowUploadDrawer((v) => !v)}
               className="inline-flex items-center gap-1.5 rounded-full bg-primary px-5 py-2.5 font-label-md text-label-md text-on-primary shadow-sm hover:bg-primary-container transition"
             >
-              <span className="material-symbols-outlined text-[18px] text-bronze-burnished">
+              <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-bronze-burnished">
                 add_photo_alternate
               </span>
               {showUploadDrawer ? "Close Uploader" : "Upload Family Photo"}
@@ -400,7 +400,7 @@ export function GalleryClient({
                       : "bg-parchment-canvas text-on-surface-variant hover:bg-surface-container"
                   }`}
                 >
-                  <span className="material-symbols-outlined text-[14px]">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[14px]">
                     {meta.icon}
                   </span>
                   {meta.label}
@@ -440,7 +440,7 @@ export function GalleryClient({
           }`}
         >
           <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-[17px]">
+            <span aria-hidden="true" className="material-symbols-outlined text-[17px]">
               {feedback.type === "success" ? "check_circle" : "error"}
             </span>
             <span>{feedback.text}</span>
@@ -484,7 +484,7 @@ export function GalleryClient({
               disabled={processingFile}
               className="inline-flex items-center gap-1.5 rounded-full bg-secondary text-on-secondary px-4 py-2 text-xs font-bold shadow-xs hover:opacity-95"
             >
-              <span className="material-symbols-outlined text-[16px]">
+              <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
                 upload_file
               </span>
               {processingFile ? "Optimizing…" : "Choose Photo from Device"}
@@ -516,7 +516,7 @@ export function GalleryClient({
                   onClick={() => fileInputRef.current?.click()}
                   className="flex flex-col items-center gap-1.5 text-center text-bark-muted hover:text-primary"
                 >
-                  <span className="material-symbols-outlined text-4xl text-secondary">
+                  <span aria-hidden="true" className="material-symbols-outlined text-4xl text-secondary">
                     cloud_upload
                   </span>
                   <span className="text-xs font-bold text-primary">
@@ -666,7 +666,7 @@ export function GalleryClient({
               disabled={submitting}
               className="inline-flex items-center gap-1.5 rounded-full bg-primary px-6 py-2 text-xs font-bold text-on-primary shadow-sm hover:bg-primary-container disabled:opacity-60"
             >
-              <span className="material-symbols-outlined text-[16px]">
+              <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
                 cloud_done
               </span>
               {submitting ? "Saving to Gallery…" : "Save to Family Gallery"}
@@ -678,7 +678,7 @@ export function GalleryClient({
       {/* Gallery Photo Masonry / Grid */}
       {filteredPhotos.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-branch-connector bg-parchment-canvas p-12 text-center space-y-3">
-          <span className="material-symbols-outlined text-4xl text-secondary">
+          <span aria-hidden="true" className="material-symbols-outlined text-4xl text-secondary">
             photo_album
           </span>
           <p className="font-headline-sm text-lg text-primary">
@@ -723,7 +723,7 @@ export function GalleryClient({
                   />
                   <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
                     <span className="inline-flex items-center gap-1 rounded-full bg-black/65 backdrop-blur-xs px-2.5 py-0.5 text-[10px] font-bold text-white">
-                      <span className="material-symbols-outlined text-[12px]">
+                      <span aria-hidden="true" className="material-symbols-outlined text-[12px]">
                         {catMeta.icon}
                       </span>
                       {catMeta.label}
@@ -786,7 +786,7 @@ export function GalleryClient({
                       }}
                       className="shrink-0 inline-flex items-center gap-1 rounded-full bg-parchment-canvas border border-branch-connector px-3 py-1 text-[11px] font-bold text-primary hover:bg-secondary-fixed/50 transition"
                     >
-                      <span className="material-symbols-outlined text-[13px] text-secondary">
+                      <span aria-hidden="true" className="material-symbols-outlined text-[13px] text-secondary">
                         account_circle
                       </span>
                       Use as Avatar
@@ -834,7 +834,7 @@ export function GalleryClient({
                 onClick={() => setActivePhotoId(null)}
                 className="absolute top-3 right-3 h-9 w-9 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/80"
               >
-                <span className="material-symbols-outlined text-[20px]">
+                <span aria-hidden="true" className="material-symbols-outlined text-[20px]">
                   close
                 </span>
               </button>
@@ -878,7 +878,7 @@ export function GalleryClient({
                     onClick={() => handleDeletePhoto(activePhoto.id)}
                     className="inline-flex items-center gap-1 rounded-full border border-error/30 px-3 py-1 text-xs font-semibold text-error hover:bg-error-container/40"
                   >
-                    <span className="material-symbols-outlined text-[15px]">
+                    <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
                       delete
                     </span>
                     Delete

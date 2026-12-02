@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { normalizeClanSlug } from "@/lib/family";
 import { listLinks } from "@/lib/clan-map";
-import { clanSlugFromRequest } from "@/lib/demo-clan";
+import { clanSlugFromRequest } from "@/lib/clan-routing";
 
 export const dynamic = "force-dynamic";
 

@@ -537,7 +537,7 @@ export function PersonProfileModal({
         <div className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-surface-variant/80 bg-surface/95 backdrop-blur-md px-5 py-3.5">
           <div className="flex items-center gap-2 min-w-0">
             <span className="inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-bold text-on-primary">
-              <span className="material-symbols-outlined text-[13px]">
+              <span aria-hidden="true" className="material-symbols-outlined text-[13px]">
                 account_tree
               </span>
               {genBadgeShort}
@@ -564,7 +564,7 @@ export function PersonProfileModal({
                   : "bg-parchment-surface border border-branch-connector text-primary hover:bg-secondary-fixed/60"
               }`}
             >
-              <span className="material-symbols-outlined text-[15px]">
+              <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
                 edit
               </span>
               {isEditing ? "Editing Profile" : "Edit"}
@@ -578,7 +578,7 @@ export function PersonProfileModal({
                 title="Link or update parents, spouse & children"
                 className="inline-flex items-center gap-1 rounded-full border border-outline-variant bg-surface-container-lowest px-3 py-1.5 text-xs font-semibold text-primary hover:bg-secondary-fixed/50 transition"
               >
-                <span className="material-symbols-outlined text-[15px] text-secondary">
+                <span aria-hidden="true" className="material-symbols-outlined text-[15px] text-secondary">
                   hub
                 </span>
                 <span className="hidden sm:inline">Link Family</span>
@@ -589,7 +589,7 @@ export function PersonProfileModal({
                 title="Open in Full Tree & Relationships Editor"
                 className="inline-flex items-center gap-1 rounded-full border border-outline-variant bg-surface-container-lowest px-3 py-1.5 text-xs font-semibold text-on-surface-variant hover:text-primary hover:bg-surface-container transition"
               >
-                <span className="material-symbols-outlined text-[15px] text-secondary">
+                <span aria-hidden="true" className="material-symbols-outlined text-[15px] text-secondary">
                   conversion_path
                 </span>
                 <span className="hidden sm:inline">Tree Relations</span>
@@ -602,7 +602,7 @@ export function PersonProfileModal({
               onClick={onClose}
               className="w-8 h-8 rounded-full bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition"
             >
-              <span className="material-symbols-outlined text-[19px]">
+              <span aria-hidden="true" className="material-symbols-outlined text-[19px]">
                 close
               </span>
             </button>
@@ -620,7 +620,7 @@ export function PersonProfileModal({
                   : "bg-error-container border-error/30 text-on-error-container"
               }`}
             >
-              <span className="material-symbols-outlined text-[16px]">
+              <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
                 {feedback.type === "success" ? "check_circle" : "error"}
               </span>
               <span>{feedback.text}</span>
@@ -680,7 +680,7 @@ export function PersonProfileModal({
                   title="Upload photo from device"
                   className="absolute -bottom-1 -right-1 inline-flex items-center gap-1 rounded-full bg-primary text-on-primary px-2 py-1 text-[10px] font-bold shadow-md hover:bg-primary-container transition"
                 >
-                  <span className="material-symbols-outlined text-[13px] text-bronze-burnished">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[13px] text-bronze-burnished">
                     add_a_photo
                   </span>
                   {uploadingPhoto ? "…" : "Upload"}
@@ -691,7 +691,7 @@ export function PersonProfileModal({
                 onClick={() => setShowGalleryPicker((v) => !v)}
                 className="inline-flex items-center gap-1 rounded-full border border-branch-connector bg-surface-container-lowest px-2.5 py-0.5 text-[10px] font-bold text-primary hover:bg-secondary-fixed/50 transition"
               >
-                <span className="material-symbols-outlined text-[12px] text-secondary">
+                <span aria-hidden="true" className="material-symbols-outlined text-[12px] text-secondary">
                   photo_library
                 </span>
                 {showGalleryPicker ? "Hide Gallery" : "Pull from Gallery"}
@@ -738,7 +738,7 @@ export function PersonProfileModal({
                 )}
                 {person.location && (
                   <span className="inline-flex items-center gap-0.5 text-bark-muted">
-                    <span className="material-symbols-outlined text-[14px] text-secondary">
+                    <span aria-hidden="true" className="material-symbols-outlined text-[14px] text-secondary">
                       location_on
                     </span>
                     {person.location}
@@ -762,7 +762,7 @@ export function PersonProfileModal({
                       rel="noreferrer"
                       className="inline-flex items-center gap-1 rounded-full bg-surface-container-lowest border border-outline-variant/80 px-2.5 py-0.5 text-[11px] font-semibold text-primary hover:bg-secondary-fixed/40 transition"
                     >
-                      <span className="material-symbols-outlined text-[13px] text-secondary">
+                      <span aria-hidden="true" className="material-symbols-outlined text-[13px] text-secondary">
                         alternate_email
                       </span>
                       {person.socialHandle.replace(/^@/, "")}
@@ -896,7 +896,7 @@ export function PersonProfileModal({
                     onClick={() => setShowGalleryPicker((v) => !v)}
                     className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
                   >
-                    <span className="material-symbols-outlined text-[15px] text-secondary">
+                    <span aria-hidden="true" className="material-symbols-outlined text-[15px] text-secondary">
                       photo_library
                     </span>
                     Choose from Gallery
@@ -906,7 +906,7 @@ export function PersonProfileModal({
                     onClick={() => fileInputRef.current?.click()}
                     className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
                   >
-                    <span className="material-symbols-outlined text-[15px] text-secondary">
+                    <span aria-hidden="true" className="material-symbols-outlined text-[15px] text-secondary">
                       photo_camera
                     </span>
                     Upload device photo
@@ -1161,7 +1161,7 @@ export function PersonProfileModal({
                     disabled={saving}
                     className="inline-flex items-center gap-1.5 rounded-full bg-primary px-5 py-1.5 text-xs font-bold text-on-primary shadow-sm hover:bg-primary-container disabled:opacity-60"
                   >
-                    <span className="material-symbols-outlined text-[15px]">
+                    <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
                       save
                     </span>
                     {saving ? "Saving…" : "Save Profile"}
@@ -1174,7 +1174,7 @@ export function PersonProfileModal({
             <div className="rounded-2xl border border-surface-variant bg-surface-container-lowest p-4 sm:p-5">
               <div className="flex items-center justify-between gap-2 mb-2">
                 <span className="font-label-sm text-label-sm uppercase tracking-wider text-secondary flex items-center gap-1">
-                  <span className="material-symbols-outlined text-[15px]">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
                     auto_stories
                   </span>
                   Family Notes &amp; Story
@@ -1184,7 +1184,7 @@ export function PersonProfileModal({
                   onClick={() => setIsEditing(true)}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
                 >
-                  <span className="material-symbols-outlined text-[14px] text-secondary">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] text-secondary">
                     edit
                   </span>
                   {person.notes
@@ -1216,7 +1216,7 @@ export function PersonProfileModal({
               <div className="rounded-2xl border border-secondary/60 bg-secondary-fixed/40 p-4 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-label-md text-label-md uppercase tracking-wider text-on-secondary-fixed-variant">
-                    <span className="material-symbols-outlined text-[16px] text-secondary">
+                    <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-secondary">
                       diversity_2
                     </span>
                     Connected Clan{personClanBridges.length > 1 ? "s" : ""} Found
@@ -1242,7 +1242,7 @@ export function PersonProfileModal({
                       </div>
                       <span className="inline-flex items-center gap-0.5 shrink-0 rounded-full bg-primary px-2.5 py-1 text-[10px] font-bold text-on-primary">
                         Visit
-                        <span className="material-symbols-outlined text-[13px]">
+                        <span aria-hidden="true" className="material-symbols-outlined text-[13px]">
                           arrow_outward
                         </span>
                       </span>
@@ -1287,7 +1287,7 @@ export function PersonProfileModal({
                             “{pNick}” · {pYears.text}
                           </p>
                         </div>
-                        <span className="material-symbols-outlined text-[16px] text-bark-muted">
+                        <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-bark-muted">
                           chevron_right
                         </span>
                       </button>
@@ -1355,7 +1355,7 @@ export function PersonProfileModal({
                         )}`)}
                         className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline"
                       >
-                        <span className="material-symbols-outlined text-[13px] text-secondary">
+                        <span aria-hidden="true" className="material-symbols-outlined text-[13px] text-secondary">
                           edit
                         </span>
                         Edit couple / children
@@ -1409,7 +1409,7 @@ export function PersonProfileModal({
                               : ""}
                           </p>
                         </div>
-                        <span className="material-symbols-outlined text-[18px] text-bark-muted">
+                        <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-bark-muted">
                           chevron_right
                         </span>
                       </button>
@@ -1427,7 +1427,7 @@ export function PersonProfileModal({
                           onClick={() => openAddChildDrawer(union.id)}
                           className="inline-flex items-center gap-1 rounded-full border border-outline-variant bg-white px-2.5 py-1 text-[11px] font-bold text-primary hover:bg-surface-container transition"
                         >
-                          <span className="material-symbols-outlined text-[14px] text-secondary">
+                          <span aria-hidden="true" className="material-symbols-outlined text-[14px] text-secondary">
                             person_add
                           </span>
                           {addingChildTarget === union.id ? "Cancel" : "+ Add Child"}
@@ -1600,7 +1600,7 @@ export function PersonProfileModal({
                                     “{getDisplayNickname(child)}” · {cYears.text}
                                   </p>
                                 </div>
-                                <span className="material-symbols-outlined text-[15px] text-bark-muted">
+                                <span aria-hidden="true" className="material-symbols-outlined text-[15px] text-bark-muted">
                                   chevron_right
                                 </span>
                               </button>
@@ -1624,7 +1624,7 @@ export function PersonProfileModal({
                       onClick={() => openAddChildDrawer("__single__")}
                       className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1 text-xs font-bold text-on-primary shadow-xs hover:bg-primary-container transition"
                     >
-                      <span className="material-symbols-outlined text-[14px]">
+                      <span aria-hidden="true" className="material-symbols-outlined text-[14px]">
                         person_add
                       </span>
                       {addingChildTarget === "__single__" ? "Cancel" : "+ Add Child"}
@@ -1780,7 +1780,7 @@ export function PersonProfileModal({
                     }}
                     className="inline-flex items-center gap-1 rounded-full border border-error/40 bg-error-container/50 px-3 py-1 text-xs font-bold text-error hover:bg-error-container transition"
                   >
-                    <span className="material-symbols-outlined text-[14px]">
+                    <span aria-hidden="true" className="material-symbols-outlined text-[14px]">
                       person_remove
                     </span>
                     Remove Member
@@ -1792,7 +1792,7 @@ export function PersonProfileModal({
                   className="rounded-2xl border border-error/40 bg-error-container/80 p-3.5 space-y-2.5"
                 >
                   <p className="text-xs font-bold text-on-error-container flex items-center gap-1.5">
-                    <span className="material-symbols-outlined text-[15px]">
+                    <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
                       lock
                     </span>
                     Enter the clan passcode to permanently remove{" "}

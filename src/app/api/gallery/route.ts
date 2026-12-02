@@ -8,7 +8,7 @@ import {
   PersonBranch,
 } from "@/lib/family";
 import { requireWritePasscode } from "@/lib/passcode";
-import { clanSlugFromRequest } from "@/lib/demo-clan";
+import { clanSlugFromRequest } from "@/lib/clan-routing";
 import { validateImageUrl, validateYearField } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";

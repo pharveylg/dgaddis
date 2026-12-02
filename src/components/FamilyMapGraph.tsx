@@ -1756,7 +1756,7 @@ export function FamilyMapGraph({
 
       {/* search */}
       <div className="absolute left-3 top-3">
-        <span className="material-symbols-outlined pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[15px] text-[#a8a196]">
+        <span aria-hidden="true" className="material-symbols-outlined pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[15px] text-[#a8a196]">
           search
         </span>
         <input
@@ -1780,7 +1780,7 @@ export function FamilyMapGraph({
           aria-label="Zoom in"
           className="rounded-full p-1.5 text-[#4a453f] hover:bg-[#f0ece3]"
         >
-          <span className="material-symbols-outlined text-[18px]">add</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-[18px]">add</span>
         </button>
         <button
           type="button"
@@ -1791,7 +1791,7 @@ export function FamilyMapGraph({
           aria-label="Zoom out"
           className="rounded-full p-1.5 text-[#4a453f] hover:bg-[#f0ece3]"
         >
-          <span className="material-symbols-outlined text-[18px]">remove</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-[18px]">remove</span>
         </button>
         <button
           type="button"

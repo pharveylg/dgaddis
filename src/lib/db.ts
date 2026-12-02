@@ -3,8 +3,8 @@ import path from "path";
 import { hashClanPasscode } from "./passcode-hash";
 import { cookies, headers } from "next/headers";
 import { Pool } from "pg";
-import { CLAN_HEADER, DEMO_CLAN_SLUG, toStorageSlug } from "@/lib/demo-clan";
-import { isReservedClanSlug } from "./demo-clan";
+import { CLAN_HEADER, HOME_SPACE_SLUG, toStorageSlug } from "@/lib/clan-routing";
+import { isReservedClanSlug } from "./clan-routing";
 import {
   autoPropagateTreeBranches,
   BRANCH_SLUGS,
@@ -56,13 +56,13 @@ export { hashClanPasscode };
 /**
  * Link builder for server components: `/tree` becomes `/c/<slug>/tree` when
  * the current request belongs to a clan, and stays `/tree` for the
- * demo. Sibling of SiteChrome's client-side `href()`, sharing one definition
- * of the URL shape (clanHref in demo-clan.ts).
+ * home space. Sibling of SiteChrome's client-side `href()`, sharing one definition
+ * of the URL shape (clanHref in clan-routing.ts).
  */
 export async function clanHrefForRequest(path: string): Promise<string> {
   try {
     const raw = (await headers()).get(CLAN_HEADER);
-    const { clanHref } = await import("@/lib/demo-clan");
+    const { clanHref } = await import("@/lib/clan-routing");
     return clanHref(toStorageSlug(raw), path);
   } catch {
     return path;
@@ -1547,9 +1547,9 @@ export async function getSiteConfig(explicitClanSlug?: string): Promise<SiteConf
   const allClans = await getAllClanConfigsForBridges();
 
   // No silent fallback. `|| allClans[0]` used to render whichever clan happened
-  // to be first for ANY unknown slug — which, once the demo and the real family
+  // to be first for ANY unknown slug — which, once the home space and the real family
   // are separate, is a private family shown to a stranger who mistyped a link.
-  // Unknown resolves to the demo, deliberately and visibly.
+  // Unknown resolves to the home space, deliberately and visibly.
   const matched =
     allClans.find((c) => c.slug === requestedSlug) ||
     allClans.find((c) => c.slug === "default") ||
@@ -1673,7 +1673,7 @@ export async function resetSiteConfig(
 ): Promise<SiteConfig> {
   const activeSlug = await resolveClanSlug(explicitClanSlug);
   if (activeSlug !== "default") {
-    return wipeAllDemoData(activeSlug);
+    return wipeAllClanData(activeSlug);
   }
 
   await createRestorePoint({
@@ -1696,10 +1696,10 @@ export async function resetSiteConfig(
 }
 
 /**
- * Wipes all sample/demo data (family identity, tree, sample_### photos, gallery, and demo households)
+ * Wipes all clan data (family identity, tree, photos, gallery and households)
  * so the organiser can build their real family tree from a clean slate.
  */
-export async function wipeAllDemoData(
+export async function wipeAllClanData(
   explicitClanSlug?: string
 ): Promise<SiteConfig> {
   const activeSlug = await resolveClanSlug(explicitClanSlug);

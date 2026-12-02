@@ -16,7 +16,7 @@ import {
   verifySubmittedClanPasscode,
 } from "@/lib/passcode";
 import { validateImageUrl, validateYearField } from "@/lib/validation";
-import { clanSlugFromRequest } from "@/lib/demo-clan";
+import { clanSlugFromRequest } from "@/lib/clan-routing";
 
 export const dynamic = "force-dynamic";
 

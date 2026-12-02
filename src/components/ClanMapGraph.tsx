@@ -444,7 +444,7 @@ export function ClanMapGraph({ payload, homeSlug, onClanClick }: Props) {
         aria-label={isFullscreen ? "Exit fullscreen map" : "Expand map to fullscreen"}
         className="absolute right-3 top-3 z-20 inline-flex items-center gap-1.5 rounded-full border border-[#d6d0c4] bg-white/90 px-3 py-1.5 text-xs font-semibold text-[#16382b] shadow-sm backdrop-blur hover:bg-white transition"
       >
-        <span className="material-symbols-outlined text-[15px]">
+        <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
           {isFullscreen ? "close_fullscreen" : "open_in_full"}
         </span>
         {isFullscreen ? "Exit Fullscreen" : "Expand"}

@@ -35,7 +35,7 @@ export function ClanLockedNotice({
 
   return (
     <div className="mx-auto w-full max-w-md px-4 py-16 text-center">
-      <span className="material-symbols-outlined text-[34px] text-secondary">
+      <span aria-hidden="true" className="material-symbols-outlined text-[34px] text-secondary">
         lock
       </span>
       <h1 className="mt-3 font-headline-sm text-xl font-bold text-primary">
@@ -52,7 +52,7 @@ export function ClanLockedNotice({
           onClick={() => void openModal()}
           className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 font-label-md text-label-md text-on-primary shadow-xs hover:bg-primary-container transition"
         >
-          <span className="material-symbols-outlined text-[16px]">key</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-[16px]">key</span>
           Enter family passcode
         </button>
         <Link

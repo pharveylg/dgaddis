@@ -55,11 +55,11 @@ export default async function ClanMapPage() {
 
         <div className="flex flex-wrap items-center gap-3 text-xs">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-lowest px-3 py-1.5 font-semibold text-bark-muted">
-            <span className="material-symbols-outlined text-[15px]">public</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[15px]">public</span>
             {payload.clans.length} {payload.clans.length === 1 ? "clan" : "clans"} published
           </span>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-lowest px-3 py-1.5 font-semibold text-bark-muted">
-            <span className="material-symbols-outlined text-[15px]">handshake</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[15px]">handshake</span>
             {payload.links.length} confirmed {payload.links.length === 1 ? "link" : "links"}
           </span>
           {!published ? (
@@ -67,7 +67,7 @@ export default async function ClanMapPage() {
               href={await clanHrefForRequest("/edit/clan-map")}
               className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 font-bold text-on-primary"
             >
-              <span className="material-symbols-outlined text-[15px]">add_location_alt</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[15px]">add_location_alt</span>
               Put your clan on the map
             </Link>
           ) : null}

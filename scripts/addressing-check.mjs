@@ -9,10 +9,10 @@
  *
  * Three claims are load-bearing and each is easy to break:
  *
- *   1. The root is ALWAYS the demo. Not "the last clan you looked at" — a
+ *   1. The root is ALWAYS the home space. Not "the last clan you looked at" — a
  *      lapsed visitor must never land inside somebody's family.
  *   2. A clan keeps its address. /c/<slug>/tree is the clan's tree, not the
- *      demo's tree reached by a detour.
+ *      home space's tree reached by a detour.
  *   3. Which clan a WRITE belongs to is decided the same way as which clan a
  *      READ shows. When those two disagree the result is either a broken edit
  *      or a cross-clan leak; this suite exists to keep them in step.
@@ -35,7 +35,7 @@ const title = async (path) => {
 
 const main = async () => {
   console.log(`\nAddressing checks against ${BASE}\n`);
-  const DEMO_PW = process.env.FAMILY_PASSCODE || "";
+  const ROOT_PW = process.env.FAMILY_PASSCODE || "";
   const REAL = process.env.TEST_CLAN || "";
   const REAL_PW = process.env.TEST_CLAN_PASSCODE || "";
   if (!REAL || !REAL_PW) {
@@ -50,7 +50,7 @@ const main = async () => {
     ok(`${p} answers in place (no redirect)`, res.status === 200, `status ${res.status}`);
   }
 
-  // ── 2. the root is the demo, and DEMO is read-only ─────────────────────
+  // ── 2. the root is the home space, and the home space is read-only ─────────────────────
   const root = await title("/");
   const real = await title(`/c/${REAL}`);
   ok("the root does not show the real clan", !root.title.includes("Santos"));
@@ -70,10 +70,10 @@ const main = async () => {
     );
   }
 
-  // ── 4. /c/demo and unknown slugs are the demo, not a 404 and not a clan ─
+  // ── 4. /c/demo and unknown slugs are the home space, not a 404 and not a clan ─
   for (const p of ["/c/demo", "/c/nonsense-xyz", "/c/default"]) {
     const page = await title(p);
-    ok(`${p} falls back to the demo`, page.status === 200 && !page.title.includes("Santos"));
+    ok(`${p} falls back to the home space`, page.status === 200 && !page.title.includes("Santos"));
   }
 
   // ── 5. NOTHING remembers a clan across requests ────────────────────────
@@ -100,7 +100,7 @@ const main = async () => {
   //  The seam: pages are rendered from a rewritten path, so anything that
   //  builds links from usePathname() alone silently drops the clan. Every
   //  anchor a visitor can click must carry the prefix.
-  console.log("\nthen, that clicking around a clan never drops you into the demo");
+  console.log("\nthen, that clicking around a clan never drops you into the home space");
   const { chromium } = await import("playwright");
   const browser = await chromium.launch({
     executablePath: process.env.CHROME_PATH ||
@@ -123,14 +123,14 @@ const main = async () => {
       ...new Set(links.filter((h) => h && h.startsWith("/") && !h.startsWith("/api/") && !h.startsWith(`/c/${REAL}`)))
     );
   }
-  ok("no link inside a clan points back at the demo", leaked.length === 0, leaked.slice(0, 4).join(" "));
+  ok("no link inside a clan points back at the home space", leaked.length === 0, leaked.slice(0, 4).join(" "));
 
   let overreached = [];
   for (const p of ["/", "/tree", "/family"]) {
     const links = await collect(p);
     overreached.push(...new Set(links.filter((h) => h && h.startsWith("/c/"))));
   }
-  ok("and the demo's own links stay plain", overreached.length === 0, overreached.slice(0, 4).join(" "));
+  ok("and the home space's own links stay plain", overreached.length === 0, overreached.slice(0, 4).join(" "));
   await browser.close();
 
   // ── 6. writes follow the same clan as the page ─────────────────────────
@@ -144,8 +144,8 @@ const main = async () => {
     return { status: res.status, json: await res.json().catch(() => null) };
   };
 
-  const demoWrite = await writeAs(`${BASE}/edit`, DEMO_PW);
-  ok("a write from the demo is refused", demoWrite.json?.code === "DEMO_READ_ONLY", demoWrite.json?.code || "");
+  const rootWrite = await writeAs(`${BASE}/edit`, ROOT_PW);
+  ok("a write from the home space is refused", rootWrite.json?.code === "HOME_SPACE_READ_ONLY", rootWrite.json?.code || "");
 
   const realWrite = await writeAs(`${BASE}/c/${REAL}/edit`, REAL_PW);
   ok("a write from a clan page is allowed", realWrite.status === 200 && realWrite.json?.ok === true, `status ${realWrite.status}`);
@@ -153,7 +153,7 @@ const main = async () => {
   // ── 7. one family's passcode never opens another family ────────────────
   //     This used to be a "master override": FAMILY_PASSCODE was accepted by
   //     every clan. Verified exploitable — it wiped a different clan's roster.
-  const crossClan = await writeAs(`${BASE}/c/${REAL}/edit`, DEMO_PW);
+  const crossClan = await writeAs(`${BASE}/c/${REAL}/edit`, ROOT_PW);
   ok(
     "the primary passcode cannot edit another family's clan",
     crossClan.json?.code === "PASSCODE_REQUIRED" || crossClan.status === 401 || crossClan.status === 403,

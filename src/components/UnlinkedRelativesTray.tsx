@@ -29,7 +29,7 @@ export function UnlinkedRelativesTray({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-secondary-fixed text-on-secondary-fixed-variant">
-            <span className="material-symbols-outlined text-[18px]">
+            <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
               link_off
             </span>
           </span>
@@ -104,7 +104,7 @@ export function UnlinkedRelativesTray({
                 onClick={() => onLinkPerson(person.id)}
                 className="shrink-0 inline-flex items-center gap-1 rounded-full bg-secondary-fixed px-2.5 py-1 text-[11px] font-bold text-on-secondary-fixed-variant hover:bg-secondary-container transition"
               >
-                <span className="material-symbols-outlined text-[13px]">
+                <span aria-hidden="true" className="material-symbols-outlined text-[13px]">
                   add_link
                 </span>
                 Link Connections

@@ -13,7 +13,7 @@ export default function GlobalError({
   return (
     <div className="flex min-h-[70vh] w-full flex-col items-center justify-center px-4 py-16 text-center">
       <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-red-100 text-red-700">
-        <span className="material-symbols-outlined text-[24px]">error</span>
+        <span aria-hidden="true" className="material-symbols-outlined text-[24px]">error</span>
       </span>
       <h2 className="mt-4 text-xl font-bold text-primary">
         Something went wrong

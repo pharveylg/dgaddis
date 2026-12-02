@@ -535,7 +535,7 @@ export function SmartRelativeModal({
             aria-label="Close"
             className="h-8 w-8 rounded-full bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-on-surface"
           >
-            <span className="material-symbols-outlined text-[19px]">close</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[19px]">close</span>
           </button>
         </div>
 
@@ -543,7 +543,7 @@ export function SmartRelativeModal({
           {/* Clear 3-Step Visual Guide Strip so users know exactly what to do */}
           <div className="rounded-2xl border border-primary/20 bg-primary-fixed/35 p-3.5">
             <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-primary mb-2">
-              <span className="material-symbols-outlined text-[15px] text-secondary">
+              <span aria-hidden="true" className="material-symbols-outlined text-[15px] text-secondary">
                 assistant_direction
               </span>
               Quick 3-Step Guide
@@ -588,7 +588,7 @@ export function SmartRelativeModal({
           <div className="rounded-2xl border border-branch-connector/80 bg-parchment-surface p-3.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <label className="text-xs font-bold text-primary flex items-center gap-1.5">
-                <span className="material-symbols-outlined text-[16px] text-secondary">
+                <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-secondary">
                   person_search
                 </span>
                 Add a new member — or select an existing member to update / remove:
@@ -880,7 +880,7 @@ export function SmartRelativeModal({
             {potentialDuplicates.length > 0 && (
               <div className="rounded-xl border border-secondary-container bg-secondary-fixed/45 p-3 space-y-1.5">
                 <p className="text-xs font-bold text-on-secondary-fixed-variant flex items-center gap-1">
-                  <span className="material-symbols-outlined text-[15px]">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
                     warning
                   </span>
                   Possible match already in the tree — click to select &amp;
@@ -1406,7 +1406,7 @@ export function SmartRelativeModal({
           {selectedExistingId && confirmRemoveOpen && (
             <div className="rounded-2xl border border-error/40 bg-error-container/80 p-3.5 space-y-2.5">
               <p className="text-xs font-bold text-on-error-container flex items-center gap-1.5">
-                <span className="material-symbols-outlined text-[15px]">
+                <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
                   lock
                 </span>
                 Enter the clan passcode to permanently remove{" "}
@@ -1457,7 +1457,7 @@ export function SmartRelativeModal({
                 }}
                 className="inline-flex items-center gap-1 rounded-full border border-error/40 bg-error-container/50 px-3.5 py-2 text-xs font-bold text-error hover:bg-error-container transition"
               >
-                <span className="material-symbols-outlined text-[15px]">
+                <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
                   person_remove
                 </span>
                 Remove Member
@@ -1479,7 +1479,7 @@ export function SmartRelativeModal({
                 disabled={saving}
                 className="inline-flex items-center gap-1.5 rounded-full bg-primary px-6 py-2 text-xs font-bold text-on-primary shadow-sm hover:bg-primary-container disabled:opacity-60"
               >
-                <span className="material-symbols-outlined text-[16px] text-bronze-burnished">
+                <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-bronze-burnished">
                   hub
                 </span>
                 {saving ? "Saving & Linking…" : "Save Member & Connections"}

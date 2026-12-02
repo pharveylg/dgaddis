@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { normalizeClanSlug } from "@/lib/family";
 import { requireWritePasscode } from "@/lib/passcode";
 import { answerLink, listLinks } from "@/lib/clan-map";
-import { clanSlugFromRequest } from "@/lib/demo-clan";
+import { clanSlugFromRequest } from "@/lib/clan-routing";
 
 export const dynamic = "force-dynamic";
 

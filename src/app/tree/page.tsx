@@ -1,7 +1,7 @@
 import React from "react";
 import { clanHrefForRequest, getSiteConfig } from "@/lib/db";
 import Link from "next/link";
-import { clanHref } from "@/lib/demo-clan";
+import { clanHref } from "@/lib/clan-routing";
 import { SiteChrome } from "@/components/SiteChrome";
 import { TreePageInteractiveClient } from "@/components/TreePageInteractiveClient";
 
@@ -36,7 +36,7 @@ export default async function FullBotanicalTreePage() {
             is just a summary with a way into the other clan's tree. */}
         {sharedGroups.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-secondary-container bg-secondary-fixed/25 px-3.5 py-2.5 text-xs">
-            <span className="material-symbols-outlined text-[16px] text-secondary">
+            <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-secondary">
               diversity_2
             </span>
             <span className="font-bold text-primary">Shared with other clans:</span>

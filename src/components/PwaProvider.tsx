@@ -151,7 +151,7 @@ export function PwaProvider() {
       {/* Offline Banner */}
       {isOffline && (
         <div className="fixed top-16 inset-x-0 z-50 bg-secondary text-on-secondary px-4 py-1.5 text-center text-xs font-semibold shadow-sm flex items-center justify-center gap-1.5">
-          <span className="material-symbols-outlined text-[15px]">
+          <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
             cloud_off
           </span>
           Viewing cached ClanRoots lineage offline — reconnect to save edits or
@@ -190,7 +190,7 @@ export function PwaProvider() {
               onClick={dismissBanner}
               className="p-1 text-bark-muted hover:text-on-surface"
             >
-              <span className="material-symbols-outlined text-[16px]">
+              <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
                 close
               </span>
             </button>
@@ -229,7 +229,7 @@ export function PwaProvider() {
                 onClick={() => setShowGuideModal(false)}
                 className="w-8 h-8 rounded-full flex items-center justify-center text-bark-muted hover:bg-surface-container"
               >
-                <span className="material-symbols-outlined text-[18px]">
+                <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
                   close
                 </span>
               </button>

@@ -26,6 +26,7 @@ export default async function EditIndexPage() {
     listRestorePoints(),
   ]);
   const dynamicBranches = computeDynamicBranches(config.tree, config.branches);
+  const editTreeBase = await clanHrefForRequest("/edit/tree");
 
   const sections = [
     {
@@ -77,13 +78,16 @@ export default async function EditIndexPage() {
       badge: "/edit/reunion",
     },
   ];
+  const resolvedSections = await Promise.all(
+    sections.map(async (s) => ({ ...s, href: await clanHrefForRequest(s.href) }))
+  );
 
   return (
     <SiteChrome config={config}>
       <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
         <div className="max-w-3xl">
           <span className="text-xs font-semibold uppercase tracking-widest text-gold-700">
-            Option A · Click-to-Edit Index
+            Click-to-edit index
           </span>
           <h1 className="mt-1.5 font-serif text-3xl sm:text-4xl font-bold text-ink-900">
             Edit Site Details
@@ -97,7 +101,7 @@ export default async function EditIndexPage() {
 
         {/* Primary Editors */}
         <div className="mt-8 grid gap-5 sm:grid-cols-2">
-          {sections.map((sec) => {
+          {resolvedSections.map((sec) => {
             const Icon = sec.icon;
             return (
               <Link
@@ -162,7 +166,7 @@ export default async function EditIndexPage() {
                 return (
                   <Link
                     key={db.id}
-                    href={`/edit/tree?person=${encodeURIComponent(db.headPerson.id)}`}
+                    href={`${editTreeBase}?person=${encodeURIComponent(db.headPerson.id)}`}
                     className={`flex flex-col justify-between rounded-2xl border p-5 transition hover:shadow-md bg-white ${pal.border}`}
                   >
                     <div>

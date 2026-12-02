@@ -82,10 +82,10 @@ const post = async (path, body, referer) => {
 const main = async () => {
   console.log(`\nClan Map checks against ${BASE}\n`);
 
-  // NOTE: this suite must run as a REAL clan, not the demo.
+  // NOTE: this suite must run as a REAL clan, not the home space.
   //
-  // It used to publish the demo clan. Now that the demo is read-only by design,
-  // every write here would (correctly) return DEMO_READ_ONLY and the suite would
+  // It used to publish the home space. Now that the home space is read-only by design,
+  // every write here would (correctly) return HOME_SPACE_READ_ONLY and the suite would
   // be testing the wrong thing. Publication is a real family's decision; the
   // sample data has no opinion and no switch.
   const TEST_CLAN = process.env.TEST_CLAN || "santos";
@@ -120,7 +120,7 @@ const main = async () => {
 
   const map0 = await get("/api/clan-map");
   ok("GET /api/clan-map answers", map0.status === 200 && map0.json?.ok);
-  // the demo clan must not be visible before it publishes. The map is allowed
+  // the home space must not be visible before it publishes. The map is allowed
   // to hold other clans — the claim under test is about THIS one, and asserting
   // global emptiness would just mean the suite only runs on a blank machine.
   ok(
@@ -214,7 +214,7 @@ const main = async () => {
     "the page says so plainly rather than looking broken",
     others > 0
       ? // the chrome names the ACTIVE clan on every page, so the claim under
-        // test is about the map itself: no seal labelled with the demo clan
+        // test is about the map itself: no seal labelled with the home space
         !/No clan has joined the Clan Map yet/i.test(page2.text) &&
         !/"displayName":"The Santos Clan"/.test(page2.text)
       : /No clan has joined the Clan Map yet/i.test(page2.text),

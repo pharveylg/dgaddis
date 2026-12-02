@@ -6,6 +6,8 @@ import { PwaProvider } from "@/components/PwaProvider";
 import { PasscodeProvider } from "@/components/PasscodeProvider";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { RouteTransitionOverlay } from "@/components/RouteTransitionOverlay";
+import { IconA11y } from "@/components/IconA11y";
+import { DialogA11y } from "@/components/DialogA11y";
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -26,7 +28,7 @@ export async function generateMetadata(): Promise<Metadata> {
   // This description is what people see in a shared link preview, so it must
   // describe the APP, not whichever clan happens to be loaded. Pulling the clan
   // name, origin and generation count from the live config meant a shared link
-  // advertised the demo family to everyone who received it.
+  // advertised the home space family to everyone who received it.
   const appDescription =
     "ClanRoots is a family tree app for Filipino clans. Map your lineage across generations, build out each branch, and keep photos, birthdays and reunion details in one place — then share it with the whole family.";
 
@@ -88,16 +90,8 @@ export default function RootLayout({
             __html: `window.__crDeferredInstallPrompt=null;window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__crDeferredInstallPrompt=e;window.dispatchEvent(new CustomEvent('cr-install-prompt-ready'));});`,
           }}
         />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link
-          rel="preconnect"
-          href="https://fonts.gstatic.com"
-          crossOrigin="anonymous"
-        />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap"
-          rel="stylesheet"
-        />
+        <link rel="preload" href="/fonts/material-symbols-outlined.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        <link rel="preload" href="/fonts/plus-jakarta-sans.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       </head>
       <body className="bg-background font-body-md text-body-md text-on-surface flex flex-col min-h-full antialiased selection:bg-secondary-fixed">
         {/* Instant Zero-JS Launch Loading Splash when App is Tapped (fades out once hydrated) */}
@@ -134,6 +128,8 @@ export default function RootLayout({
         />
         <PwaProvider />
         <RouteTransitionOverlay />
+        <IconA11y />
+        <DialogA11y />
         <PasscodeProvider>{children}</PasscodeProvider>
       </body>
     </html>

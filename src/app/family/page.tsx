@@ -32,7 +32,7 @@ export default async function FamilyDirectoryPage() {
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
           <div className="max-w-3xl">
             <div className="flex items-center gap-1.5 mb-1">
-              <span className="material-symbols-outlined text-[18px] text-secondary">
+              <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-secondary">
                 menu_book
               </span>
               <span className="font-label-sm text-label-sm uppercase tracking-wider text-secondary">
@@ -59,7 +59,7 @@ export default async function FamilyDirectoryPage() {
               download
               className="inline-flex items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-lowest px-3.5 py-2 font-label-md text-xs font-bold text-primary shadow-xs hover:bg-surface-container transition"
             >
-              <span className="material-symbols-outlined text-[16px] text-secondary">
+              <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-secondary">
                 download
               </span>
               Export Directory CSV
@@ -69,7 +69,7 @@ export default async function FamilyDirectoryPage() {
               download
               className="inline-flex items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-lowest px-3.5 py-2 font-label-md text-xs font-bold text-primary shadow-xs hover:bg-surface-container transition"
             >
-              <span className="material-symbols-outlined text-[16px] text-secondary">
+              <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-secondary">
                 table_view
               </span>
               Export Tree Members CSV

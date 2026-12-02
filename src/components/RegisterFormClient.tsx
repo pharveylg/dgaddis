@@ -339,7 +339,7 @@ export function RegisterFormClient({
 
         {/* Duplicate-Free Existing Member Selector */}
         <div className="mt-4 rounded-2xl border border-parchment-200 bg-parchment-50/80 p-4">
-          <label className="block text-xs font-semibold text-ink-800 mb-1.5">
+          <label htmlFor="reg-f1" className="block text-xs font-semibold text-ink-800 mb-1.5">
             Are you already listed on the family tree?
           </label>
           <SearchSelect
@@ -386,7 +386,7 @@ export function RegisterFormClient({
                 <label className="block text-xs font-semibold text-ink-800 mb-1">
                   Nickname (shown on tree)
                 </label>
-                <input
+                <input id="reg-f1"
                   type="text"
                   value={nickname}
                   onChange={(e) => setNickname(e.target.value)}
@@ -395,10 +395,10 @@ export function RegisterFormClient({
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-ink-800 mb-1">
+                <label htmlFor="reg-f2" className="block text-xs font-semibold text-ink-800 mb-1">
                   Birth year (optional)
                 </label>
-                <input
+                <input id="reg-f2"
                   type="text"
                   value={birthYear}
                   onChange={(e) => setBirthYear(e.target.value)}
@@ -423,10 +423,10 @@ export function RegisterFormClient({
 
         <div className="mt-4 grid gap-4 sm:grid-cols-3">
           <div>
-            <label className="block text-xs font-semibold text-ink-800 mb-1">
+            <label htmlFor="reg-f3" className="block text-xs font-semibold text-ink-800 mb-1">
               First name *
             </label>
-            <input
+            <input id="reg-f3"
               type="text"
               required
               value={firstName}
@@ -436,10 +436,10 @@ export function RegisterFormClient({
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-ink-800 mb-1">
+            <label htmlFor="reg-f4" className="block text-xs font-semibold text-ink-800 mb-1">
               Middle / Maiden name
             </label>
-            <input
+            <input id="reg-f4"
               type="text"
               value={middleName}
               onChange={(e) => setMiddleName(e.target.value)}
@@ -448,10 +448,10 @@ export function RegisterFormClient({
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-ink-800 mb-1">
+            <label htmlFor="reg-f5" className="block text-xs font-semibold text-ink-800 mb-1">
               Last name *
             </label>
-            <input
+            <input id="reg-f5"
               type="text"
               required
               value={lastName}
@@ -461,10 +461,10 @@ export function RegisterFormClient({
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-ink-800 mb-1">
+            <label htmlFor="reg-f6" className="block text-xs font-semibold text-ink-800 mb-1">
               Suffix (optional)
             </label>
-            <input
+            <input id="reg-f6"
               type="text"
               list="register-suffix-options"
               value={suffix}
@@ -486,10 +486,10 @@ export function RegisterFormClient({
 
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="block text-xs font-semibold text-ink-800 mb-1">
+            <label htmlFor="reg-f7" className="block text-xs font-semibold text-ink-800 mb-1">
               Household display name *
             </label>
-            <input
+            <input id="reg-f7"
               type="text"
               required
               value={householdName}
@@ -499,10 +499,10 @@ export function RegisterFormClient({
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-ink-800 mb-1">
+            <label htmlFor="reg-f8" className="block text-xs font-semibold text-ink-800 mb-1">
               Email address * (used later if you update your photo)
             </label>
-            <input
+            <input id="reg-f8"
               type="email"
               required
               value={email}
@@ -512,10 +512,10 @@ export function RegisterFormClient({
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-ink-800 mb-1">
+            <label htmlFor="reg-f9" className="block text-xs font-semibold text-ink-800 mb-1">
               Phone / WhatsApp (optional)
             </label>
-            <input
+            <input id="reg-f9"
               type="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
@@ -524,10 +524,10 @@ export function RegisterFormClient({
             />
           </div>
           <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-ink-800 mb-1">
+            <label htmlFor="reg-f10" className="block text-xs font-semibold text-ink-800 mb-1">
               Current city &amp; country
             </label>
-            <input
+            <input id="reg-f10"
               type="text"
               value={city}
               onChange={(e) => setCity(e.target.value)}
@@ -608,10 +608,10 @@ export function RegisterFormClient({
         )}
 
         <div className="mt-4">
-          <label className="block text-xs font-semibold text-ink-800 mb-1">
+          <label htmlFor="reg-f11" className="block text-xs font-semibold text-ink-800 mb-1">
             How is your household connected?
           </label>
-          <select
+          <select id="reg-f11"
             value={connection}
             onChange={(e) => setConnection(e.target.value)}
             className="w-full rounded-xl border border-parchment-300 bg-white px-3.5 py-2.5 text-sm focus:border-gold-500 focus:outline-none"
@@ -637,10 +637,10 @@ export function RegisterFormClient({
 
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="block text-xs font-semibold text-ink-800 mb-1">
+            <label htmlFor="reg-f12" className="block text-xs font-semibold text-ink-800 mb-1">
               Gathering interest
             </label>
-            <select
+            <select id="reg-f12"
               value={attendance}
               onChange={(e) =>
                 setAttendance(
@@ -658,10 +658,10 @@ export function RegisterFormClient({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-ink-800 mb-1">
+            <label htmlFor="reg-f13" className="block text-xs font-semibold text-ink-800 mb-1">
               Household size
             </label>
-            <input
+            <input id="reg-f13"
               type="number"
               min={1}
               max={30}
@@ -672,10 +672,10 @@ export function RegisterFormClient({
           </div>
 
           <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-ink-800 mb-1">
+            <label htmlFor="reg-f14" className="block text-xs font-semibold text-ink-800 mb-1">
               Lodging preference (for planning estimates)
             </label>
-            <select
+            <select id="reg-f14"
               value={lodgingPreference}
               onChange={(e) => setLodgingPreference(e.target.value)}
               className="w-full rounded-xl border border-parchment-300 bg-white px-3.5 py-2.5 text-sm focus:border-gold-500 focus:outline-none"
@@ -689,10 +689,10 @@ export function RegisterFormClient({
           </div>
 
           <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-ink-800 mb-1">
+            <label htmlFor="reg-f15" className="block text-xs font-semibold text-ink-800 mb-1">
               Accessibility or dietary notes (optional)
             </label>
-            <input
+            <input id="reg-f15"
               type="text"
               value={dietaryNotes}
               onChange={(e) => setDietaryNotes(e.target.value)}
@@ -702,10 +702,10 @@ export function RegisterFormClient({
           </div>
 
           <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-ink-800 mb-1">
+            <label htmlFor="reg-f16" className="block text-xs font-semibold text-ink-800 mb-1">
               Short greeting or note for the directory (optional)
             </label>
-            <textarea
+            <textarea id="reg-f16"
               rows={3}
               value={message}
               onChange={(e) => setMessage(e.target.value)}

@@ -28,7 +28,7 @@ export function SiteChrome({
   // The address bar is the source of truth, not a cookie: /c/<slug>/tree is
   // a clan and /tree is the ClanRoots home space. Every link below is built from
   // this, so navigation stays inside whichever clan you are reading.
-  // The demo is sample data. Offering "Add / Update Member" on it is not a
+  // The home space is sample data. Offering "Add / Update Member" on it is not a
   // courtesy — it is a button that can only ever fail, and it makes a
   // read-only site look editable right up until the moment it refuses you.
   const readOnly = Boolean(config.clan?.isDefault);
@@ -118,6 +118,14 @@ export function SiteChrome({
     active: boolean;
     badge?: string;
     badgeConfirmed?: boolean;
+    /** opens the Create Clan dialog instead of navigating */
+    createClan?: boolean;
+  };
+
+  const openCreateClan = (e: React.MouseEvent) => {
+    e.preventDefault();
+    setClanModalTab("create");
+    setClanModalOpen(true);
   };
 
   // The root space belongs to no family, so it offers only product-level places.
@@ -125,7 +133,7 @@ export function SiteChrome({
     { label: "Home", desktopLabel: "Home", href: "/", icon: "home", active: pathname === "/" },
     { label: "Clans", desktopLabel: "Clan Map", href: "/clan-map", icon: "public", active: pathname === "/clan-map" },
     { label: "Guide", desktopLabel: "How it works", href: "/how-it-works", icon: "help", active: pathname === "/how-it-works" },
-    { label: "Start", desktopLabel: "Start a clan", href: "/register", icon: "add_circle", active: pathname === "/register" },
+    { label: "Start", desktopLabel: "Start a clan", href: "/?action=create-clan", icon: "add_circle", active: false, createClan: true },
   ];
 
   const familyNavItems: NavItem[] = [
@@ -212,7 +220,7 @@ export function SiteChrome({
                     title="Edit family title, motto & hero portrait"
                     className="hidden sm:inline-flex items-center justify-center rounded-full p-0.5 text-secondary hover:bg-secondary-fixed/50 transition shrink-0"
                   >
-                    <span className="material-symbols-outlined text-[14px]">
+                    <span aria-hidden="true" className="material-symbols-outlined text-[14px]">
                       edit
                     </span>
                   </Link>
@@ -247,13 +255,17 @@ export function SiteChrome({
               <Link
                 key={item.label}
                 href={href(item.href)}
+                aria-label={item.desktopLabel}
+                aria-current={item.active ? "page" : undefined}
+                onClick={item.createClan ? openCreateClan : undefined}
+                title={item.desktopLabel}
                 className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full font-label-md text-label-md transition-all ${
                   item.active
                     ? "bg-primary text-on-primary shadow-xs"
                     : "text-on-surface-variant hover:text-primary hover:bg-surface-container-lowest"
                 }`}
               >
-                <span
+                <span aria-hidden="true"
                   className={`material-symbols-outlined text-[17px] ${
                     item.active ? "material-symbols-filled" : ""
                   }`}
@@ -291,7 +303,7 @@ export function SiteChrome({
                 title="Install ClanRoots App to Home Screen"
                 className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-primary bg-primary-fixed/60 hover:bg-primary-fixed active:scale-95 transition-all"
               >
-                <span className="material-symbols-outlined text-[18px] sm:text-[19px]">
+                <span aria-hidden="true" className="material-symbols-outlined text-[18px] sm:text-[19px]">
                   download
                 </span>
               </button>
@@ -310,7 +322,7 @@ export function SiteChrome({
               title="Switch clan, join another clan, or start a new one"
               className="hidden md:inline-flex items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-lowest px-2.5 py-2 font-label-md text-label-md text-primary shadow-xs hover:bg-surface-container transition shrink-0"
             >
-              <span className="material-symbols-outlined text-[16px] text-secondary">
+              <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-secondary">
                 swap_horiz
               </span>
               <span className="max-w-[7.5rem] lg:max-w-[5.5rem] xl:max-w-[8rem] truncate">
@@ -341,7 +353,7 @@ export function SiteChrome({
               title="Switch clan, join another clan, or start a new one"
               className="md:hidden w-8 h-8 rounded-full flex items-center justify-center text-primary bg-secondary-fixed/60 active:scale-95 transition shrink-0"
             >
-              <span className="material-symbols-outlined text-[18px] text-secondary">
+              <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-secondary">
                 swap_horiz
               </span>
             </button>
@@ -354,13 +366,13 @@ export function SiteChrome({
               title="Search Lineage"
               className="w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-on-surface-variant hover:text-primary hover:bg-surface-container active:scale-95 transition-all"
             >
-              <span className="material-symbols-outlined text-[19px] sm:text-[21px]">
+              <span aria-hidden="true" className="material-symbols-outlined text-[19px] sm:text-[21px]">
                 search
               </span>
             </Link>
 
             {/* Desktop Primary CTAs (replaces mobile floating bottom dock on lg+)
-                Hidden on the demo: it is read-only, so these could only 403. */}
+                Hidden on the home space: it is read-only, so these could only 403. */}
             {!readOnly && (
             <Link
               href={href("/register")}
@@ -368,7 +380,7 @@ export function SiteChrome({
               title="Register Household"
               className="hidden lg:inline-flex items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-lowest px-2.5 xl:px-3.5 py-2 font-label-md text-label-md text-primary shadow-xs hover:bg-surface-container transition shrink-0"
             >
-              <span className="material-symbols-outlined text-[16px] text-secondary">
+              <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-secondary">
                 how_to_reg
               </span>
               <span className="hidden xl:inline">Register Household</span>
@@ -383,7 +395,7 @@ export function SiteChrome({
               aria-label="Add or update member"
               className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-primary px-2.5 lg:px-2 xl:px-3.5 py-2 font-label-md text-label-md text-on-primary shadow-xs hover:bg-primary-container transition shrink-0"
             >
-              <span className="material-symbols-outlined text-[16px]">
+              <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
                 person_add
               </span>
               <span className="hidden xl:inline">Add / Update Member</span>
@@ -399,7 +411,7 @@ export function SiteChrome({
               title="Add or link relative"
               className="sm:hidden w-8 h-8 rounded-full flex items-center justify-center text-on-surface-variant hover:text-primary hover:bg-surface-container active:scale-95 transition-all"
             >
-              <span className="material-symbols-outlined text-[19px]">
+              <span aria-hidden="true" className="material-symbols-outlined text-[19px]">
                 person_add
               </span>
             </button>
@@ -416,7 +428,7 @@ export function SiteChrome({
                   : "bg-primary-container text-bronze-burnished hover:bg-primary"
               }`}
             >
-              <span className="material-symbols-outlined text-[16px] sm:text-[18px]">
+              <span aria-hidden="true" className="material-symbols-outlined text-[16px] sm:text-[18px]">
                 tune
               </span>
             </Link>
@@ -446,7 +458,7 @@ export function SiteChrome({
                     : "border-outline-variant bg-surface-container-lowest text-bark-muted hover:text-primary hover:border-secondary"
                 }`}
               >
-                <span className="material-symbols-outlined text-[16px] sm:text-[17px]">
+                <span aria-hidden="true" className="material-symbols-outlined text-[16px] sm:text-[17px]">
                   {unlocked ? "lock_open" : "lock"}
                 </span>
               </button>
@@ -489,7 +501,7 @@ export function SiteChrome({
               >
                 {family.siteTitle} ·{" "}
                 {formatClanName(family.surname, { article: true })}
-                <span className="material-symbols-outlined text-[15px] text-secondary">
+                <span aria-hidden="true" className="material-symbols-outlined text-[15px] text-secondary">
                   edit
                 </span>
               </Link>
@@ -517,7 +529,7 @@ export function SiteChrome({
                   href="/"
                   className="inline-flex items-center gap-1.5 rounded-full bg-surface-container-lowest border border-outline-variant px-3.5 py-1.5 font-label-md text-label-md text-primary shadow-sm hover:bg-surface-container transition"
                 >
-                  <span className="material-symbols-outlined text-[15px] text-secondary">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[15px] text-secondary">
                     arrow_back
                   </span>
                   ClanRoots home
@@ -527,7 +539,7 @@ export function SiteChrome({
                 href="/how-it-works"
                 className="inline-flex items-center gap-1.5 rounded-full bg-surface-container-lowest border border-outline-variant px-3.5 py-1.5 font-label-md text-label-md text-primary shadow-sm hover:bg-surface-container transition"
               >
-                <span className="material-symbols-outlined text-[15px] text-secondary">
+                <span aria-hidden="true" className="material-symbols-outlined text-[15px] text-secondary">
                   help
                 </span>
                 How it works
@@ -540,7 +552,7 @@ export function SiteChrome({
                 }}
                 className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 font-label-md text-label-md text-on-primary shadow-sm hover:bg-primary-container transition"
               >
-                <span className="material-symbols-outlined text-[15px]">
+                <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
                   add_circle
                 </span>
                 + Create Clan
@@ -554,7 +566,7 @@ export function SiteChrome({
                 }}
                 className="inline-flex items-center gap-1.5 rounded-full bg-surface-container-lowest border border-outline-variant px-3.5 py-1.5 font-label-md text-label-md text-primary shadow-sm hover:bg-surface-container transition"
               >
-                <span className="material-symbols-outlined text-[15px] text-secondary">
+                <span aria-hidden="true" className="material-symbols-outlined text-[15px] text-secondary">
                   key
                 </span>
                 Clan Passcode
@@ -565,7 +577,7 @@ export function SiteChrome({
                 href={href("/edit")}
                 className="inline-flex items-center gap-1.5 rounded-full bg-surface-container-lowest border border-outline-variant px-3.5 py-1.5 font-label-md text-label-md text-primary shadow-sm hover:bg-surface-container transition"
               >
-                <span className="material-symbols-outlined text-[15px] text-secondary">
+                <span aria-hidden="true" className="material-symbols-outlined text-[15px] text-secondary">
                   edit_note
                 </span>
                 Edit site details
@@ -600,13 +612,14 @@ export function SiteChrome({
                 key={tab.label}
                 href={href(tab.href)}
                 aria-current={tab.active ? "page" : undefined}
+                onClick={tab.createClan ? openCreateClan : undefined}
                 className={`relative flex flex-col items-center justify-center gap-0.5 h-12 rounded-xl transition-colors active:scale-95 ${
                   tab.active
                     ? "text-primary font-bold"
                     : "text-on-surface-variant hover:text-primary"
                 }`}
               >
-                <span
+                <span aria-hidden="true"
                   className={`material-symbols-outlined text-[23px] ${
                     tab.active ? "material-symbols-filled" : ""
                   }`}

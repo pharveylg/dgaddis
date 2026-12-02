@@ -4,9 +4,9 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   CLAN_HEADER,
   clanSlugFromRequest,
-  demoReadOnlyResponse,
-  isDemoRequest,
-} from "@/lib/demo-clan";
+  homeSpaceReadOnlyResponse,
+  isHomeSpaceRequest,
+} from "@/lib/clan-routing";
 import {
   ACTIVE_CLAN_COOKIE,
   getClanSecurityRecord,
@@ -185,13 +185,13 @@ async function checkPasscode(
   // ── no master key across clans ───────────────────────────────────────────
   //
   // There used to be a "Master admin override": FAMILY_PASSCODE was accepted by
-  // EVERY clan, which let one family's passcode into another's site. The demo is
+  // EVERY clan, which let one family's passcode into another's site. The home space is
   // the single exception, and only because it is public sample data that nobody
   // may write to anyway.
-  const isDemoClan = normalizeClanSlug(clanSlug) === "default";
+  const isHomeSpace = normalizeClanSlug(clanSlug) === "default";
   const masterPw = getExpectedDefaultPasscode();
   const matchesMaster =
-    isDemoClan &&
+    isHomeSpace &&
     masterPw !== null &&
     masterPw.length > 0 &&
     timingSafeMatch(trimmed, masterPw);
@@ -323,9 +323,9 @@ export async function requestUnlockState(
 export async function requireWritePasscode(
   req: NextRequest
 ): Promise<NextResponse | null> {
-  // The demo clan is refused BEFORE any credential is examined, so the sample
+  // The home space is refused BEFORE any credential is examined, so the sample
   // data never answers "wrong passcode" to a correct FAMILY_PASSCODE.
-  if (isDemoRequest(req)) return demoReadOnlyResponse();
+  if (isHomeSpaceRequest(req)) return homeSpaceReadOnlyResponse();
 
   const state = await requestUnlockState(req);
   if (state.denied) return state.denied;
@@ -343,11 +343,11 @@ export async function requireWritePasscode(
   );
 }
 
-/** Like requireWritePasscode, for private READS. The demo's data is public sample data, so it passes. */
+/** Like requireWritePasscode, for private READS. The home space's data is public sample data, so it passes. */
 export async function requireReadPasscode(
   req: NextRequest
 ): Promise<NextResponse | null> {
-  if (isDemoRequest(req)) return null;
+  if (isHomeSpaceRequest(req)) return null;
 
   const state = await requestUnlockState(req);
   if (state.denied) return state.denied;
